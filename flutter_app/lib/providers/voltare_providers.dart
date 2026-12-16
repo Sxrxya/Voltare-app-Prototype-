@@ -1,0 +1,541 @@
+import 'dart:typed_data';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/config/app_config.dart';
+import '../data/demo_database.dart';
+import '../models/voltare_models.dart';
+import '../services/adapters/demo_adapters.dart';
+import '../services/adapters/production_adapters.dart';
+import '../services/adapters/service_interfaces.dart';
+import '../services/dio_client.dart';
+import '../services/voltare_repository.dart';
+
+final demoDatabaseProvider = Provider<DemoDatabase>((ref) {
+  return DemoDatabase.instance;
+});
+
+final dioClientProvider = Provider<VoltareDioClient>((ref) {
+  return VoltareDioClient();
+});
+
+final authAdapterProvider = Provider<AuthServiceAdapter>((ref) {
+  if (AppConfig.demoMode) {
+    return DemoAuthAdapter(ref.watch(demoDatabaseProvider));
+  }
+  return ProductionFirebaseAuthAdapter(ref.watch(dioClientProvider));
+});
+
+final jobsAdapterProvider = Provider<JobsCmsAdapter>((ref) {
+  if (AppConfig.demoMode) {
+    return DemoWixCmsAdapter(ref.watch(demoDatabaseProvider));
+  }
+  return ProductionWixCmsAdapter(ref.watch(dioClientProvider));
+});
+
+final resumeAdapterProvider = Provider<ResumeStorageAdapter>((ref) {
+  if (AppConfig.demoMode) {
+    return DemoResumeStorageAdapter(ref.watch(demoDatabaseProvider));
+  }
+  return ProductionFirebaseStorageAdapter(ref.watch(dioClientProvider));
+});
+
+final backupAdapterProvider = Provider<BackupSyncAdapter>((ref) {
+  if (AppConfig.demoMode) {
+    return DemoTeableBackupAdapter(ref.watch(demoDatabaseProvider));
+  }
+  return ProductionTeableBackupAdapter(ref.watch(dioClientProvider));
+});
+
+final filloutAdapterProvider = Provider<FilloutFormAdapter>((ref) {
+  if (AppConfig.demoMode) {
+    return DemoFilloutFormAdapter();
+  }
+  return ProductionFilloutFormAdapter();
+});
+
+final pushAdapterProvider = Provider<PushNotificationAdapter>((ref) {
+  if (AppConfig.demoMode) {
+    return DemoPushNotificationAdapter();
+  }
+  return ProductionPushNotificationAdapter();
+});
+
+final voltareRepositoryProvider = Provider<VoltareRepository>((ref) {
+  return VoltareRepository(
+    demoDb: ref.watch(demoDatabaseProvider),
+    dioClient: ref.watch(dioClientProvider),
+    authAdapter: ref.watch(authAdapterProvider),
+    jobsAdapter: ref.watch(jobsAdapterProvider),
+    resumeAdapter: ref.watch(resumeAdapterProvider),
+    backupAdapter: ref.watch(backupAdapterProvider),
+    filloutAdapter: ref.watch(filloutAdapterProvider),
+    pushAdapter: ref.watch(pushAdapterProvider),
+  );
+});
+
+class AuthSessionState {
+  const AuthSessionState({
+    this.user,
+    this.token,
+    this.splashCompleted = false,
+    this.isRestoring = true,
+    this.isLoading = false,
+    this.error,
+  });
+
+  final AuthUser? user;
+  final String? token;
+  final bool splashCompleted;
+  final bool isRestoring;
+  final bool isLoading;
+  final String? error;
+
+  bool get isAuthenticated => user != null;
+
+  AuthSessionState copyWith({
+    AuthUser? user,
+    String? token,
+    bool clearUser = false,
+    bool? splashCompleted,
+    bool? isRestoring,
+    bool? isLoading,
+    String? error,
+    bool clearError = false,
+  }) {
+    return AuthSessionState(
+      user: clearUser ? null : (user ?? this.user),
+      token: clearUser ? null : (token ?? this.token),
+      splashCompleted: splashCompleted ?? this.splashCompleted,
+      isRestoring: isRestoring ?? this.isRestoring,
+      isLoading: isLoading ?? this.isLoading,
+      error: clearError ? null : (error ?? this.error),
+    );
+  }
+}
+
+class AuthController extends StateNotifier<AuthSessionState> {
+  AuthController(this._ref) : super(const AuthSessionState()) {
+    _restoreSession();
+  }
+
+  final Ref _ref;
+
+  VoltareRepository get _repo => _ref.read(voltareRepositoryProvider);
+
+  Future<void> _restoreSession() async {
+    try {
+      final user = await _repo.authAdapter.restoreCurrentUser(state.token);
+      state = state.copyWith(
+        user: user,
+        isRestoring: false,
+        clearError: true,
+      );
+      if (user != null) {
+        await _ref.read(voltareDataProvider.notifier).refreshAll();
+      }
+    } catch (_) {
+      state = state.copyWith(isRestoring: false);
+    }
+  }
+
+  void completeSplash() {
+    if (!state.splashCompleted) {
+      state = state.copyWith(splashCompleted: true);
+    }
+  }
+
+  void clearError() {
+    state = state.copyWith(clearError: true);
+  }
+
+  Future<bool> signInWithEmail(String email, String password) async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final result = await _repo.authAdapter.signInWithEmail(
+        email: email,
+        password: password,
+      );
+      state = state.copyWith(
+        user: result.user,
+        token: result.token,
+        isLoading: false,
+      );
+      await _ref.read(voltareDataProvider.notifier).refreshAll();
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        error: e.toString(),
+      );
+      return false;
+    }
+  }
+
+  Future<OtpChallengeResult?> sendPhoneOtp(String phone) async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final res = await _repo.authAdapter.sendPhoneOtp(phone: phone);
+      state = state.copyWith(isLoading: false);
+      return res;
+    } catch (e) {
+      state = state.copyWith(isLoading: false, error: e.toString());
+      return null;
+    }
+  }
+
+  Future<bool> verifyPhoneOtp({
+    required String phone,
+    required String code,
+    String? verificationId,
+  }) async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final res = await _repo.authAdapter.verifyPhoneOtp(
+        phone: phone,
+        code: code,
+        verificationId: verificationId,
+      );
+      state = state.copyWith(
+        user: res.user,
+        token: res.token,
+        isLoading: false,
+      );
+      await _ref.read(voltareDataProvider.notifier).refreshAll();
+      return true;
+    } catch (e) {
+      state = state.copyWith(isLoading: false, error: e.toString());
+      return false;
+    }
+  }
+
+  Future<bool> registerCandidate({
+    required String fullName,
+    required String email,
+    required String password,
+    required String phone,
+    required String collegeName,
+    required String department,
+    required int graduationYear,
+  }) async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final res = await _repo.authAdapter.registerCandidate(
+        fullName: fullName,
+        email: email,
+        password: password,
+        phone: phone,
+        collegeName: collegeName,
+        department: department,
+        graduationYear: graduationYear,
+      );
+      state = state.copyWith(
+        user: res.user,
+        token: res.token,
+        isLoading: false,
+      );
+      await _ref.read(voltareDataProvider.notifier).refreshAll();
+      return true;
+    } catch (e) {
+      state = state.copyWith(isLoading: false, error: e.toString());
+      return false;
+    }
+  }
+
+  Future<bool> registerCollege({
+    required String representativeName,
+    required String email,
+    required String password,
+    required String phone,
+    required String institutionName,
+    required String designation,
+    required String address,
+  }) async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final res = await _repo.authAdapter.registerCollege(
+        representativeName: representativeName,
+        email: email,
+        password: password,
+        phone: phone,
+        institutionName: institutionName,
+        designation: designation,
+        address: address,
+      );
+      state = state.copyWith(
+        user: res.user,
+        token: res.token,
+        isLoading: false,
+      );
+      await _ref.read(voltareDataProvider.notifier).refreshAll();
+      return true;
+    } catch (e) {
+      state = state.copyWith(isLoading: false, error: e.toString());
+      return false;
+    }
+  }
+
+  Future<void> refreshUserSession() async {
+    final user = await _repo.authAdapter.restoreCurrentUser(state.token);
+    if (user != null) {
+      state = state.copyWith(user: user);
+      await _ref.read(voltareDataProvider.notifier).refreshAll();
+    }
+  }
+
+  Future<void> updateProfile(AuthUser updatedUser) async {
+    final saved = await _repo.updateProfile(updatedUser);
+    state = state.copyWith(user: saved);
+    await _ref.read(voltareDataProvider.notifier).refreshAll();
+  }
+
+  Future<void> toggleVciAssessment() async {
+    final current = state.user;
+    if (current == null) return;
+    await updateProfile(
+      current.copyWith(hasCompletedVci: !current.hasCompletedVci),
+    );
+  }
+
+  Future<void> uploadResume({
+    required String fileName,
+    required String mimeType,
+    required Uint8List bytes,
+  }) async {
+    final current = state.user;
+    if (current == null) return;
+    final rec = await _repo.uploadResume(
+      user: current,
+      fileName: fileName,
+      mimeType: mimeType,
+      bytes: bytes,
+    );
+    state = state.copyWith(
+      user: current.copyWith(
+        resumeId: rec.resumeId,
+        resumeName: rec.fileName,
+      ),
+    );
+  }
+
+  Future<void> deleteResume() async {
+    final current = state.user;
+    if (current == null || current.resumeId == null) return;
+    await _repo.deleteResume(current.resumeId!, current.id);
+    state = state.copyWith(user: current.copyWith(clearResume: true));
+  }
+
+  Future<void> signOut() async {
+    await _repo.authAdapter.signOut();
+    state = AuthSessionState(
+      splashCompleted: state.splashCompleted,
+      isRestoring: false,
+    );
+  }
+}
+
+final authProvider =
+    StateNotifierProvider<AuthController, AuthSessionState>((ref) {
+  return AuthController(ref);
+});
+
+class VoltareDataState {
+  const VoltareDataState({
+    this.jobs = const [],
+    this.applications = const [],
+    this.colleges = const [],
+    this.students = const [],
+    this.drives = const [],
+    this.notifications = const [],
+    this.syncLogs = const [],
+    this.collegeDashboard,
+    this.isLoading = false,
+  });
+
+  final List<JobRecord> jobs;
+  final List<ApplicationRecord> applications;
+  final List<CollegeOrgRecord> colleges;
+  final List<StudentRecord> students;
+  final List<CampusDrive> drives;
+  final List<NotificationItem> notifications;
+  final List<SyncLogEvent> syncLogs;
+  final CollegeDashboardData? collegeDashboard;
+  final bool isLoading;
+
+  List<JobRecord> get openJobs => jobs.where((j) => j.isOpen).toList();
+  int get unreadNotificationsCount =>
+      notifications.where((n) => !n.read).length;
+
+  VoltareDataState copyWith({
+    List<JobRecord>? jobs,
+    List<ApplicationRecord>? applications,
+    List<CollegeOrgRecord>? colleges,
+    List<StudentRecord>? students,
+    List<CampusDrive>? drives,
+    List<NotificationItem>? notifications,
+    List<SyncLogEvent>? syncLogs,
+    CollegeDashboardData? collegeDashboard,
+    bool? isLoading,
+  }) {
+    return VoltareDataState(
+      jobs: jobs ?? this.jobs,
+      applications: applications ?? this.applications,
+      colleges: colleges ?? this.colleges,
+      students: students ?? this.students,
+      drives: drives ?? this.drives,
+      notifications: notifications ?? this.notifications,
+      syncLogs: syncLogs ?? this.syncLogs,
+      collegeDashboard: collegeDashboard ?? this.collegeDashboard,
+      isLoading: isLoading ?? this.isLoading,
+    );
+  }
+}
+
+class VoltareDataController extends StateNotifier<VoltareDataState> {
+  VoltareDataController(this._ref) : super(const VoltareDataState());
+
+  final Ref _ref;
+
+  VoltareRepository get _repo => _ref.read(voltareRepositoryProvider);
+
+  Future<void> refreshAll() async {
+    final user = _ref.read(authProvider).user;
+    state = state.copyWith(isLoading: true);
+    try {
+      final includeClosed = user != null &&
+          (user.role == UserRole.superAdmin || user.role == UserRole.recruiter);
+
+      final jobs = await _repo.loadJobs(includeClosed: includeClosed);
+      if (user == null) {
+        state = state.copyWith(jobs: jobs, isLoading: false);
+        return;
+      }
+
+      final apps = await _repo.loadApplications(forUser: user);
+      final notifs = await _repo.loadNotifications(user.id);
+      final drives = await _repo.loadDrives(
+        collegeId: user.role == UserRole.college ? user.collegeId : null,
+      );
+
+      CollegeDashboardData? collegeDash;
+      List<StudentRecord> students = state.students;
+      List<CollegeOrgRecord> colleges = state.colleges;
+      List<SyncLogEvent> syncLogs = state.syncLogs;
+
+      if (user.role == UserRole.college && user.collegeId != null) {
+        collegeDash = await _repo.loadCollegeDashboard(user.collegeId!);
+        students = await _repo.loadStudents(collegeId: user.collegeId);
+      } else if (user.role == UserRole.superAdmin ||
+          user.role == UserRole.recruiter) {
+        students = await _repo.loadStudents();
+        colleges = await _repo.loadColleges();
+        syncLogs = await _repo.loadSyncLogs();
+      }
+
+      state = state.copyWith(
+        jobs: jobs,
+        applications: apps,
+        notifications: notifs,
+        drives: drives,
+        collegeDashboard: collegeDash,
+        students: students,
+        colleges: colleges,
+        syncLogs: syncLogs,
+        isLoading: false,
+      );
+    } catch (_) {
+      state = state.copyWith(isLoading: false);
+    }
+  }
+
+  Future<JobRecord> createJob(JobRecord draft) async {
+    final created = await _repo.createJob(draft);
+    await refreshAll();
+    return created;
+  }
+
+  Future<JobRecord> updateJob(JobRecord updated) async {
+    final saved = await _repo.updateJob(updated);
+    await refreshAll();
+    return saved;
+  }
+
+  Future<void> toggleJobStatus(String wixRecordId, bool isOpen) async {
+    await _repo.toggleJobOpen(wixRecordId, isOpen);
+    await refreshAll();
+  }
+
+  Future<ApplicationRecord> submitApplication(
+    JobRecord job, {
+    String submissionSource = 'native',
+  }) async {
+    final user = _ref.read(authProvider).user;
+    if (user == null) {
+      throw AppSessionException('Please sign in first.');
+    }
+    final rec = await _repo.submitApplication(
+      candidate: user,
+      job: job,
+      submissionSource: submissionSource,
+    );
+    await refreshAll();
+    return rec;
+  }
+
+  Future<void> updateApplicationStatus(
+    String applicationId,
+    ApplicationStatus status,
+  ) async {
+    await _repo.updateApplicationStatus(applicationId, status);
+    await refreshAll();
+  }
+
+  Future<void> updateCollegeVerification(
+    String collegeId,
+    String verificationStatus,
+  ) async {
+    await _repo.updateCollegeVerification(collegeId, verificationStatus);
+    await refreshAll();
+  }
+
+  Future<void> saveStudent(StudentRecord student) async {
+    await _repo.saveStudent(student);
+    await refreshAll();
+  }
+
+  Future<void> createDrive(CampusDrive drive) async {
+    await _repo.createDrive(drive);
+    await refreshAll();
+  }
+
+  Future<void> markNotificationRead(String id) async {
+    await _repo.markNotificationRead(id);
+    await refreshAll();
+  }
+
+  Future<void> markAllNotificationsRead() async {
+    final uid = _ref.read(authProvider).user?.id;
+    if (uid == null) return;
+    await _repo.markAllNotificationsRead(uid);
+    await refreshAll();
+  }
+
+  Future<void> triggerReconciliation() async {
+    await _repo.triggerReconciliation(
+      jobsCount: state.jobs.length,
+      applicationsCount: state.applications.length,
+      collegesCount: state.colleges.length,
+    );
+    await refreshAll();
+  }
+
+  Future<void> resetDemoData() async {
+    if (!AppConfig.demoMode) return;
+    await _ref.read(demoDatabaseProvider).resetToSeed();
+    await _ref.read(authProvider.notifier).refreshUserSession();
+    await refreshAll();
+  }
+}
+
+final voltareDataProvider =
+    StateNotifierProvider<VoltareDataController, VoltareDataState>((ref) {
+  return VoltareDataController(ref);
+});

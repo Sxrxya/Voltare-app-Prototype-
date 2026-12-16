@@ -1,0 +1,6 @@
+{
+  "name": "VOLTARE",
+  "description": "VOLTARE — Talent, Elevated. Cross-platform recruitment platform for candidates, colleges, and administrators.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

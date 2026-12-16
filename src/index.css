@@ -1,0 +1,32 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --voltare-maroon: #74182A;
+    --voltare-maroon-dark: #5A1120;
+    --voltare-maroon-soft: #F3E7E9;
+    --voltare-cream: #F8F4F0;
+    --voltare-border: #E9E1DE;
+    --voltare-ink: #1E181A;
+    --voltare-ink-secondary: #6D6063;
+    --voltare-ink-muted: #988A8D;
+  }
+
+  body {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: #F8F4F0;
+    color: #1E181A;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+}
+
+.font-serif-brand {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

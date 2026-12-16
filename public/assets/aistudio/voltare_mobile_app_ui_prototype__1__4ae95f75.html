@@ -1,0 +1,4098 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VOLTARE — Interactive Mobile App Prototype</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* =========================================================
+       DESIGN TOKENS & RESET
+       ========================================================= */
+    :root {
+      --maroon: #74182A;
+      --maroon-dark: #5A1120;
+      --maroon-soft: #F3E7E9;
+      --cream: #F8F4F0;
+      --white: #FFFFFF;
+      --border: #E9E1DE;
+      --text-primary: #1E181A;
+      --text-secondary: #6D6063;
+      --text-muted: #988A8D;
+      --desktop-bg: #EAE6E2;
+
+      --radius-card: 16px;
+      --radius-input: 13px;
+      --radius-pill: 999px;
+
+      --shadow-card: 0 3px 12px rgba(45, 16, 23, 0.05);
+      --shadow-phone: 0 30px 70px rgba(34, 18, 22, 0.24), 0 8px 24px rgba(34, 18, 22, 0.12);
+
+      --font-serif: 'Cormorant Garamond', Georgia, serif;
+      --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--desktop-bg);
+      color: var(--text-primary);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 36px;
+      padding: 24px;
+      overflow-x: hidden;
+    }
+
+    /* =========================================================
+       DESKTOP PRESENTATION CONTROLS (LEFT SIDEBAR)
+       ========================================================= */
+    .demo-controls {
+      width: 280px;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(116, 24, 42, 0.1);
+      border-radius: 22px;
+      padding: 20px;
+      box-shadow: 0 12px 32px rgba(45, 16, 23, 0.08);
+      flex-shrink: 0;
+      max-height: 868px;
+      overflow-y: auto;
+    }
+
+    .demo-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 14px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .demo-brand-badge {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: linear-gradient(145deg, #861D31 0%, var(--maroon) 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 12px rgba(116, 24, 42, 0.25);
+      flex-shrink: 0;
+    }
+
+    .demo-brand h1 {
+      font-family: var(--font-serif);
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      color: var(--maroon);
+      line-height: 1.1;
+    }
+
+    .demo-brand p {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+      font-weight: 500;
+    }
+
+    .demo-section-label {
+      font-size: 10.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.9px;
+      color: var(--text-muted);
+      margin: 14px 0 7px 4px;
+    }
+
+    .demo-nav-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .demo-btn {
+      width: 100%;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 8px 11px;
+      border-radius: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      text-align: left;
+    }
+
+    .demo-btn:hover {
+      background: var(--maroon-soft);
+      color: var(--maroon);
+    }
+
+    .demo-btn.active {
+      background: var(--maroon);
+      color: #FFFFFF;
+      box-shadow: 0 4px 10px rgba(116, 24, 42, 0.24);
+    }
+
+    .demo-btn .tag {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: var(--radius-pill);
+      background: rgba(116, 24, 42, 0.08);
+      color: var(--maroon);
+    }
+
+    .demo-btn.active .tag {
+      background: rgba(255, 255, 255, 0.2);
+      color: #FFFFFF;
+    }
+
+    .demo-tip {
+      margin-top: 16px;
+      padding: 11px 12px;
+      border-radius: 12px;
+      background: var(--cream);
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: var(--text-secondary);
+    }
+
+    .demo-toggle-row {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--maroon-soft);
+      border: 1px solid rgba(116, 24, 42, 0.16);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--maroon);
+    }
+
+    .toggle-switch {
+      position: relative;
+      width: 38px;
+      height: 22px;
+      border-radius: 99px;
+      border: none;
+      background: #C9B9BC;
+      cursor: pointer;
+      transition: background 0.2s ease;
+      flex-shrink: 0;
+    }
+
+    .toggle-switch::after {
+      content: '';
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      transition: transform 0.2s ease;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+    }
+
+    .toggle-switch.on {
+      background: var(--maroon);
+    }
+
+    .toggle-switch.on::after {
+      transform: translateX(16px);
+    }
+
+    @media (max-width: 820px) {
+      body {
+        flex-direction: column;
+        padding: 16px;
+        gap: 20px;
+      }
+      .demo-controls {
+        width: 100%;
+        max-width: 414px;
+        max-height: none;
+      }
+      .demo-nav-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+      }
+    }
+
+    /* =========================================================
+       REALISTIC IPHONE FRAME (390 x 844 VIEWPORT)
+       ========================================================= */
+    .phone-bezel {
+      position: relative;
+      padding: 12px;
+      border-radius: 54px;
+      background: linear-gradient(145deg, #2D2628 0%, #151112 52%, #2B2326 100%);
+      box-shadow: var(--shadow-phone), inset 0 0 0 2px rgba(255, 255, 255, 0.14);
+      flex-shrink: 0;
+    }
+
+    .phone-bezel::before {
+      content: '';
+      position: absolute;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 112px;
+      height: 26px;
+      background: #0F0C0D;
+      border-radius: 20px;
+      z-index: 60;
+      pointer-events: none;
+    }
+
+    .phone-viewport {
+      position: relative;
+      width: 390px;
+      height: 844px;
+      max-width: calc(100vw - 44px);
+      border-radius: 42px;
+      overflow: hidden;
+      background: var(--cream);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* =========================================================
+       SCREEN ARCHITECTURE & TRANSITIONS
+       ========================================================= */
+    .screen {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--cream);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(14px);
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      overflow: hidden;
+    }
+
+    .screen.active {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(0);
+      z-index: 5;
+    }
+
+    .screen-scroll {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+
+    .screen-scroll::-webkit-scrollbar {
+      display: none;
+    }
+
+    /* =========================================================
+       STATUS BAR & HOME INDICATOR
+       ========================================================= */
+    .status-bar {
+      height: 46px;
+      padding: 14px 26px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      flex-shrink: 0;
+      position: relative;
+      z-index: 20;
+    }
+
+    .status-bar.light {
+      color: #FFFFFF;
+    }
+
+    .status-bar.dark {
+      color: var(--text-primary);
+    }
+
+    .status-icons {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .home-indicator-wrap {
+      position: absolute;
+      bottom: 8px;
+      left: 0;
+      right: 0;
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 50;
+    }
+
+    .home-indicator {
+      width: 134px;
+      height: 5px;
+      border-radius: 10px;
+      background: rgba(30, 24, 26, 0.28);
+      transition: background 0.2s ease;
+    }
+
+    .home-indicator.light {
+      background: rgba(255, 255, 255, 0.55);
+    }
+
+    /* =========================================================
+       DECORATIVE BACKGROUNDS (AUTH & SUCCESS)
+       ========================================================= */
+    .bg-decor {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 0;
+    }
+
+    .blob-tr {
+      position: absolute;
+      top: -60px;
+      right: -55px;
+      width: 210px;
+      height: 210px;
+      border-radius: 58% 42% 62% 38% / 48% 55% 45% 52%;
+      background: radial-gradient(circle at 40% 40%, rgba(212, 163, 173, 0.32), rgba(243, 231, 233, 0.08));
+    }
+
+    .wave-bottom {
+      position: absolute;
+      bottom: -85px;
+      left: -40px;
+      right: -40px;
+      height: 180px;
+      border-radius: 50% 50% 0 0;
+      background: linear-gradient(180deg, rgba(116, 24, 42, 0.06) 0%, rgba(116, 24, 42, 0.02) 100%);
+    }
+
+    /* =========================================================
+       SHARED HEADER & BUTTONS
+       ========================================================= */
+    .app-header {
+      background: linear-gradient(180deg, #7A1A2D 0%, var(--maroon) 100%);
+      color: #FFFFFF;
+      flex-shrink: 0;
+      box-shadow: 0 4px 14px rgba(90, 17, 32, 0.16);
+      position: relative;
+      z-index: 15;
+    }
+
+    .app-header-bar {
+      height: 54px;
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .header-brand-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .header-brand-name {
+      font-family: var(--font-serif);
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      color: #FFFFFF;
+    }
+
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .header-profile-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, 0.45);
+      background: rgba(255, 255, 255, 0.14);
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.14s ease;
+    }
+
+    .header-profile-btn:hover {
+      background: rgba(255, 255, 255, 0.24);
+    }
+
+    .header-title {
+      font-size: 17.5px;
+      font-weight: 700;
+      letter-spacing: 0.1px;
+    }
+
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      transition: background 0.15s ease;
+    }
+
+    .icon-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    .icon-btn.dark {
+      color: var(--text-primary);
+    }
+
+    .icon-btn.dark:hover {
+      background: rgba(116, 24, 42, 0.08);
+    }
+
+    .notif-dot {
+      position: absolute;
+      top: 7px;
+      right: 8px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #FF6B7B;
+      border: 1.5px solid var(--maroon);
+    }
+
+    .btn-primary {
+      width: 100%;
+      height: 50px;
+      border: none;
+      border-radius: var(--radius-pill);
+      background: linear-gradient(180deg, #831C30 0%, var(--maroon) 100%);
+      color: #FFFFFF;
+      font-family: var(--font-sans);
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(116, 24, 42, 0.28);
+      transition: transform 0.14s ease, background 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .btn-primary:hover {
+      background: var(--maroon-dark);
+      box-shadow: 0 10px 22px rgba(90, 17, 32, 0.34);
+    }
+
+    .btn-primary:active {
+      transform: scale(0.985);
+    }
+
+    .btn-secondary {
+      width: 100%;
+      height: 46px;
+      border: 1.5px solid var(--maroon);
+      border-radius: var(--radius-pill);
+      background: #FFFFFF;
+      color: var(--maroon);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.14s ease;
+    }
+
+    .btn-secondary:hover {
+      background: var(--maroon-soft);
+    }
+
+    .btn-secondary:active {
+      transform: scale(0.985);
+    }
+
+    .btn-sm-pill {
+      border: none;
+      border-radius: var(--radius-pill);
+      background: var(--maroon);
+      color: #FFFFFF;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 8px 16px;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.12s ease;
+    }
+
+    .btn-sm-pill:hover {
+      background: var(--maroon-dark);
+    }
+
+    .btn-sm-pill:active {
+      transform: scale(0.96);
+    }
+
+    /* =========================================================
+       SCREEN 1: SPLASH SCREEN
+       ========================================================= */
+    #screen-splash {
+      background: radial-gradient(circle at 50% 38%, #881F33 0%, var(--maroon) 58%, #540F1D 100%);
+      color: #FFFFFF;
+      cursor: pointer;
+    }
+
+    .splash-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding-bottom: 44px;
+      position: relative;
+    }
+
+    .splash-wordmark {
+      font-family: var(--font-serif);
+      font-size: 40px;
+      font-weight: 700;
+      letter-spacing: 5px;
+      margin-top: 14px;
+      color: #FFFFFF;
+    }
+
+    .splash-spinner {
+      position: absolute;
+      bottom: 62px;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(255, 255, 255, 0.25);
+      border-top-color: #FFFFFF;
+      animation: spin 0.9s linear infinite;
+    }
+
+    .splash-hint {
+      position: absolute;
+      bottom: 30px;
+      font-size: 11.5px;
+      color: rgba(255, 255, 255, 0.72);
+      letter-spacing: 0.3px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* =========================================================
+       SCREEN 2: LOGIN & SCREEN 3: OTP
+       ========================================================= */
+    .auth-scroll {
+      padding: 14px 24px 36px;
+      position: relative;
+      z-index: 2;
+    }
+
+    .brand-lockup {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+
+    .brand-lockup .wordmark {
+      font-family: var(--font-serif);
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 3px;
+      color: var(--maroon);
+      margin-top: 4px;
+    }
+
+    .brand-lockup .tagline {
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: 15.5px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .role-toggle {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-pill);
+      padding: 4px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .role-tab {
+      height: 38px;
+      border: none;
+      border-radius: var(--radius-pill);
+      background: transparent;
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .role-tab.active {
+      background: var(--maroon);
+      color: #FFFFFF;
+      box-shadow: 0 4px 10px rgba(116, 24, 42, 0.22);
+    }
+
+    .form-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .input-group {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      height: 48px;
+      padding: 0 15px;
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-input);
+      color: var(--maroon);
+      box-shadow: 0 2px 6px rgba(45, 16, 23, 0.03);
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .input-group:focus-within {
+      border-color: var(--maroon);
+      box-shadow: 0 0 0 3px rgba(116, 24, 42, 0.1);
+    }
+
+    .input-group input {
+      flex: 1;
+      border: none;
+      outline: none;
+      background: transparent;
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .input-group input::placeholder {
+      color: var(--text-muted);
+      font-weight: 400;
+    }
+
+    .input-group select {
+      flex: 1;
+      border: none;
+      outline: none;
+      background: transparent;
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+
+    .eye-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 4px;
+    }
+
+    .eye-btn:hover {
+      color: var(--maroon);
+    }
+
+    .forgot-row {
+      display: flex;
+      justify-content: flex-end;
+      margin: -2px 2px 6px;
+    }
+
+    .text-link-btn {
+      border: none;
+      background: transparent;
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--maroon);
+      cursor: pointer;
+      padding: 2px 0;
+    }
+
+    .text-link-btn:hover {
+      text-decoration: underline;
+    }
+
+    .auth-switch-box {
+      margin-top: 18px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .partner-callout {
+      margin-top: 16px;
+      padding: 13px 15px;
+      border-radius: 15px;
+      background: #FFFFFF;
+      border: 1px solid rgba(116, 24, 42, 0.22);
+      box-shadow: var(--shadow-card);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      text-align: left;
+      width: 100%;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .partner-callout:hover {
+      background: var(--maroon-soft);
+      border-color: var(--maroon);
+    }
+
+    .partner-callout strong {
+      display: block;
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--maroon);
+    }
+
+    .partner-callout span {
+      display: block;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+      line-height: 1.35;
+    }
+
+    .partner-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: var(--radius-pill);
+      background: var(--maroon-soft);
+      color: var(--maroon);
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    .pending-card {
+      width: 100%;
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px;
+      text-align: left;
+      box-shadow: var(--shadow-card);
+      margin: 18px 0 22px;
+    }
+
+    .pending-meta-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      padding: 6px 0;
+      border-bottom: 1px solid #F3ECE9;
+    }
+
+    .pending-meta-row:last-of-type {
+      border-bottom: none;
+    }
+
+    .pending-meta-row span:first-child {
+      color: var(--text-secondary);
+    }
+
+    .pending-meta-row strong {
+      color: var(--text-primary);
+      font-weight: 700;
+      text-align: right;
+    }
+
+    .timeline {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid #F3ECE9;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .timeline-step {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .timeline-dot {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    .timeline-dot.done {
+      background: #1E6B40;
+      color: #FFFFFF;
+    }
+
+    .timeline-dot.active {
+      background: #FDF3DF;
+      color: #9A6300;
+      border: 1.5px solid #D99B26;
+    }
+
+    .timeline-dot.upcoming {
+      background: #EFE9E7;
+      color: var(--text-muted);
+    }
+
+    .auth-terms {
+      text-align: center;
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: var(--text-secondary);
+      margin-top: 16px;
+    }
+
+    .auth-terms a {
+      color: var(--maroon);
+      font-weight: 700;
+      text-decoration: none;
+    }
+
+    .otp-top-bar {
+      padding: 4px 16px 0;
+      position: relative;
+      z-index: 5;
+    }
+
+    .otp-content {
+      padding: 18px 24px 36px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      position: relative;
+      z-index: 2;
+    }
+
+    .otp-title {
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--text-primary);
+      margin-top: 10px;
+    }
+
+    .otp-subtitle {
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: var(--text-secondary);
+      margin-top: 8px;
+      max-width: 260px;
+    }
+
+    .otp-boxes {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 9px;
+      width: 100%;
+      margin: 28px 0 20px;
+    }
+
+    .otp-input {
+      width: 100%;
+      height: 52px;
+      border-radius: 13px;
+      border: 1.5px solid var(--border);
+      background: #FFFFFF;
+      text-align: center;
+      font-family: var(--font-sans);
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--maroon);
+      outline: none;
+      box-shadow: var(--shadow-card);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .otp-input:focus {
+      border-color: var(--maroon);
+      box-shadow: 0 0 0 3px rgba(116, 24, 42, 0.12);
+    }
+
+    .otp-resend {
+      border: none;
+      background: transparent;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--maroon);
+      margin-bottom: 26px;
+      cursor: pointer;
+    }
+
+    .otp-resend:disabled {
+      color: var(--text-secondary);
+      cursor: default;
+    }
+
+    /* =========================================================
+       HOME SCREENS (CANDIDATE & COLLEGE)
+       ========================================================= */
+    .home-pad {
+      padding: 18px 18px 26px;
+    }
+
+    .greeting-title {
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--text-primary);
+      letter-spacing: -0.2px;
+    }
+
+    .greeting-sub {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-top: 3px;
+    }
+
+    .search-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      height: 46px;
+      padding: 0 15px;
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-input);
+      margin: 16px 0;
+      box-shadow: var(--shadow-card);
+    }
+
+    .search-box input {
+      flex: 1;
+      border: none;
+      outline: none;
+      background: transparent;
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      color: var(--text-primary);
+    }
+
+    .search-box input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .hero-banner {
+      position: relative;
+      height: 126px;
+      border-radius: 18px;
+      padding: 18px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+      cursor: pointer;
+      border: 1px solid rgba(116, 24, 42, 0.1);
+      box-shadow: 0 6px 18px rgba(116, 24, 42, 0.08);
+      transition: transform 0.16s ease;
+    }
+
+    .hero-banner:active {
+      transform: scale(0.99);
+    }
+
+    .hero-banner.candidate-banner {
+      background: linear-gradient(125deg, #F4E4E7 0%, #EAD6DC 55%, #DFC5CE 100%);
+    }
+
+    .hero-banner.college-banner {
+      background: linear-gradient(125deg, #F5E6E1 0%, #ECDAD4 55%, #E3C9C2 100%);
+    }
+
+    .hero-banner-content {
+      position: relative;
+      z-index: 2;
+      max-width: 195px;
+    }
+
+    .hero-banner h3 {
+      font-size: 17.5px;
+      font-weight: 800;
+      line-height: 1.25;
+      color: #2B1218;
+    }
+
+    .hero-banner-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 10px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--maroon);
+    }
+
+    .hero-art {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .hero-arrow-circle {
+      position: relative;
+      z-index: 2;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: var(--maroon);
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 12px rgba(116, 24, 42, 0.3);
+      flex-shrink: 0;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .section-head h4 {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+
+    .section-head button {
+      border: none;
+      background: transparent;
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--maroon);
+      cursor: pointer;
+    }
+
+    .job-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .job-card {
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      padding: 15px 16px;
+      box-shadow: var(--shadow-card);
+      cursor: pointer;
+      transition: transform 0.14s ease, border-color 0.14s ease;
+    }
+
+    .job-card:hover {
+      border-color: rgba(116, 24, 42, 0.28);
+    }
+
+    .job-card-title {
+      font-size: 15.5px;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+
+    .job-card-company {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      margin-top: 3px;
+    }
+
+    .job-card-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 13px;
+      padding-top: 11px;
+      border-top: 1px solid #F3ECE9;
+    }
+
+    .job-meta-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background: var(--cream);
+      padding: 5px 10px;
+      border-radius: var(--radius-pill);
+    }
+
+    /* College Stats & Quick Actions */
+    .stats-card {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      padding: 16px 8px;
+      margin-bottom: 20px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .stat-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      cursor: pointer;
+      padding: 4px;
+    }
+
+    .stat-col:not(:last-child) {
+      border-right: 1px solid #F1E9E6;
+    }
+
+    .stat-num {
+      font-size: 21px;
+      font-weight: 800;
+      color: var(--text-primary);
+      margin-top: 6px;
+    }
+
+    .stat-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .action-row-card {
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 13px 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      box-shadow: var(--shadow-card);
+      cursor: pointer;
+      transition: background 0.14s ease;
+    }
+
+    .action-row-card:hover {
+      background: #FCF9F8;
+    }
+
+    .action-row-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    /* =========================================================
+       PINNED BOTTOM NAVIGATION
+       ========================================================= */
+    .bottom-nav {
+      height: 76px;
+      padding: 8px 10px 20px;
+      background: #FFFFFF;
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      flex-shrink: 0;
+      position: relative;
+      z-index: 15;
+    }
+
+    .nav-item {
+      border: none;
+      background: transparent;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      color: var(--text-muted);
+      font-family: var(--font-sans);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: color 0.15s ease;
+    }
+
+    .nav-item.active {
+      color: var(--maroon);
+      font-weight: 700;
+    }
+
+    /* =========================================================
+       SCREEN 6: JOB DETAILS & SCREEN 7: APPLICATION FORM
+       ========================================================= */
+    .details-body,
+    .apply-body {
+      padding: 20px 20px 28px;
+    }
+
+    .details-title {
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+
+    .details-company {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      margin-top: 4px;
+    }
+
+    .details-meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin: 16px 0 22px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .details-meta-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      padding: 7px 12px;
+      border-radius: var(--radius-pill);
+    }
+
+    .details-section {
+      margin-bottom: 22px;
+    }
+
+    .details-section h4 {
+      font-size: 15.5px;
+      font-weight: 800;
+      color: var(--text-primary);
+      margin-bottom: 9px;
+    }
+
+    .details-section p {
+      font-size: 13.5px;
+      line-height: 1.6;
+      color: var(--text-secondary);
+    }
+
+    .req-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .req-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 13.5px;
+      line-height: 1.45;
+      color: var(--text-secondary);
+    }
+
+    .req-list li svg {
+      color: var(--maroon);
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .sticky-cta {
+      padding: 14px 20px 28px;
+      background: linear-gradient(180deg, rgba(248, 244, 240, 0) 0%, var(--cream) 22%);
+      flex-shrink: 0;
+    }
+
+    .apply-heading {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+
+    .apply-sub {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin: 4px 0 18px;
+    }
+
+    .upload-zone {
+      border: 1.8px dashed #C7A4AC;
+      background: #FFFFFF;
+      border-radius: 15px;
+      padding: 22px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .upload-zone:hover {
+      background: var(--maroon-soft);
+      border-color: var(--maroon);
+    }
+
+    .upload-zone.uploaded {
+      border-style: solid;
+      border-color: #2B7A4B;
+      background: #EEF8F2;
+    }
+
+    .upload-zone span {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--maroon);
+    }
+
+    .upload-zone.uploaded span {
+      color: #1E6B40;
+    }
+
+    .upload-zone small {
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    /* =========================================================
+       SCREEN 8: APPLICATION SUCCESS
+       ========================================================= */
+    .success-wrap {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 0 28px 40px;
+      text-align: center;
+      position: relative;
+      z-index: 2;
+    }
+
+    .success-badge-area {
+      position: relative;
+      width: 150px;
+      height: 150px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 18px;
+    }
+
+    .success-circle {
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      background: linear-gradient(145deg, #881F33 0%, var(--maroon) 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 14px 30px rgba(116, 24, 42, 0.3);
+    }
+
+    .confetti-dot {
+      position: absolute;
+      border-radius: 3px;
+    }
+
+    .success-title {
+      font-size: 23px;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+
+    .success-sub {
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--text-secondary);
+      margin: 8px 0 30px;
+      max-width: 260px;
+    }
+
+    /* =========================================================
+       PROFILE SCREENS (CANDIDATE & COLLEGE)
+       ========================================================= */
+    .profile-hero {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 26px 20px 20px;
+      text-align: center;
+    }
+
+    .profile-avatar {
+      width: 84px;
+      height: 84px;
+      border-radius: 50%;
+      background: var(--maroon-soft);
+      border: 3px solid #FFFFFF;
+      box-shadow: 0 6px 18px rgba(116, 24, 42, 0.12);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 12px;
+    }
+
+    .profile-name {
+      font-size: 19px;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+
+    .profile-sub {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-top: 3px;
+    }
+
+    .profile-menu {
+      margin: 4px 18px 24px;
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: var(--shadow-card);
+    }
+
+    .profile-row {
+      width: 100%;
+      border: none;
+      background: #FFFFFF;
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-primary);
+      cursor: pointer;
+      transition: background 0.14s ease;
+    }
+
+    .profile-row:not(:last-child) {
+      border-bottom: 1px solid #F2EAE7;
+    }
+
+    .profile-row:hover {
+      background: #FAF5F4;
+    }
+
+    .profile-row-left {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+    }
+
+    .profile-row-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: var(--maroon-soft);
+      color: var(--maroon);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .profile-row.danger {
+      color: #A61C2E;
+    }
+
+    /* =========================================================
+       COMPLETION SCREENS (APPLICATIONS, STUDENTS, REPORTS)
+       ========================================================= */
+    .filter-chips {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .filter-chips::-webkit-scrollbar {
+      display: none;
+    }
+
+    .chip {
+      padding: 7px 14px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: #FFFFFF;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+
+    .chip.active {
+      background: var(--maroon);
+      border-color: var(--maroon);
+      color: #FFFFFF;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .status-badge.submitted { background: #F3E7E9; color: var(--maroon); }
+    .status-badge.shortlisted { background: #E6F4EC; color: #1E6B40; }
+    .status-badge.review { background: #FDF3DF; color: #9A6300; }
+
+    .student-card {
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 13px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      box-shadow: var(--shadow-card);
+      cursor: pointer;
+    }
+
+    .student-left {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+
+    .student-initials {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: var(--maroon-soft);
+      color: var(--maroon);
+      font-weight: 800;
+      font-size: 13.5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .bar-chart {
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: var(--shadow-card);
+      margin-bottom: 18px;
+    }
+
+    .bar-row {
+      margin-top: 12px;
+    }
+
+    .bar-row-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 600;
+      margin-bottom: 5px;
+    }
+
+    .bar-track {
+      height: 9px;
+      border-radius: 99px;
+      background: var(--maroon-soft);
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, #8B2035 0%, #6A1425 100%);
+    }
+
+    /* =========================================================
+       VCI REPORT SCREEN (MATCHING ATTACHED EVALUATION SHEETS)
+       ========================================================= */
+    .vci-pad {
+      padding: 16px 16px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .vci-card {
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .vci-section-title {
+      font-family: var(--font-serif);
+      font-size: 13.5px;
+      font-weight: 700;
+      letter-spacing: 1.3px;
+      text-transform: uppercase;
+      color: var(--maroon);
+      padding-bottom: 10px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid #EAE1DC;
+    }
+
+    .vci-cand-top {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+
+    .vci-avatar-sq {
+      width: 58px;
+      height: 58px;
+      border-radius: 14px;
+      background: var(--maroon);
+      color: #FFFFFF;
+      font-family: var(--font-serif);
+      font-size: 22px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      letter-spacing: 1px;
+    }
+
+    .vci-cand-name {
+      font-family: var(--font-serif);
+      font-size: 21px;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.15;
+    }
+
+    .vci-cand-role {
+      font-family: var(--font-serif);
+      font-size: 14.5px;
+      color: #8E7F79;
+      margin-top: 2px;
+      line-height: 1.3;
+    }
+
+    .vci-meta-grid {
+      display: grid;
+      grid-template-columns: 92px 1fr;
+      row-gap: 7px;
+      column-gap: 8px;
+      font-size: 12px;
+      align-items: baseline;
+    }
+
+    .vci-meta-label {
+      font-family: var(--font-serif);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.7px;
+      color: #8E7F79;
+      text-transform: uppercase;
+    }
+
+    .vci-meta-val {
+      font-family: var(--font-serif);
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .vci-perf-header {
+      display: grid;
+      grid-template-columns: 1fr 34px 52px;
+      font-family: var(--font-serif);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      color: #8E7F79;
+      text-transform: uppercase;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #F1EAE6;
+    }
+
+    .vci-perf-row {
+      padding: 10px 0;
+      border-bottom: 1px solid #F3ECE8;
+    }
+
+    .vci-perf-row:last-of-type {
+      border-bottom: none;
+    }
+
+    .vci-perf-top {
+      display: grid;
+      grid-template-columns: 1fr 34px 52px;
+      align-items: baseline;
+      margin-bottom: 7px;
+    }
+
+    .vci-perf-name {
+      font-family: var(--font-serif);
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .vci-perf-wt {
+      font-family: var(--font-serif);
+      font-size: 12px;
+      color: #8E7F79;
+      text-align: center;
+    }
+
+    .vci-perf-score {
+      font-family: var(--font-serif);
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--maroon);
+      text-align: right;
+    }
+
+    .vci-perf-score small {
+      font-size: 11.5px;
+      color: #8E7F79;
+      font-weight: 600;
+    }
+
+    .vci-bar-track {
+      height: 7px;
+      border-radius: 99px;
+      background: #ECE5E0;
+      overflow: hidden;
+    }
+
+    .vci-bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, #5A1120 0%, #861D31 100%);
+    }
+
+    .vci-composite-box {
+      margin-top: 12px;
+      padding: 13px 15px;
+      border-radius: 13px;
+      background: #F6F1EC;
+      border: 1px solid #E8DFD9;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .vci-composite-label {
+      font-family: var(--font-serif);
+      font-size: 15.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .vci-composite-val {
+      font-family: var(--font-serif);
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--maroon);
+    }
+
+    .vci-composite-val small {
+      font-size: 12.5px;
+      color: #8E7F79;
+      font-weight: 600;
+    }
+
+    .vci-comp-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .vci-comp-card {
+      background: #F9F5F1;
+      border: 1px solid #EAE1DC;
+      border-radius: 12px;
+      padding: 13px 11px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .vci-comp-card.wide {
+      grid-column: 1 / -1;
+    }
+
+    .vci-comp-title {
+      font-family: var(--font-serif);
+      font-size: 13.5px;
+      color: #5C5052;
+      line-height: 1.25;
+      min-height: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .vci-comp-score {
+      font-family: var(--font-serif);
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--maroon);
+      margin-top: 6px;
+      line-height: 1;
+    }
+
+    .vci-comp-denom {
+      font-family: var(--font-serif);
+      font-size: 11px;
+      color: #8E7F79;
+      margin: 2px 0 9px;
+    }
+
+    .vci-eval-row {
+      display: grid;
+      grid-template-columns: 112px 1fr;
+      padding: 6px 0;
+      font-family: var(--font-serif);
+      font-size: 14px;
+    }
+
+    .vci-eval-row span:first-child {
+      color: #8E7F79;
+    }
+
+    .vci-eval-row strong {
+      color: var(--text-primary);
+      font-weight: 700;
+    }
+
+    .vci-remarks-text {
+      font-family: var(--font-serif);
+      font-size: 14px;
+      color: #8E7F79;
+      font-style: italic;
+    }
+
+    .vci-locked-wrap {
+      padding: 56px 24px;
+      text-align: center;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .edit-avatar-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-bottom: 18px;
+    }
+
+    .edit-avatar-btn {
+      border: none;
+      background: transparent;
+      color: var(--maroon);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-top: 4px;
+    }
+
+    /* =========================================================
+       TOAST & BOTTOM SHEET MODAL
+       ========================================================= */
+    .toast {
+      position: absolute;
+      bottom: 92px;
+      left: 20px;
+      right: 20px;
+      background: #23171A;
+      color: #FFFFFF;
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 500;
+      text-align: center;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.22);
+      opacity: 0;
+      transform: translateY(14px);
+      pointer-events: none;
+      transition: all 0.22s ease;
+      z-index: 55;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .sheet-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(25, 12, 15, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      z-index: 45;
+      display: flex;
+      align-items: flex-end;
+    }
+
+    .sheet-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .bottom-sheet {
+      width: 100%;
+      background: #FFFFFF;
+      border-radius: 24px 24px 0 0;
+      padding: 14px 20px 34px;
+      transform: translateY(100%);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      max-height: 70%;
+      overflow-y: auto;
+    }
+
+    .sheet-backdrop.open .bottom-sheet {
+      transform: translateY(0);
+    }
+
+    .sheet-handle {
+      width: 40px;
+      height: 4px;
+      border-radius: 10px;
+      background: #DDD4D1;
+      margin: 0 auto 14px;
+    }
+
+    .sheet-title {
+      font-size: 17px;
+      font-weight: 800;
+      color: var(--text-primary);
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .notif-item {
+      padding: 12px;
+      border-radius: 12px;
+      background: var(--cream);
+      border: 1px solid var(--border);
+      margin-bottom: 10px;
+    }
+
+    .notif-item strong {
+      font-size: 13.5px;
+      display: block;
+      color: var(--text-primary);
+    }
+
+    .notif-item p {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-top: 3px;
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- REUSABLE VOLTARE WINGS LOGO SYMBOL (EXACT SILHOUETTE FROM WINGS LOGO.PNG) -->
+  <svg style="display:none;" aria-hidden="true">
+    <defs>
+      <symbol id="voltare-wings" viewBox="0 0 200 185">
+        <path d="M100 172 C85 159 69 144 55 125 L82 128 C61 121 43 111 33 93 C24 78 19 63 14 48 C28 57 42 66 56 74 C38 61 24 47 12 31 C8 19 8 9 10 2 C25 27 45 53 69 78 C83 92 98 107 104 123 C106 129 105 135 101 139 C112 130 120 116 119 101 C119 96 117 92 115 88 C139 66 164 38 190 2 C192 10 192 21 188 33 C176 49 162 63 144 76 C158 68 172 59 186 50 C181 65 176 80 167 95 C157 112 139 122 118 128 L145 125 C131 144 115 159 100 172 Z"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <!-- =========================================================
+       PRESENTATION CONTROLS (OUTSIDE PHONE FRAME FOR DEMO)
+       ========================================================= -->
+  <aside class="demo-controls" aria-label="Presentation Screen Switcher">
+    <div class="demo-brand">
+      <div class="demo-brand-badge">
+        <svg width="24" height="22" fill="#FFFFFF"><use href="#voltare-wings"/></svg>
+      </div>
+      <div>
+        <h1>VOLTARE</h1>
+        <p>Interactive Demo • 390×844</p>
+      </div>
+    </div>
+
+    <div class="demo-section-label">Onboarding &amp; Auth</div>
+    <div class="demo-nav-grid">
+      <button class="demo-btn active" data-jump="screen-splash">1. Splash Screen <span class="tag">Intro</span></button>
+      <button class="demo-btn" data-jump="screen-login">2. Login Screen <span class="tag">Auth</span></button>
+      <button class="demo-btn" data-jump="screen-signup-candidate">3. Candidate Sign Up <span class="tag">New</span></button>
+      <button class="demo-btn" data-jump="screen-signup-college">4. College Partner <span class="tag">B2B</span></button>
+      <button class="demo-btn" data-jump="screen-college-pending">5. Partner Pending <span class="tag">Review</span></button>
+      <button class="demo-btn" data-jump="screen-forgot-password">6. Forgot Password <span class="tag">Reset</span></button>
+      <button class="demo-btn" data-jump="screen-otp">7. OTP Verification <span class="tag">OTP</span></button>
+    </div>
+
+    <div class="demo-section-label">Candidate Flow</div>
+    <div class="demo-nav-grid">
+      <button class="demo-btn" data-jump="screen-home-candidate">8. Home (Candidate) <span class="tag">Home</span></button>
+      <button class="demo-btn" data-jump="screen-jobs">9. Explore Jobs <span class="tag">Jobs</span></button>
+      <button class="demo-btn" data-jump="screen-vci">10. VCI Report <span class="tag">VCI</span></button>
+      <button class="demo-btn" data-jump="screen-job-details">11. Job Details <span class="tag">Detail</span></button>
+      <button class="demo-btn" data-jump="screen-apply">12. Application Form <span class="tag">Apply</span></button>
+      <button class="demo-btn" data-jump="screen-success">13. Application Success <span class="tag">Done</span></button>
+      <button class="demo-btn" data-jump="screen-applications">14. My Applications <span class="tag">Track</span></button>
+      <button class="demo-btn" data-jump="screen-profile-candidate">15. Profile (Candidate) <span class="tag">User</span></button>
+      <button class="demo-btn" data-jump="screen-edit-profile">16. Edit Profile <span class="tag">Edit</span></button>
+    </div>
+
+    <div class="demo-toggle-row">
+      <span>VCI Assessment Done</span>
+      <button type="button" class="toggle-switch on" id="vciAssessmentToggle" onclick="toggleVciAssessment()" aria-label="Toggle VCI Assessment Status"></button>
+    </div>
+
+    <div class="demo-section-label">College Flow</div>
+    <div class="demo-nav-grid">
+      <button class="demo-btn" data-jump="screen-home-college">17. Home (College) <span class="tag">Admin</span></button>
+      <button class="demo-btn" data-jump="screen-students">18. Students Roster <span class="tag">List</span></button>
+      <button class="demo-btn" data-jump="screen-reports">19. Placement Reports <span class="tag">Stats</span></button>
+      <button class="demo-btn" data-jump="screen-profile-college">20. Profile (College) <span class="tag">Org</span></button>
+    </div>
+
+    <div class="demo-tip">
+      <strong>Tip:</strong> Toggle <em>VCI Assessment Done</em> above to show how the VCI tab hides for candidates who haven't completed their assessment.
+    </div>
+  </aside>
+
+  <!-- =========================================================
+       REALISTIC MOBILE PHONE FRAME
+       ========================================================= -->
+  <div class="phone-bezel">
+    <main class="phone-viewport" id="phoneViewport">
+
+      <!-- SCREEN 1: SPLASH SCREEN -->
+      <section class="screen active" id="screen-splash" onclick="navigateTo('screen-login')">
+        <div class="status-bar light">
+          <span>9:41</span>
+          <div class="status-icons">
+            <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="0.8"/><rect x="4.3" y="5" width="3" height="6" rx="0.8"/><rect x="8.6" y="2.5" width="3" height="8.5" rx="0.8"/><rect x="13" y="0" width="3" height="11" rx="0.8"/></svg>
+            <svg width="15" height="11" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zm-3.4-2.1a5 5 0 0 1 6.8 0l-1.1 1.2a3.3 3.3 0 0 0-4.6 0L4.6 7.1zm-2.8-2.8a9 9 0 0 1 12.4 0l-1.1 1.2a7.3 7.3 0 0 0-10.2 0L1.8 4.3z"/></svg>
+            <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.7" y="1" width="20.6" height="10" rx="2.6" stroke="currentColor" stroke-width="1.3"/><rect x="2.6" y="2.8" width="16.8" height="6.4" rx="1.2" fill="currentColor"/><path d="M23 4.2v3.6a1.5 1.5 0 0 0 0-3.6z" fill="currentColor"/></svg>
+          </div>
+        </div>
+        <div class="splash-body">
+          <svg width="116" height="106" fill="#FFFFFF"><use href="#voltare-wings"/></svg>
+          <div class="splash-wordmark">VOLTARE</div>
+          <div class="splash-spinner" aria-label="Loading"></div>
+          <span class="splash-hint">Tap anywhere to continue</span>
+        </div>
+      </section>
+
+      <!-- SCREEN 2: LOGIN SCREEN -->
+      <section class="screen" id="screen-login">
+        <div class="bg-decor"><div class="blob-tr"></div><div class="wave-bottom"></div></div>
+        <div class="status-bar dark">
+          <span>9:41</span>
+          <div class="status-icons">
+            <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="0.8"/><rect x="4.3" y="5" width="3" height="6" rx="0.8"/><rect x="8.6" y="2.5" width="3" height="8.5" rx="0.8"/><rect x="13" y="0" width="3" height="11" rx="0.8"/></svg>
+            <svg width="15" height="11" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zm-3.4-2.1a5 5 0 0 1 6.8 0l-1.1 1.2a3.3 3.3 0 0 0-4.6 0L4.6 7.1zm-2.8-2.8a9 9 0 0 1 12.4 0l-1.1 1.2a7.3 7.3 0 0 0-10.2 0L1.8 4.3z"/></svg>
+            <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.7" y="1" width="20.6" height="10" rx="2.6" stroke="currentColor" stroke-width="1.3"/><rect x="2.6" y="2.8" width="16.8" height="6.4" rx="1.2" fill="currentColor"/><path d="M23 4.2v3.6a1.5 1.5 0 0 0 0-3.6z" fill="currentColor"/></svg>
+          </div>
+        </div>
+        <div class="screen-scroll">
+          <div class="auth-scroll">
+            <div class="brand-lockup">
+              <svg width="68" height="62" fill="#74182A"><use href="#voltare-wings"/></svg>
+              <div class="wordmark">VOLTARE</div>
+              <div class="tagline">Your Career. Our Priority.</div>
+            </div>
+
+            <div class="role-toggle" role="tablist">
+              <button class="role-tab active" id="tabCandidate" onclick="setRole('candidate')">Candidate</button>
+              <button class="role-tab" id="tabCollege" onclick="setRole('college')">College</button>
+            </div>
+
+            <form class="form-stack" id="loginForm" onsubmit="handleLogin(event)">
+              <div class="input-group">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 4-8 5-8-5V6l8 5 8-5v2z"/></svg>
+                <input type="email" id="loginEmail" placeholder="Email ID" value="rahul@example.com" required />
+              </div>
+              <div class="input-group">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M18 8h-1V6a5 5 0 0 0-10 0v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zm-6 9a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm3.1-9H8.9V6a3.1 3.1 0 0 1 6.2 0v2z"/></svg>
+                <input type="password" id="loginPassword" placeholder="Password" value="Voltare@2026" required />
+                <button type="button" class="eye-btn" onclick="togglePassword('loginPassword', this)" aria-label="Toggle password visibility">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+              </div>
+              <div class="forgot-row">
+                <button type="button" class="text-link-btn" onclick="navigateTo('screen-forgot-password')">Forgot Password?</button>
+              </div>
+              <button type="submit" class="btn-primary">Login</button>
+            </form>
+
+            <!-- Dynamic Sign Up Section: Candidate -->
+            <div class="auth-switch-box" id="candidateSignupPrompt">
+              New to Voltare?
+              <button type="button" class="text-link-btn" onclick="navigateTo('screen-signup-candidate')">Sign Up</button>
+            </div>
+
+            <!-- Dynamic Sign Up Section: College Partner -->
+            <button type="button" class="partner-callout" id="collegePartnerPrompt" style="display:none;" onclick="navigateTo('screen-signup-college')">
+              <div>
+                <strong>New Institution? Partner with Voltare</strong>
+                <span>Submit placement coordinator details for Voltare authority approval</span>
+              </div>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#74182A" stroke-width="2.4" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+
+            <div class="auth-terms">
+              By continuing, you agree to our<br/>
+              <a href="#" onclick="event.preventDefault(); showToast('Voltare Terms & Conditions opened')">Terms &amp; Conditions</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SCREEN 3: CANDIDATE SIGN UP -->
+      <section class="screen" id="screen-signup-candidate">
+        <div class="bg-decor"><div class="blob-tr"></div><div class="wave-bottom"></div></div>
+        <div class="status-bar dark">
+          <span>9:41</span>
+          <div class="status-icons">
+            <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="0.8"/><rect x="4.3" y="5" width="3" height="6" rx="0.8"/><rect x="8.6" y="2.5" width="3" height="8.5" rx="0.8"/><rect x="13" y="0" width="3" height="11" rx="0.8"/></svg>
+            <svg width="15" height="11" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zm-3.4-2.1a5 5 0 0 1 6.8 0l-1.1 1.2a3.3 3.3 0 0 0-4.6 0L4.6 7.1zm-2.8-2.8a9 9 0 0 1 12.4 0l-1.1 1.2a7.3 7.3 0 0 0-10.2 0L1.8 4.3z"/></svg>
+            <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.7" y="1" width="20.6" height="10" rx="2.6" stroke="currentColor" stroke-width="1.3"/><rect x="2.6" y="2.8" width="16.8" height="6.4" rx="1.2" fill="currentColor"/><path d="M23 4.2v3.6a1.5 1.5 0 0 0 0-3.6z" fill="currentColor"/></svg>
+          </div>
+        </div>
+        <div class="otp-top-bar">
+          <button class="icon-btn dark" onclick="navigateTo('screen-login')" aria-label="Back">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+          </button>
+        </div>
+        <div class="screen-scroll">
+          <div class="auth-scroll" style="padding-top: 4px;">
+            <div class="brand-lockup" style="margin-bottom: 14px;">
+              <svg width="50" height="46" fill="#74182A"><use href="#voltare-wings"/></svg>
+              <h2 style="font-size: 20px; font-weight: 800; color: var(--text-primary); margin-top: 6px;">Create Candidate Account</h2>
+              <p style="font-size: 12.5px; color: var(--text-secondary); margin-top: 3px;">Start applying to top campus &amp; entry-level roles</p>
+            </div>
+
+            <form class="form-stack" onsubmit="handleCandidateSignup(event)">
+              <div class="input-group">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-4.33 0-8 2.17-8 5v1h16v-1c0-2.83-3.67-5-8-5z"/></svg>
+                <input type="text" placeholder="Full Name" value="Rahul Kumar" required />
+              </div>
+              <div class="input-group">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 4-8 5-8-5V6l8 5 8-5v2z"/></svg>
+                <input type="email" placeholder="Email Address" value="rahul@example.com" required />
+              </div>
+              <div class="input-group">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.02-.24 11.36 11.36 0 0 0 3.57.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1 11.36 11.36 0 0 0 .57 3.57 1 1 0 0 1-.25 1.02l-2.2 2.2z"/></svg>
+                <input type="tel" placeholder="Phone Number" value="+91 98401 23456" required />
+              </div>
+              <div class="input-group">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 2 8v2h20V8L12 3zm-7 9v7h3v-7H5zm5.5 0v7h3v-7h-3zM16 12v7h3v-7h-3zM2 21h20v-2H2v2z"/></svg>
+                <input type="text" placeholder="College Name" value="ABC Engineering College" required />
+              </div>
+              <div class="input-group">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14zM8.34 17v-6.67H6.12V17h2.22zM7.23 9.42a1.29 1.29 0 1 0 0-2.58 1.29 1.29 0 0 0 0 2.58zM17.88 17v-3.66c0-1.96-1.05-2.87-2.44-2.87a2.12 2.12 0 0 0-1.92 1.06v-.91h-2.21V17h2.21v-3.3c0-.87.17-1.72 1.25-1.72 1.07 0 1.08 1 1.08 1.78V17h2.03z"/></svg>
+                <input type="text" placeholder="LinkedIn ID" value="linkedin.com/in/rahulkumar" />
+              </div>
+              <div class="input-group">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M18 8h-1V6a5 5 0 0 0-10 0v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zm-6 9a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm3.1-9H8.9V6a3.1 3.1 0 0 1 6.2 0v2z"/></svg>
+                <input type="password" id="signupPassword" placeholder="Create Password" value="Voltare@2026" required />
+                <button type="button" class="eye-btn" onclick="togglePassword('signupPassword', this)" aria-label="Toggle password visibility">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+              </div>
+              <button type="submit" class="btn-primary" style="margin-top: 6px;">Create Account &amp; Verify</button>
+            </form>
+
+            <div class="auth-switch-box">
+              Already have an account?
+              <button type="button" class="text-link-btn" onclick="navigateTo('screen-login')">Login</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SCREEN 4: COLLEGE PARTNER SIGN UP / CONNECT -->
+      <section class="screen" id="screen-signup-college">
+        <div class="bg-decor"><div class="blob-tr"></div><div class="wave-bottom"></div></div>
+        <div class="status-bar dark">
+          <span>9:41</span>
+          <div class="status-icons">
+            <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="0.8"/><rect x="4.3" y="5" width="3" height="6" rx="0.8"/><rect x="8.6" y="2.5" width="3" height="8.5" rx="0.8"/><rect x="13" y="0" width="3" height="11" rx="0.8"/></svg>
+            <svg width="15" height="11" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zm-3.4-2.1a5 5 0 0 1 6.8 0l-1.1 1.2a3.3 3.3 0 0 0-4.6 0L4.6 7.1zm-2.8-2.8a9 9 0 0 1 12.4 0l-1.1 1.2a7.3 7.3 0 0 0-10.2 0L1.8 4.3z"/></svg>
+            <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.7" y="1" width="20.6" height="10" rx="2.6" stroke="currentColor" stroke-width="1.3"/><rect x="2.6" y="2.8" width="16.8" height="6.4" rx="1.2" fill="currentColor"/><path d="M23 4.2v3.6a1.5 1.5 0 0 0 0-3.6z" fill="currentColor"/></svg>
+          </div>
+        </div>
+        <div class="otp-top-bar">
+          <button class="icon-btn dark" onclick="navigateTo('screen-login')" aria-label="Back">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+          </button>
+        </div>
+        <div class="screen-scroll">
+          <div class="auth-scroll" style="padding-top: 4px;">
+            <span class="partner-badge">Institutional Partnership</span>
+            <h2 style="font-size: 22px; font-weight: 800; color: var(--text-primary);">Partner with Voltare</h2>
+            <p style="font-size: 12.5px; line-height: 1.5; color: var(--text-secondary); margin: 5px 0 16px;">
+              Submit your Placement Cell details. Voltare authorities will review and approve your campus access.
+            </p>
+
+            <form class="form-stack" onsubmit="handleCollegePartnerSubmit(event)">
+              <div class="input-group">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 2 8v2h20V8L12 3zm-7 9v7h3v-7H5zm5.5 0v7h3v-7h-3zM16 12v7h3v-7h-3zM2 21h20v-2H2v2z"/></svg>
+                <input type="text" id="partnerCollegeName" placeholder="College / Institution Name" value="ABC Engineering College" required />
+              </div>
+              <div class="input-group">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-4.33 0-8 2.17-8 5v1h16v-1c0-2.83-3.67-5-8-5z"/></svg>
+                <input type="text" id="partnerCoordName" placeholder="Placement Coordinator Name" value="Dr. S. Venkatesh" required />
+              </div>
+              <div class="input-group">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M20 6h-4V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2zm-10-2h4v2h-4V4z"/></svg>
+                <input type="text" placeholder="Designation" value="Training &amp; Placement Officer" required />
+              </div>
+              <div class="input-group">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 4-8 5-8-5V6l8 5 8-5v2z"/></svg>
+                <input type="email" placeholder="Official College Email ID" value="placements@abccollege.edu" required />
+              </div>
+              <div class="input-group">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.02-.24 11.36 11.36 0 0 0 3.57.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1 11.36 11.36 0 0 0 .57 3.57 1 1 0 0 1-.25 1.02l-2.2 2.2z"/></svg>
+                <input type="tel" placeholder="Coordinator Phone Number" value="+91 94440 11223" required />
+              </div>
+              <div class="input-group">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5z"/></svg>
+                <input type="text" placeholder="City &amp; State" value="Chennai, Tamil Nadu" required />
+              </div>
+              <div class="input-group">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"/></svg>
+                <input type="text" placeholder="Affiliation / AICTE Code (Optional)" value="AU-4120" />
+              </div>
+              <div class="input-group">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
+                <select aria-label="Estimated Graduating Batch Size">
+                  <option value="<200">Batch Size: &lt; 200 Students</option>
+                  <option value="200-500">Batch Size: 200 – 500 Students</option>
+                  <option value="500-1000" selected>Batch Size: 500 – 1000 Students</option>
+                  <option value="1000+">Batch Size: 1000+ Students</option>
+                </select>
+              </div>
+              <button type="submit" class="btn-primary" style="margin-top: 6px;">Submit Partner Request</button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- SCREEN 5: COLLEGE PARTNER REQUEST PENDING APPROVAL -->
+      <section class="screen" id="screen-college-pending">
+        <div class="bg-decor"><div class="blob-tr"></div><div class="wave-bottom"></div></div>
+        <div class="status-bar dark">
+          <span>9:41</span>
+          <div class="status-icons">
+            <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="0.8"/><rect x="4.3" y="5" width="3" height="6" rx="0.8"/><rect x="8.6" y="2.5" width="3" height="8.5" rx="0.8"/><rect x="13" y="0" width="3" height="11" rx="0.8"/></svg>
+            <svg width="15" height="11" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zm-3.4-2.1a5 5 0 0 1 6.8 0l-1.1 1.2a3.3 3.3 0 0 0-4.6 0L4.6 7.1zm-2.8-2.8a9 9 0 0 1 12.4 0l-1.1 1.2a7.3 7.3 0 0 0-10.2 0L1.8 4.3z"/></svg>
+            <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.7" y="1" width="20.6" height="10" rx="2.6" stroke="currentColor" stroke-width="1.3"/><rect x="2.6" y="2.8" width="16.8" height="6.4" rx="1.2" fill="currentColor"/><path d="M23 4.2v3.6a1.5 1.5 0 0 0 0-3.6z" fill="currentColor"/></svg>
+          </div>
+        </div>
+        <div class="screen-scroll">
+          <div class="success-wrap" style="padding: 26px 22px 36px; justify-content: flex-start;">
+            <div class="success-circle" style="width: 78px; height: 78px; margin-bottom: 16px;">
+              <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4l2.5 1.5"/></svg>
+            </div>
+            <h2 class="success-title" style="font-size: 20.5px;">Partnership Request Submitted!</h2>
+            <p class="success-sub" style="margin: 8px 0 4px; font-size: 13px;">
+              Thank you for connecting with Voltare. Our authority team is reviewing your Placement Coordinator credentials.
+            </p>
+
+            <div class="pending-card">
+              <div class="pending-meta-row">
+                <span>Status</span>
+                <span class="status-badge review">Pending Authority Approval</span>
+              </div>
+              <div class="pending-meta-row">
+                <span>Institution</span>
+                <strong id="pendingCollegeOut">ABC Engineering College</strong>
+              </div>
+              <div class="pending-meta-row">
+                <span>Coordinator</span>
+                <strong id="pendingCoordOut">Dr. S. Venkatesh</strong>
+              </div>
+              <div class="pending-meta-row">
+                <span>Est. Review Time</span>
+                <strong>24 – 48 Hours</strong>
+              </div>
+
+              <div class="timeline">
+                <div class="timeline-step">
+                  <span class="timeline-dot done">✓</span>
+                  <span style="color: var(--text-primary);">1. Request Received</span>
+                </div>
+                <div class="timeline-step">
+                  <span class="timeline-dot active">2</span>
+                  <span style="color: #9A6300;">2. Voltare Authority Verification (In Progress)</span>
+                </div>
+                <div class="timeline-step">
+                  <span class="timeline-dot upcoming">3</span>
+                  <span>3. College Login Credentials Activated</span>
+                </div>
+              </div>
+            </div>
+
+            <button class="btn-primary" style="margin-bottom: 10px;" onclick="navigateTo('screen-login')">Back to Login</button>
+            <button class="btn-secondary" onclick="setRole('college'); navigateTo('screen-home-college'); showToast('Previewing Approved College Dashboard')">Preview Approved College Dashboard</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- SCREEN 6: FORGOT PASSWORD -->
+      <section class="screen" id="screen-forgot-password">
+        <div class="bg-decor"><div class="blob-tr"></div><div class="wave-bottom"></div></div>
+        <div class="status-bar dark">
+          <span>9:41</span>
+          <div class="status-icons">
+            <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="0.8"/><rect x="4.3" y="5" width="3" height="6" rx="0.8"/><rect x="8.6" y="2.5" width="3" height="8.5" rx="0.8"/><rect x="13" y="0" width="3" height="11" rx="0.8"/></svg>
+            <svg width="15" height="11" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zm-3.4-2.1a5 5 0 0 1 6.8 0l-1.1 1.2a3.3 3.3 0 0 0-4.6 0L4.6 7.1zm-2.8-2.8a9 9 0 0 1 12.4 0l-1.1 1.2a7.3 7.3 0 0 0-10.2 0L1.8 4.3z"/></svg>
+            <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.7" y="1" width="20.6" height="10" rx="2.6" stroke="currentColor" stroke-width="1.3"/><rect x="2.6" y="2.8" width="16.8" height="6.4" rx="1.2" fill="currentColor"/><path d="M23 4.2v3.6a1.5 1.5 0 0 0 0-3.6z" fill="currentColor"/></svg>
+          </div>
+        </div>
+        <div class="otp-top-bar">
+          <button class="icon-btn dark" onclick="navigateTo('screen-login')" aria-label="Back">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+          </button>
+        </div>
+        <div class="screen-scroll">
+          <div class="otp-content">
+            <div class="profile-avatar" style="width: 68px; height: 68px; margin-bottom: 14px;">
+              <svg width="30" height="30" viewBox="0 0 24 24" fill="#74182A"><path d="M18 8h-1V6a5 5 0 0 0-10 0v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zm-6 9a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm3.1-9H8.9V6a3.1 3.1 0 0 1 6.2 0v2z"/></svg>
+            </div>
+            <h2 class="otp-title">Reset Password</h2>
+            <p class="otp-subtitle">Enter your registered email ID to receive a password reset link or OTP.</p>
+
+            <form class="form-stack" style="width: 100%; margin-top: 26px;" onsubmit="handleForgotPassword(event)">
+              <div class="input-group">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 4-8 5-8-5V6l8 5 8-5v2z"/></svg>
+                <input type="email" placeholder="Registered Email ID" value="rahul@example.com" required />
+              </div>
+              <button type="submit" class="btn-primary" style="margin-top: 8px;">Send Reset Code</button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- SCREEN 7: OTP VERIFICATION -->
+      <section class="screen" id="screen-otp">
+        <div class="bg-decor"><div class="blob-tr"></div><div class="wave-bottom"></div></div>
+        <div class="status-bar dark">
+          <span>9:41</span>
+          <div class="status-icons">
+            <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="0.8"/><rect x="4.3" y="5" width="3" height="6" rx="0.8"/><rect x="8.6" y="2.5" width="3" height="8.5" rx="0.8"/><rect x="13" y="0" width="3" height="11" rx="0.8"/></svg>
+            <svg width="15" height="11" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zm-3.4-2.1a5 5 0 0 1 6.8 0l-1.1 1.2a3.3 3.3 0 0 0-4.6 0L4.6 7.1zm-2.8-2.8a9 9 0 0 1 12.4 0l-1.1 1.2a7.3 7.3 0 0 0-10.2 0L1.8 4.3z"/></svg>
+            <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.7" y="1" width="20.6" height="10" rx="2.6" stroke="currentColor" stroke-width="1.3"/><rect x="2.6" y="2.8" width="16.8" height="6.4" rx="1.2" fill="currentColor"/><path d="M23 4.2v3.6a1.5 1.5 0 0 0 0-3.6z" fill="currentColor"/></svg>
+          </div>
+        </div>
+        <div class="otp-top-bar">
+          <button class="icon-btn dark" onclick="navigateTo('screen-login')" aria-label="Back">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+          </button>
+        </div>
+        <div class="screen-scroll">
+          <div class="otp-content">
+            <div class="brand-lockup" style="margin-bottom: 10px;">
+              <svg width="62" height="56" fill="#74182A"><use href="#voltare-wings"/></svg>
+              <div class="wordmark" style="font-size: 24px;">VOLTARE</div>
+            </div>
+
+            <h2 class="otp-title">Verify Your Account</h2>
+            <p class="otp-subtitle">Enter the OTP sent to your email or phone number</p>
+
+            <div class="otp-boxes" id="otpBoxes">
+              <input class="otp-input" type="text" inputmode="numeric" maxlength="1" value="4" />
+              <input class="otp-input" type="text" inputmode="numeric" maxlength="1" value="8" />
+              <input class="otp-input" type="text" inputmode="numeric" maxlength="1" value="2" />
+              <input class="otp-input" type="text" inputmode="numeric" maxlength="1" value="9" />
+              <input class="otp-input" type="text" inputmode="numeric" maxlength="1" value="" />
+              <input class="otp-input" type="text" inputmode="numeric" maxlength="1" value="" />
+            </div>
+
+            <button class="otp-resend" id="otpResendBtn" onclick="resendOtp()" disabled>
+              Resend OTP in <span id="otpTimer">00:45</span>
+            </button>
+
+            <button class="btn-primary" onclick="verifyOtp()">Verify</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- SCREEN 4: HOME SCREEN (CANDIDATE) -->
+      <section class="screen" id="screen-home-candidate">
+        <header class="app-header">
+          <div class="status-bar light">
+            <span>9:41</span>
+            <div class="status-icons">
+              <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="0.8"/><rect x="4.3" y="5" width="3" height="6" rx="0.8"/><rect x="8.6" y="2.5" width="3" height="8.5" rx="0.8"/><rect x="13" y="0" width="3" height="11" rx="0.8"/></svg>
+              <svg width="15" height="11" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zm-3.4-2.1a5 5 0 0 1 6.8 0l-1.1 1.2a3.3 3.3 0 0 0-4.6 0L4.6 7.1zm-2.8-2.8a9 9 0 0 1 12.4 0l-1.1 1.2a7.3 7.3 0 0 0-10.2 0L1.8 4.3z"/></svg>
+              <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.7" y="1" width="20.6" height="10" rx="2.6" stroke="currentColor" stroke-width="1.3"/><rect x="2.6" y="2.8" width="16.8" height="6.4" rx="1.2" fill="currentColor"/><path d="M23 4.2v3.6a1.5 1.5 0 0 0 0-3.6z" fill="currentColor"/></svg>
+            </div>
+          </div>
+          <div class="app-header-bar">
+            <div class="header-brand-row">
+              <svg width="26" height="24" fill="#FFFFFF"><use href="#voltare-wings"/></svg>
+              <span class="header-brand-name">VOLTARE</span>
+            </div>
+            <div class="header-actions">
+              <button class="icon-btn" onclick="openNotifications('candidate')" aria-label="Notifications">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5a6 6 0 0 0-5-5.91V4a1 1 0 1 0-2 0v1.09A6 6 0 0 0 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>
+                <span class="notif-dot"></span>
+              </button>
+              <button class="header-profile-btn" onclick="navigateTo('screen-profile-candidate')" aria-label="My Profile">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0H4z"/></svg>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <div class="screen-scroll">
+          <div class="home-pad">
+            <h2 class="greeting-title" id="candidateGreeting">Hello, Rahul!</h2>
+            <p class="greeting-sub">Explore the latest job opportunities</p>
+
+            <div class="search-box">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#988A8D" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input type="text" id="candidateSearch" placeholder="Search jobs..." oninput="renderCandidateJobs(this.value)" />
+            </div>
+
+            <div class="hero-banner candidate-banner" onclick="openVoltareVitae()">
+              <div class="hero-banner-content">
+                <h3>Draft your last<br/>resume</h3>
+                <div class="hero-banner-link" style="margin-top: 6px;">(Voltare Vitae)</div>
+              </div>
+              <div class="hero-art">
+                <svg width="165" height="118" viewBox="0 0 170 120" fill="none">
+                  <rect x="35" y="18" width="125" height="102" rx="10" fill="#B89DB2" fill-opacity="0.22"/>
+                  <rect x="52" y="30" width="24" height="88" fill="#8C6782" fill-opacity="0.18"/>
+                  <rect x="84" y="22" width="28" height="96" fill="#8C6782" fill-opacity="0.22"/>
+                  <rect x="120" y="38" width="24" height="80" fill="#8C6782" fill-opacity="0.16"/>
+                  <circle cx="88" cy="64" r="14" fill="#6D394A" fill-opacity="0.38"/>
+                  <path d="M64 118c2-18 11-28 24-28s22 10 24 28H64z" fill="#6D394A" fill-opacity="0.35"/>
+                  <circle cx="122" cy="70" r="12" fill="#74182A" fill-opacity="0.28"/>
+                  <path d="M102 118c2-15 9-23 20-23s18 8 20 23h-40z" fill="#74182A" fill-opacity="0.25"/>
+                </svg>
+              </div>
+              <div class="hero-arrow-circle">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+              </div>
+            </div>
+
+            <div class="section-head">
+              <h4>Latest Jobs</h4>
+              <button onclick="navigateTo('screen-jobs')">View All →</button>
+            </div>
+
+            <div class="job-list" id="candidateJobList"></div>
+          </div>
+        </div>
+
+        <nav class="bottom-nav candidate-nav">
+          <button class="nav-item active" onclick="navigateTo('screen-home-candidate')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 3 10v10a1 1 0 0 0 1 1h5v-6h6v6h5a1 1 0 0 0 1-1V10l-9-7z"/></svg>
+            <span>Home</span>
+          </button>
+          <button class="nav-item" onclick="navigateTo('screen-jobs')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>
+            <span>Jobs</span>
+          </button>
+          <button class="nav-item vci-nav-btn" onclick="navigateTo('screen-vci')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            <span>VCI</span>
+          </button>
+          <button class="nav-item" onclick="navigateTo('screen-applications')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+            <span>Applications</span>
+          </button>
+        </nav>
+      </section>
+
+      <!-- SCREEN 9: EXPLORE JOBS (CANDIDATE JOBS TAB) -->
+      <section class="screen" id="screen-jobs">
+        <header class="app-header">
+          <div class="status-bar light">
+            <span>9:41</span>
+            <div class="status-icons">
+              <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="0.8"/><rect x="4.3" y="5" width="3" height="6" rx="0.8"/><rect x="8.6" y="2.5" width="3" height="8.5" rx="0.8"/><rect x="13" y="0" width="3" height="11" rx="0.8"/></svg>
+              <svg width="15" height="11" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zm-3.4-2.1a5 5 0 0 1 6.8 0l-1.1 1.2a3.3 3.3 0 0 0-4.6 0L4.6 7.1zm-2.8-2.8a9 9 0 0 1 12.4 0l-1.1 1.2a7.3 7.3 0 0 0-10.2 0L1.8 4.3z"/></svg>
+              <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.7" y="1" width="20.6" height="10" rx="2.6" stroke="currentColor" stroke-width="1.3"/><rect x="2.6" y="2.8" width="16.8" height="6.4" rx="1.2" fill="currentColor"/><path d="M23 4.2v3.6a1.5 1.5 0 0 0 0-3.6z" fill="currentColor"/></svg>
+            </div>
+          </div>
+          <div class="app-header-bar">
+            <span class="header-title">Explore Jobs</span>
+            <div class="header-actions">
+              <button class="icon-btn" onclick="openNotifications('candidate')" aria-label="Notifications">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5a6 6 0 0 0-5-5.91V4a1 1 0 1 0-2 0v1.09A6 6 0 0 0 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>
+                <span class="notif-dot"></span>
+              </button>
+              <button class="header-profile-btn" onclick="navigateTo('screen-profile-candidate')" aria-label="My Profile">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0H4z"/></svg>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <div class="screen-scroll">
+          <div class="home-pad">
+            <div class="search-box" style="margin-top: 0;">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#988A8D" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input type="text" id="exploreJobsSearch" placeholder="Search role, company, or city..." oninput="renderExploreJobs()" />
+            </div>
+
+            <div class="filter-chips" id="jobFilterChips">
+              <button class="chip active" onclick="setJobFilter('All', this)">All</button>
+              <button class="chip" onclick="setJobFilter('Full-time', this)">Full-time</button>
+              <button class="chip" onclick="setJobFilter('Fresher', this)">Fresher</button>
+              <button class="chip" onclick="setJobFilter('Internship', this)">Internship</button>
+              <button class="chip" onclick="setJobFilter('Remote', this)">Remote</button>
+            </div>
+
+            <div class="job-list" id="exploreJobsList"></div>
+          </div>
+        </div>
+
+        <nav class="bottom-nav candidate-nav">
+          <button class="nav-item" onclick="navigateTo('screen-home-candidate')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>
+            <span>Home</span>
+          </button>
+          <button class="nav-item active" onclick="navigateTo('screen-jobs')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M10 3h4a2 2 0 0 1 2 2v2h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h4V5a2 2 0 0 1 2-2zm0 4h4V5h-4v2z"/></svg>
+            <span>Jobs</span>
+          </button>
+          <button class="nav-item vci-nav-btn" onclick="navigateTo('screen-vci')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            <span>VCI</span>
+          </button>
+          <button class="nav-item" onclick="navigateTo('screen-applications')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+            <span>Applications</span>
+          </button>
+        </nav>
+      </section>
+
+      <!-- NEW SCREEN: VCI (VOLTARE COMPETENCY INDEX) -->
+      <section class="screen" id="screen-vci">
+        <header class="app-header">
+          <div class="status-bar light">
+            <span>9:41</span>
+            <div class="status-icons">
+              <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="0.8"/><rect x="4.3" y="5" width="3" height="6" rx="0.8"/><rect x="8.6" y="2.5" width="3" height="8.5" rx="0.8"/><rect x="13" y="0" width="3" height="11" rx="0.8"/></svg>
+              <svg width="15" height="11" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zm-3.4-2.1a5 5 0 0 1 6.8 0l-1.1 1.2a3.3 3.3 0 0 0-4.6 0L4.6 7.1zm-2.8-2.8a9 9 0 0 1 12.4 0l-1.1 1.2a7.3 7.3 0 0 0-10.2 0L1.8 4.3z"/></svg>
+              <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.7" y="1" width="20.6" height="10" rx="2.6" stroke="currentColor" stroke-width="1.3"/><rect x="2.6" y="2.8" width="16.8" height="6.4" rx="1.2" fill="currentColor"/><path d="M23 4.2v3.6a1.5 1.5 0 0 0 0-3.6z" fill="currentColor"/></svg>
+            </div>
+          </div>
+          <div class="app-header-bar">
+            <span class="header-title">VCI Report</span>
+            <div class="header-actions">
+              <button class="icon-btn" onclick="openNotifications('candidate')" aria-label="Notifications">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5a6 6 0 0 0-5-5.91V4a1 1 0 1 0-2 0v1.09A6 6 0 0 0 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>
+                <span class="notif-dot"></span>
+              </button>
+              <button class="header-profile-btn" onclick="navigateTo('screen-profile-candidate')" aria-label="My Profile">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0H4z"/></svg>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <div class="screen-scroll">
+          <!-- Shown when assessment is completed -->
+          <div class="vci-pad" id="vciCompletedView">
+            <!-- CANDIDATE INFORMATION -->
+            <div class="vci-card">
+              <div class="vci-section-title">Candidate Information</div>
+              <div class="vci-cand-top">
+                <div class="vci-avatar-sq">PE</div>
+                <div>
+                  <div class="vci-cand-name">Pavithran E</div>
+                  <div class="vci-cand-role">Junior Payment Infrastructure Developer</div>
+                </div>
+              </div>
+              <div class="vci-meta-grid">
+                <span class="vci-meta-label">College</span>
+                <span class="vci-meta-val">Kumaraguru College Of Technology</span>
+                <span class="vci-meta-label">Department</span>
+                <span class="vci-meta-val">Computer Science and Engineering</span>
+                <span class="vci-meta-label">Degree</span>
+                <span class="vci-meta-val">B.E</span>
+              </div>
+            </div>
+
+            <!-- PERFORMANCE SUMMARY -->
+            <div class="vci-card">
+              <div class="vci-section-title">Performance Summary</div>
+              <div class="vci-perf-header">
+                <span>Dimension</span>
+                <span style="text-align:center;">Wt.</span>
+                <span style="text-align:right;">Score</span>
+              </div>
+
+              <div class="vci-perf-row">
+                <div class="vci-perf-top">
+                  <span class="vci-perf-name">Skills &amp; Technical Acumen</span>
+                  <span class="vci-perf-wt">20%</span>
+                  <span class="vci-perf-score">17.6 <small>/20</small></span>
+                </div>
+                <div class="vci-bar-track"><div class="vci-bar-fill" style="width: 88%;"></div></div>
+              </div>
+
+              <div class="vci-perf-row">
+                <div class="vci-perf-top">
+                  <span class="vci-perf-name">Role Alignment &amp; Match</span>
+                  <span class="vci-perf-wt">20%</span>
+                  <span class="vci-perf-score">16 <small>/20</small></span>
+                </div>
+                <div class="vci-bar-track"><div class="vci-bar-fill" style="width: 80%;"></div></div>
+              </div>
+
+              <div class="vci-perf-row">
+                <div class="vci-perf-top">
+                  <span class="vci-perf-name">Academic Performance</span>
+                  <span class="vci-perf-wt">20%</span>
+                  <span class="vci-perf-score">16.8 <small>/20</small></span>
+                </div>
+                <div class="vci-bar-track"><div class="vci-bar-fill" style="width: 84%;"></div></div>
+              </div>
+
+              <div class="vci-perf-row">
+                <div class="vci-perf-top">
+                  <span class="vci-perf-name">Project Work &amp; Expertise</span>
+                  <span class="vci-perf-wt">20%</span>
+                  <span class="vci-perf-score">14 <small>/20</small></span>
+                </div>
+                <div class="vci-bar-track"><div class="vci-bar-fill" style="width: 70%;"></div></div>
+              </div>
+
+              <div class="vci-perf-row">
+                <div class="vci-perf-top">
+                  <span class="vci-perf-name">Internship &amp; Practical Exposure</span>
+                  <span class="vci-perf-wt">20%</span>
+                  <span class="vci-perf-score">9 <small>/20</small></span>
+                </div>
+                <div class="vci-bar-track"><div class="vci-bar-fill" style="width: 45%;"></div></div>
+              </div>
+
+              <div class="vci-composite-box">
+                <span class="vci-composite-label">Weighted Composite Score</span>
+                <span class="vci-composite-val">73.3 <small>/100</small></span>
+              </div>
+            </div>
+
+            <!-- COMPETENCY BREAKDOWN -->
+            <div class="vci-card">
+              <div class="vci-section-title">Competency Breakdown</div>
+              <div class="vci-comp-grid">
+                <div class="vci-comp-card">
+                  <div class="vci-comp-title">Professionalism &amp; Workplace Readiness</div>
+                  <div class="vci-comp-score">9.8</div>
+                  <div class="vci-comp-denom">/10</div>
+                  <div class="vci-bar-track"><div class="vci-bar-fill" style="width: 98%;"></div></div>
+                </div>
+                <div class="vci-comp-card">
+                  <div class="vci-comp-title">Communication</div>
+                  <div class="vci-comp-score">9.0</div>
+                  <div class="vci-comp-denom">/10</div>
+                  <div class="vci-bar-track"><div class="vci-bar-fill" style="width: 90%;"></div></div>
+                </div>
+                <div class="vci-comp-card">
+                  <div class="vci-comp-title">Reasoning</div>
+                  <div class="vci-comp-score">10.0</div>
+                  <div class="vci-comp-denom">/10</div>
+                  <div class="vci-bar-track"><div class="vci-bar-fill" style="width: 100%;"></div></div>
+                </div>
+                <div class="vci-comp-card">
+                  <div class="vci-comp-title">Aptitude</div>
+                  <div class="vci-comp-score">9.0</div>
+                  <div class="vci-comp-denom">/10</div>
+                  <div class="vci-bar-track"><div class="vci-bar-fill" style="width: 90%;"></div></div>
+                </div>
+                <div class="vci-comp-card wide">
+                  <div class="vci-comp-title" style="min-height: auto;">Leadership Skills</div>
+                  <div class="vci-comp-score">9.0</div>
+                  <div class="vci-comp-denom">/10</div>
+                  <div class="vci-bar-track"><div class="vci-bar-fill" style="width: 90%;"></div></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- LATEST INTERVIEW EVALUATION -->
+            <div class="vci-card">
+              <div class="vci-section-title">Latest Interview Evaluation</div>
+              <div class="vci-eval-row"><span>Evaluator</span><strong>Anchit Goyal</strong></div>
+              <div class="vci-eval-row"><span>Evaluation Date</span><strong>28 October 2026</strong></div>
+              <div class="vci-eval-row"><span>Evaluation ID</span><strong>2130</strong></div>
+            </div>
+
+            <!-- EVALUATOR REMARKS -->
+            <div class="vci-card">
+              <div class="vci-section-title">Evaluator Remarks</div>
+              <p class="vci-remarks-text">No evaluator remarks have been recorded.</p>
+            </div>
+          </div>
+
+          <!-- Shown if candidate has NOT completed VCI assessment -->
+          <div class="vci-locked-wrap" id="vciLockedView">
+            <div class="profile-avatar" style="width: 74px; height: 74px; margin-bottom: 14px;">
+              <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#74182A" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4"/><circle cx="12" cy="15.5" r="0.8" fill="#74182A"/></svg>
+            </div>
+            <h3 style="font-size: 18px; font-weight: 800; color: var(--text-primary);">VCI Not Available Yet</h3>
+            <p style="font-size: 13px; color: var(--text-secondary); line-height: 1.5; margin: 8px 0 20px;">
+              Complete your Voltare Competency Assessment to unlock your VCI score and interview evaluation report.
+            </p>
+            <button class="btn-primary" style="max-width: 240px;" onclick="toggleVciAssessment()">Simulate Completed Assessment</button>
+          </div>
+        </div>
+
+        <nav class="bottom-nav candidate-nav">
+          <button class="nav-item" onclick="navigateTo('screen-home-candidate')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>
+            <span>Home</span>
+          </button>
+          <button class="nav-item" onclick="navigateTo('screen-jobs')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>
+            <span>Jobs</span>
+          </button>
+          <button class="nav-item active vci-nav-btn" onclick="navigateTo('screen-vci')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3zm-1 14-3.5-3.5 1.41-1.41L11 13.17l4.59-4.58L17 10l-6 6z"/></svg>
+            <span>VCI</span>
+          </button>
+          <button class="nav-item" onclick="navigateTo('screen-applications')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+            <span>Applications</span>
+          </button>
+        </nav>
+      </section>
+
+      <!-- SCREEN 5: HOME SCREEN (COLLEGE) -->
+      <section class="screen" id="screen-home-college">
+        <header class="app-header">
+          <div class="status-bar light">
+            <span>9:41</span>
+            <div class="status-icons">
+              <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="0.8"/><rect x="4.3" y="5" width="3" height="6" rx="0.8"/><rect x="8.6" y="2.5" width="3" height="8.5" rx="0.8"/><rect x="13" y="0" width="3" height="11" rx="0.8"/></svg>
+              <svg width="15" height="11" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zm-3.4-2.1a5 5 0 0 1 6.8 0l-1.1 1.2a3.3 3.3 0 0 0-4.6 0L4.6 7.1zm-2.8-2.8a9 9 0 0 1 12.4 0l-1.1 1.2a7.3 7.3 0 0 0-10.2 0L1.8 4.3z"/></svg>
+              <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.7" y="1" width="20.6" height="10" rx="2.6" stroke="currentColor" stroke-width="1.3"/><rect x="2.6" y="2.8" width="16.8" height="6.4" rx="1.2" fill="currentColor"/><path d="M23 4.2v3.6a1.5 1.5 0 0 0 0-3.6z" fill="currentColor"/></svg>
+            </div>
+          </div>
+          <div class="app-header-bar">
+            <div class="header-brand-row">
+              <svg width="26" height="24" fill="#FFFFFF"><use href="#voltare-wings"/></svg>
+              <span class="header-brand-name">VOLTARE</span>
+            </div>
+            <button class="icon-btn" onclick="openNotifications('college')" aria-label="Notifications">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5a6 6 0 0 0-5-5.91V4a1 1 0 1 0-2 0v1.09A6 6 0 0 0 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>
+              <span class="notif-dot"></span>
+            </button>
+          </div>
+        </header>
+
+        <div class="screen-scroll">
+          <div class="home-pad">
+            <h2 class="greeting-title">Welcome, College!</h2>
+            <p class="greeting-sub">Manage your campus recruitment</p>
+
+            <div class="search-box">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#988A8D" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input type="text" placeholder="Search students or jobs..." onkeydown="if(event.key==='Enter'){navigateTo('screen-students')}" />
+            </div>
+
+            <div class="hero-banner college-banner" onclick="navigateTo('screen-reports')">
+              <div class="hero-banner-content">
+                <h3>Campus Drive<br/>2026</h3>
+                <div class="hero-banner-link">
+                  View Details
+                  <span style="width:18px;height:18px;border-radius:50%;background:var(--maroon);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;">→</span>
+                </div>
+              </div>
+              <div class="hero-art">
+                <svg width="155" height="118" viewBox="0 0 160 120" fill="none">
+                  <path d="M22 118V56L84 30L146 56V118H22Z" fill="#7D4942" fill-opacity="0.22"/>
+                  <path d="M38 118V66H130V118H38Z" fill="#6E353A" fill-opacity="0.26"/>
+                  <rect x="48" y="74" width="10" height="44" fill="#F8F4F0" fill-opacity="0.7"/>
+                  <rect x="66" y="74" width="10" height="44" fill="#F8F4F0" fill-opacity="0.7"/>
+                  <rect x="84" y="74" width="10" height="44" fill="#F8F4F0" fill-opacity="0.7"/>
+                  <rect x="102" y="74" width="10" height="44" fill="#F8F4F0" fill-opacity="0.7"/>
+                  <rect x="120" y="74" width="10" height="44" fill="#F8F4F0" fill-opacity="0.7"/>
+                  <path d="M74 118V92a10 10 0 0 1 20 0v26H74z" fill="#5A1120" fill-opacity="0.5"/>
+                </svg>
+              </div>
+            </div>
+
+            <div class="section-head">
+              <h4>Your Statistics</h4>
+              <button onclick="navigateTo('screen-reports')">View All →</button>
+            </div>
+
+            <div class="stats-card">
+              <div class="stat-col" onclick="navigateTo('screen-students')">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#74182A" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                <div class="stat-num">124</div>
+                <div class="stat-label">Applications</div>
+              </div>
+              <div class="stat-col" onclick="navigateTo('screen-students')">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#74182A" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg>
+                <div class="stat-num">56</div>
+                <div class="stat-label">Selected</div>
+              </div>
+              <div class="stat-col" onclick="navigateTo('screen-reports')">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#74182A" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>
+                <div class="stat-num">2</div>
+                <div class="stat-label">Ongoing</div>
+              </div>
+            </div>
+
+            <div class="section-head">
+              <h4>Quick Actions</h4>
+            </div>
+
+            <div class="action-row-card" onclick="navigateTo('screen-reports')">
+              <div class="action-row-left">
+                <div class="profile-row-icon">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M5 9.2h3V19H5V9.2zM10.6 5h2.8v14h-2.8V5zm5.6 8H19v6h-2.8v-6z"/></svg>
+                </div>
+                <span>View Reports</span>
+              </div>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#988A8D" stroke-width="2.2" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+            </div>
+
+            <div class="action-row-card" onclick="navigateTo('screen-students')">
+              <div class="action-row-left">
+                <div class="profile-row-icon">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
+                </div>
+                <span>Manage Student Roster</span>
+              </div>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#988A8D" stroke-width="2.2" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+            </div>
+          </div>
+        </div>
+
+        <nav class="bottom-nav">
+          <button class="nav-item active" onclick="navigateTo('screen-home-college')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 3 10v10a1 1 0 0 0 1 1h5v-6h6v6h5a1 1 0 0 0 1-1V10l-9-7z"/></svg>
+            <span>Home</span>
+          </button>
+          <button class="nav-item" onclick="navigateTo('screen-students')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/></svg>
+            <span>Students</span>
+          </button>
+          <button class="nav-item" onclick="navigateTo('screen-reports')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+            <span>Reports</span>
+          </button>
+          <button class="nav-item" onclick="navigateTo('screen-profile-college')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+            <span>Profile</span>
+          </button>
+        </nav>
+      </section>
+
+      <!-- SCREEN 6: JOB DETAILS -->
+      <section class="screen" id="screen-job-details">
+        <header class="app-header">
+          <div class="status-bar light">
+            <span>9:41</span>
+            <div class="status-icons">
+              <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="0.8"/><rect x="4.3" y="5" width="3" height="6" rx="0.8"/><rect x="8.6" y="2.5" width="3" height="8.5" rx="0.8"/><rect x="13" y="0" width="3" height="11" rx="0.8"/></svg>
+              <svg width="15" height="11" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zm-3.4-2.1a5 5 0 0 1 6.8 0l-1.1 1.2a3.3 3.3 0 0 0-4.6 0L4.6 7.1zm-2.8-2.8a9 9 0 0 1 12.4 0l-1.1 1.2a7.3 7.3 0 0 0-10.2 0L1.8 4.3z"/></svg>
+              <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.7" y="1" width="20.6" height="10" rx="2.6" stroke="currentColor" stroke-width="1.3"/><rect x="2.6" y="2.8" width="16.8" height="6.4" rx="1.2" fill="currentColor"/><path d="M23 4.2v3.6a1.5 1.5 0 0 0 0-3.6z" fill="currentColor"/></svg>
+            </div>
+          </div>
+          <div class="app-header-bar">
+            <div class="header-left">
+              <button class="icon-btn" onclick="navigateTo('screen-home-candidate')" aria-label="Back">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+              </button>
+              <span class="header-title">Job Details</span>
+            </div>
+            <button class="icon-btn" onclick="showToast('Job link copied to clipboard!')" aria-label="Share">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="screen-scroll">
+          <div class="details-body">
+            <h2 class="details-title" id="detailTitle">Software Developer</h2>
+            <p class="details-company" id="detailCompany">ABC Technologies • Chennai</p>
+
+            <div class="details-meta-row">
+              <span class="details-meta-item">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#74182A" stroke-width="2"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                <span id="detailType">Full-time</span>
+              </span>
+              <span class="details-meta-item">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#74182A" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                <span id="detailPosted">Posted 2 days ago</span>
+              </span>
+            </div>
+
+            <div class="details-section">
+              <h4>About the Role</h4>
+              <p id="detailAbout">We are looking for a passionate Software Developer to join our engineering team and build innovative solutions. You will collaborate with product designers and backend engineers to ship reliable, scalable features.</p>
+            </div>
+
+            <div class="details-section">
+              <h4>Requirements</h4>
+              <ul class="req-list" id="detailReqs">
+                <li>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>B.E / B.Tech in Computer Science or related field</span>
+                </li>
+                <li>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>Good knowledge of Java / Python</span>
+                </li>
+                <li>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>Strong problem-solving and communication skills</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="sticky-cta">
+          <button class="btn-primary" onclick="navigateTo('screen-apply')">Apply Now</button>
+        </div>
+      </section>
+
+      <!-- SCREEN 7: APPLICATION FORM -->
+      <section class="screen" id="screen-apply">
+        <header class="app-header">
+          <div class="status-bar light">
+            <span>9:41</span>
+            <div class="status-icons">
+              <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="0.8"/><rect x="4.3" y="5" width="3" height="6" rx="0.8"/><rect x="8.6" y="2.5" width="3" height="8.5" rx="0.8"/><rect x="13" y="0" width="3" height="11" rx="0.8"/></svg>
+              <svg width="15" height="11" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zm-3.4-2.1a5 5 0 0 1 6.8 0l-1.1 1.2a3.3 3.3 0 0 0-4.6 0L4.6 7.1zm-2.8-2.8a9 9 0 0 1 12.4 0l-1.1 1.2a7.3 7.3 0 0 0-10.2 0L1.8 4.3z"/></svg>
+              <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.7" y="1" width="20.6" height="10" rx="2.6" stroke="currentColor" stroke-width="1.3"/><rect x="2.6" y="2.8" width="16.8" height="6.4" rx="1.2" fill="currentColor"/><path d="M23 4.2v3.6a1.5 1.5 0 0 0 0-3.6z" fill="currentColor"/></svg>
+            </div>
+          </div>
+          <div class="app-header-bar">
+            <div class="header-left">
+              <button class="icon-btn" onclick="navigateTo('screen-job-details')" aria-label="Back">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+              </button>
+              <span class="header-title">Apply Now</span>
+            </div>
+          </div>
+        </header>
+
+        <div class="screen-scroll">
+          <form class="apply-body" id="applyForm" onsubmit="submitApplication(event)">
+            <h2 class="apply-heading">Application Form</h2>
+            <p class="apply-sub">Please fill in the details below to apply.</p>
+
+            <div class="form-stack" style="margin-bottom: 16px;">
+              <div class="input-group">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-4.33 0-8 2.17-8 5v1h16v-1c0-2.83-3.67-5-8-5z"/></svg>
+                <input type="text" placeholder="Full Name" value="Rahul Kumar" required />
+              </div>
+              <div class="input-group">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 4-8 5-8-5V6l8 5 8-5v2z"/></svg>
+                <input type="email" placeholder="Email Address" value="rahul@example.com" required />
+              </div>
+              <div class="input-group">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.02-.24 11.36 11.36 0 0 0 3.57.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1 11.36 11.36 0 0 0 .57 3.57 1 1 0 0 1-.25 1.02l-2.2 2.2z"/></svg>
+                <input type="tel" placeholder="Phone Number" value="+91 98401 23456" required />
+              </div>
+              <div class="input-group">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14zM8.34 17v-6.67H6.12V17h2.22zM7.23 9.42a1.29 1.29 0 1 0 0-2.58 1.29 1.29 0 0 0 0 2.58zM17.88 17v-3.66c0-1.96-1.05-2.87-2.44-2.87a2.12 2.12 0 0 0-1.92 1.06v-.91h-2.21V17h2.21v-3.3c0-.87.17-1.72 1.25-1.72 1.07 0 1.08 1 1.08 1.78V17h2.03z"/></svg>
+                <input type="url" placeholder="LinkedIn Profile URL" value="https://linkedin.com/in/rahulkumar" />
+              </div>
+              <div class="input-group" style="background: transparent; border: none; box-shadow: none; padding: 0 4px; height: 26px;">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                <span style="font-size: 13.5px; font-weight: 600; color: var(--text-primary);">Resume (PDF only)</span>
+              </div>
+            </div>
+
+            <div class="upload-zone" id="uploadZone" onclick="simulateResumeUpload()">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#74182A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span id="uploadLabel">Upload Resume</span>
+              <small id="uploadSub">Tap to attach PDF (Max 5 MB)</small>
+            </div>
+          </form>
+        </div>
+
+        <div class="sticky-cta">
+          <button type="submit" form="applyForm" class="btn-primary">Submit Application</button>
+        </div>
+      </section>
+
+      <!-- SCREEN 8: APPLICATION SUCCESS -->
+      <section class="screen" id="screen-success">
+        <div class="bg-decor"><div class="blob-tr"></div><div class="wave-bottom"></div></div>
+        <div class="status-bar dark">
+          <span>9:41</span>
+          <div class="status-icons">
+            <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="0.8"/><rect x="4.3" y="5" width="3" height="6" rx="0.8"/><rect x="8.6" y="2.5" width="3" height="8.5" rx="0.8"/><rect x="13" y="0" width="3" height="11" rx="0.8"/></svg>
+            <svg width="15" height="11" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zm-3.4-2.1a5 5 0 0 1 6.8 0l-1.1 1.2a3.3 3.3 0 0 0-4.6 0L4.6 7.1zm-2.8-2.8a9 9 0 0 1 12.4 0l-1.1 1.2a7.3 7.3 0 0 0-10.2 0L1.8 4.3z"/></svg>
+            <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.7" y="1" width="20.6" height="10" rx="2.6" stroke="currentColor" stroke-width="1.3"/><rect x="2.6" y="2.8" width="16.8" height="6.4" rx="1.2" fill="currentColor"/><path d="M23 4.2v3.6a1.5 1.5 0 0 0 0-3.6z" fill="currentColor"/></svg>
+          </div>
+        </div>
+        <div class="success-wrap">
+          <div class="success-badge-area">
+            <span class="confetti-dot" style="top:14px;left:34px;width:9px;height:4px;background:#C86475;transform:rotate(32deg);"></span>
+            <span class="confetti-dot" style="top:8px;right:40px;width:6px;height:12px;background:#74182A;transform:rotate(-24deg);"></span>
+            <span class="confetti-dot" style="top:46px;left:10px;width:7px;height:7px;border-radius:50%;background:#E09A6A;"></span>
+            <span class="confetti-dot" style="top:56px;right:12px;width:10px;height:4px;background:#B94A5E;transform:rotate(18deg);"></span>
+            <span class="confetti-dot" style="bottom:20px;left:22px;width:11px;height:4px;background:#74182A;transform:rotate(-35deg);"></span>
+            <span class="confetti-dot" style="bottom:16px;right:26px;width:7px;height:7px;border-radius:50%;background:#D48291;"></span>
+            <div class="success-circle">
+              <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            </div>
+          </div>
+          <h2 class="success-title">Application Submitted!</h2>
+          <p class="success-sub">Your application has been successfully submitted.</p>
+          <button class="btn-primary" onclick="navigateTo('screen-applications')">Go to My Applications</button>
+        </div>
+      </section>
+
+      <!-- SCREEN 9: PROFILE PAGE (CANDIDATE) -->
+      <section class="screen" id="screen-profile-candidate">
+        <header class="app-header">
+          <div class="status-bar light">
+            <span>9:41</span>
+            <div class="status-icons">
+              <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="0.8"/><rect x="4.3" y="5" width="3" height="6" rx="0.8"/><rect x="8.6" y="2.5" width="3" height="8.5" rx="0.8"/><rect x="13" y="0" width="3" height="11" rx="0.8"/></svg>
+              <svg width="15" height="11" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zm-3.4-2.1a5 5 0 0 1 6.8 0l-1.1 1.2a3.3 3.3 0 0 0-4.6 0L4.6 7.1zm-2.8-2.8a9 9 0 0 1 12.4 0l-1.1 1.2a7.3 7.3 0 0 0-10.2 0L1.8 4.3z"/></svg>
+              <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.7" y="1" width="20.6" height="10" rx="2.6" stroke="currentColor" stroke-width="1.3"/><rect x="2.6" y="2.8" width="16.8" height="6.4" rx="1.2" fill="currentColor"/><path d="M23 4.2v3.6a1.5 1.5 0 0 0 0-3.6z" fill="currentColor"/></svg>
+            </div>
+          </div>
+          <div class="app-header-bar">
+            <div class="header-left">
+              <button class="icon-btn" onclick="navigateTo('screen-home-candidate')" aria-label="Back">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+              </button>
+              <span class="header-title">My Profile</span>
+            </div>
+            <button class="icon-btn" onclick="showToast('Account settings opened')" aria-label="Settings">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.09a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="screen-scroll">
+          <div class="profile-hero">
+            <div class="profile-avatar">
+              <svg width="42" height="42" viewBox="0 0 24 24" fill="#9E7E84"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-4.33 0-8 2.17-8 5v1h16v-1c0-2.83-3.67-5-8-5z"/></svg>
+            </div>
+            <h2 class="profile-name" id="profileDisplayName">Rahul Kumar</h2>
+            <p class="profile-sub" id="profileDisplayEmail">rahul@example.com</p>
+          </div>
+
+          <div class="profile-menu">
+            <button class="profile-row" onclick="navigateTo('screen-applications')">
+              <span class="profile-row-left">
+                <span class="profile-row-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zM8 15h8v2H8v-2zm0-4h8v2H8v-2z"/></svg></span>
+                My Applications
+              </span>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#988A8D" stroke-width="2.2" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+            <button class="profile-row" onclick="navigateTo('screen-edit-profile')">
+              <span class="profile-row-left">
+                <span class="profile-row-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></span>
+                Edit Profile
+              </span>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#988A8D" stroke-width="2.2" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+            <button class="profile-row" onclick="openNotifications('candidate')">
+              <span class="profile-row-left">
+                <span class="profile-row-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5a6 6 0 0 0-5-5.91V4a1 1 0 1 0-2 0v1.09A6 6 0 0 0 6 11v5l-2 2v1h16v-1l-2-2z"/></svg></span>
+                Notifications
+              </span>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#988A8D" stroke-width="2.2" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+            <button class="profile-row" onclick="showToast('Opening linkedin.com/in/rahulkumar')">
+              <span class="profile-row-left">
+                <span class="profile-row-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14zM8.34 17v-6.67H6.12V17h2.22zM7.23 9.42a1.29 1.29 0 1 0 0-2.58 1.29 1.29 0 0 0 0 2.58zM17.88 17v-3.66c0-1.96-1.05-2.87-2.44-2.87a2.12 2.12 0 0 0-1.92 1.06v-.91h-2.21V17h2.21v-3.3c0-.87.17-1.72 1.25-1.72 1.07 0 1.08 1 1.08 1.78V17h2.03z"/></svg></span>
+                LinkedIn Profile
+              </span>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#988A8D" stroke-width="2.2" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+            <button class="profile-row danger" onclick="navigateTo('screen-login'); showToast('Logged out successfully')">
+              <span class="profile-row-left">
+                <span class="profile-row-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></span>
+                Logout
+              </span>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#988A8D" stroke-width="2.2" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <nav class="bottom-nav candidate-nav">
+          <button class="nav-item" onclick="navigateTo('screen-home-candidate')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>
+            <span>Home</span>
+          </button>
+          <button class="nav-item" onclick="navigateTo('screen-jobs')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>
+            <span>Jobs</span>
+          </button>
+          <button class="nav-item vci-nav-btn" onclick="navigateTo('screen-vci')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            <span>VCI</span>
+          </button>
+          <button class="nav-item" onclick="navigateTo('screen-applications')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+            <span>Applications</span>
+          </button>
+        </nav>
+      </section>
+
+      <!-- NEW SCREEN: EDIT PROFILE (CANDIDATE) -->
+      <section class="screen" id="screen-edit-profile">
+        <header class="app-header">
+          <div class="status-bar light">
+            <span>9:41</span>
+            <div class="status-icons">
+              <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="0.8"/><rect x="4.3" y="5" width="3" height="6" rx="0.8"/><rect x="8.6" y="2.5" width="3" height="8.5" rx="0.8"/><rect x="13" y="0" width="3" height="11" rx="0.8"/></svg>
+              <svg width="15" height="11" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zm-3.4-2.1a5 5 0 0 1 6.8 0l-1.1 1.2a3.3 3.3 0 0 0-4.6 0L4.6 7.1zm-2.8-2.8a9 9 0 0 1 12.4 0l-1.1 1.2a7.3 7.3 0 0 0-10.2 0L1.8 4.3z"/></svg>
+              <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.7" y="1" width="20.6" height="10" rx="2.6" stroke="currentColor" stroke-width="1.3"/><rect x="2.6" y="2.8" width="16.8" height="6.4" rx="1.2" fill="currentColor"/><path d="M23 4.2v3.6a1.5 1.5 0 0 0 0-3.6z" fill="currentColor"/></svg>
+            </div>
+          </div>
+          <div class="app-header-bar">
+            <div class="header-left">
+              <button class="icon-btn" onclick="navigateTo('screen-profile-candidate')" aria-label="Back">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+              </button>
+              <span class="header-title">Edit Profile</span>
+            </div>
+          </div>
+        </header>
+
+        <div class="screen-scroll">
+          <form class="apply-body" id="editProfileForm" onsubmit="saveEditProfile(event)">
+            <div class="edit-avatar-wrap">
+              <div class="profile-avatar" style="width: 78px; height: 78px; margin-bottom: 6px;">
+                <svg width="38" height="38" viewBox="0 0 24 24" fill="#9E7E84"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-4.33 0-8 2.17-8 5v1h16v-1c0-2.83-3.67-5-8-5z"/></svg>
+              </div>
+              <button type="button" class="edit-avatar-btn" onclick="showToast('Photo picker opened')">Change Photo</button>
+            </div>
+
+            <div class="form-stack">
+              <div class="input-group">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-4.33 0-8 2.17-8 5v1h16v-1c0-2.83-3.67-5-8-5z"/></svg>
+                <input type="text" id="editName" placeholder="Full Name" value="Rahul Kumar" required />
+              </div>
+              <div class="input-group">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 4-8 5-8-5V6l8 5 8-5v2z"/></svg>
+                <input type="email" id="editEmail" placeholder="Email Address" value="rahul@example.com" required />
+              </div>
+              <div class="input-group">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.02-.24 11.36 11.36 0 0 0 3.57.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1 11.36 11.36 0 0 0 .57 3.57 1 1 0 0 1-.25 1.02l-2.2 2.2z"/></svg>
+                <input type="tel" id="editPhone" placeholder="Phone Number" value="+91 98401 23456" required />
+              </div>
+              <div class="input-group">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 2 8v2h20V8L12 3zm-7 9v7h3v-7H5zm5.5 0v7h3v-7h-3zM16 12v7h3v-7h-3zM2 21h20v-2H2v2z"/></svg>
+                <input type="text" id="editCollege" placeholder="College Name" value="Kumaraguru College Of Technology" required />
+              </div>
+              <div class="input-group">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 1 9l11 6 9-4.91V17h2V9L12 3zM5 13.18v4L12 21l7-3.82v-4L12 17l-7-3.82z"/></svg>
+                <input type="text" id="editDept" placeholder="Department &amp; Degree" value="B.E • Computer Science &amp; Engineering" />
+              </div>
+              <div class="input-group">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14zM8.34 17v-6.67H6.12V17h2.22zM7.23 9.42a1.29 1.29 0 1 0 0-2.58 1.29 1.29 0 0 0 0 2.58zM17.88 17v-3.66c0-1.96-1.05-2.87-2.44-2.87a2.12 2.12 0 0 0-1.92 1.06v-.91h-2.21V17h2.21v-3.3c0-.87.17-1.72 1.25-1.72 1.07 0 1.08 1 1.08 1.78V17h2.03z"/></svg>
+                <input type="text" id="editLinkedin" placeholder="LinkedIn URL" value="linkedin.com/in/rahulkumar" />
+              </div>
+              <div class="input-group">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                <input type="text" id="editSkills" placeholder="Key Skills" value="Java, Python, SQL, Payment Systems" />
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <div class="sticky-cta">
+          <button type="submit" form="editProfileForm" class="btn-primary">Save Changes</button>
+        </div>
+      </section>
+
+      <!-- SCREEN 10: PROFILE PAGE (COLLEGE) -->
+      <section class="screen" id="screen-profile-college">
+        <header class="app-header">
+          <div class="status-bar light">
+            <span>9:41</span>
+            <div class="status-icons">
+              <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="0.8"/><rect x="4.3" y="5" width="3" height="6" rx="0.8"/><rect x="8.6" y="2.5" width="3" height="8.5" rx="0.8"/><rect x="13" y="0" width="3" height="11" rx="0.8"/></svg>
+              <svg width="15" height="11" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zm-3.4-2.1a5 5 0 0 1 6.8 0l-1.1 1.2a3.3 3.3 0 0 0-4.6 0L4.6 7.1zm-2.8-2.8a9 9 0 0 1 12.4 0l-1.1 1.2a7.3 7.3 0 0 0-10.2 0L1.8 4.3z"/></svg>
+              <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.7" y="1" width="20.6" height="10" rx="2.6" stroke="currentColor" stroke-width="1.3"/><rect x="2.6" y="2.8" width="16.8" height="6.4" rx="1.2" fill="currentColor"/><path d="M23 4.2v3.6a1.5 1.5 0 0 0 0-3.6z" fill="currentColor"/></svg>
+            </div>
+          </div>
+          <div class="app-header-bar">
+            <span class="header-title">College Profile</span>
+            <button class="icon-btn" onclick="showToast('Institution settings opened')" aria-label="Settings">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.09a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="screen-scroll">
+          <div class="profile-hero">
+            <div class="profile-avatar">
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="#74182A"><path d="M12 3 2 8v2h20V8L12 3zm-7 9v7h3v-7H5zm5.5 0v7h3v-7h-3zM16 12v7h3v-7h-3zM2 21h20v-2H2v2z"/></svg>
+            </div>
+            <h2 class="profile-name">ABC Engineering College</h2>
+            <p class="profile-sub">Chennai, Tamil Nadu</p>
+          </div>
+
+          <div class="profile-menu">
+            <button class="profile-row" onclick="showToast('Campus Details: NAAC A+ • Est. 1998')">
+              <span class="profile-row-left">
+                <span class="profile-row-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 2 8v2h20V8L12 3zm-7 9v7h3v-7H5zm5.5 0v7h3v-7h-3zM16 12v7h3v-7h-3zM2 21h20v-2H2v2z"/></svg></span>
+                Campus Details
+              </span>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#988A8D" stroke-width="2.2" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+            <button class="profile-row" onclick="navigateTo('screen-reports')">
+              <span class="profile-row-left">
+                <span class="profile-row-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3h-4.18C14.4 1.84 13.3 1 12 1s-2.4.84-2.82 2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-7 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm2 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"/></svg></span>
+                Recruitment Activity
+              </span>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#988A8D" stroke-width="2.2" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+            <button class="profile-row" onclick="navigateTo('screen-students')">
+              <span class="profile-row-left">
+                <span class="profile-row-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg></span>
+                Student Applications
+              </span>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#988A8D" stroke-width="2.2" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+            <button class="profile-row" onclick="navigateTo('screen-reports')">
+              <span class="profile-row-left">
+                <span class="profile-row-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M5 9.2h3V19H5V9.2zM10.6 5h2.8v14h-2.8V5zm5.6 8H19v6h-2.8v-6z"/></svg></span>
+                Reports
+              </span>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#988A8D" stroke-width="2.2" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+            <button class="profile-row danger" onclick="navigateTo('screen-login'); showToast('Logged out of College Admin')">
+              <span class="profile-row-left">
+                <span class="profile-row-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></span>
+                Logout
+              </span>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#988A8D" stroke-width="2.2" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <nav class="bottom-nav">
+          <button class="nav-item" onclick="navigateTo('screen-home-college')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>
+            <span>Home</span>
+          </button>
+          <button class="nav-item" onclick="navigateTo('screen-students')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/></svg>
+            <span>Students</span>
+          </button>
+          <button class="nav-item" onclick="navigateTo('screen-reports')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+            <span>Reports</span>
+          </button>
+          <button class="nav-item active" onclick="navigateTo('screen-profile-college')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0H4z"/></svg>
+            <span>Profile</span>
+          </button>
+        </nav>
+      </section>
+
+      <!-- ADDED VIEW: MY APPLICATIONS (CANDIDATE) -->
+      <section class="screen" id="screen-applications">
+        <header class="app-header">
+          <div class="status-bar light">
+            <span>9:41</span>
+            <div class="status-icons">
+              <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="0.8"/><rect x="4.3" y="5" width="3" height="6" rx="0.8"/><rect x="8.6" y="2.5" width="3" height="8.5" rx="0.8"/><rect x="13" y="0" width="3" height="11" rx="0.8"/></svg>
+              <svg width="15" height="11" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zm-3.4-2.1a5 5 0 0 1 6.8 0l-1.1 1.2a3.3 3.3 0 0 0-4.6 0L4.6 7.1zm-2.8-2.8a9 9 0 0 1 12.4 0l-1.1 1.2a7.3 7.3 0 0 0-10.2 0L1.8 4.3z"/></svg>
+              <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.7" y="1" width="20.6" height="10" rx="2.6" stroke="currentColor" stroke-width="1.3"/><rect x="2.6" y="2.8" width="16.8" height="6.4" rx="1.2" fill="currentColor"/><path d="M23 4.2v3.6a1.5 1.5 0 0 0 0-3.6z" fill="currentColor"/></svg>
+            </div>
+          </div>
+          <div class="app-header-bar">
+            <div class="header-left">
+              <button class="icon-btn" onclick="navigateTo('screen-home-candidate')" aria-label="Back">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+              </button>
+              <span class="header-title">My Applications</span>
+            </div>
+            <div class="header-actions">
+              <button class="icon-btn" onclick="openNotifications('candidate')" aria-label="Notifications">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5a6 6 0 0 0-5-5.91V4a1 1 0 1 0-2 0v1.09A6 6 0 0 0 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>
+                <span class="notif-dot"></span>
+              </button>
+              <button class="header-profile-btn" onclick="navigateTo('screen-profile-candidate')" aria-label="My Profile">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0H4z"/></svg>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <div class="screen-scroll">
+          <div class="home-pad">
+            <div class="filter-chips" id="appFilterChips">
+              <button class="chip active" onclick="filterApps('all', this)">All</button>
+              <button class="chip" onclick="filterApps('submitted', this)">Submitted</button>
+              <button class="chip" onclick="filterApps('review', this)">In Review</button>
+              <button class="chip" onclick="filterApps('shortlisted', this)">Shortlisted</button>
+            </div>
+            <div class="job-list" id="myApplicationsList"></div>
+          </div>
+        </div>
+
+        <nav class="bottom-nav candidate-nav">
+          <button class="nav-item" onclick="navigateTo('screen-home-candidate')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>
+            <span>Home</span>
+          </button>
+          <button class="nav-item" onclick="navigateTo('screen-jobs')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>
+            <span>Jobs</span>
+          </button>
+          <button class="nav-item vci-nav-btn" onclick="navigateTo('screen-vci')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            <span>VCI</span>
+          </button>
+          <button class="nav-item active" onclick="navigateTo('screen-applications')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zM8 15h8v2H8v-2zm0-4h8v2H8v-2z"/></svg>
+            <span>Applications</span>
+          </button>
+        </nav>
+      </section>
+
+      <!-- ADDED VIEW: STUDENTS ROSTER (COLLEGE) -->
+      <section class="screen" id="screen-students">
+        <header class="app-header">
+          <div class="status-bar light">
+            <span>9:41</span>
+            <div class="status-icons">
+              <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="0.8"/><rect x="4.3" y="5" width="3" height="6" rx="0.8"/><rect x="8.6" y="2.5" width="3" height="8.5" rx="0.8"/><rect x="13" y="0" width="3" height="11" rx="0.8"/></svg>
+              <svg width="15" height="11" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zm-3.4-2.1a5 5 0 0 1 6.8 0l-1.1 1.2a3.3 3.3 0 0 0-4.6 0L4.6 7.1zm-2.8-2.8a9 9 0 0 1 12.4 0l-1.1 1.2a7.3 7.3 0 0 0-10.2 0L1.8 4.3z"/></svg>
+              <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.7" y="1" width="20.6" height="10" rx="2.6" stroke="currentColor" stroke-width="1.3"/><rect x="2.6" y="2.8" width="16.8" height="6.4" rx="1.2" fill="currentColor"/><path d="M23 4.2v3.6a1.5 1.5 0 0 0 0-3.6z" fill="currentColor"/></svg>
+            </div>
+          </div>
+          <div class="app-header-bar">
+            <span class="header-title">Students (124)</span>
+          </div>
+        </header>
+
+        <div class="screen-scroll">
+          <div class="home-pad">
+            <div class="search-box">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#988A8D" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input type="text" placeholder="Filter by student or branch..." oninput="renderStudents(this.value)" />
+            </div>
+            <div id="studentRosterList"></div>
+          </div>
+        </div>
+
+        <nav class="bottom-nav">
+          <button class="nav-item" onclick="navigateTo('screen-home-college')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>
+            <span>Home</span>
+          </button>
+          <button class="nav-item active" onclick="navigateTo('screen-students')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
+            <span>Students</span>
+          </button>
+          <button class="nav-item" onclick="navigateTo('screen-reports')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+            <span>Reports</span>
+          </button>
+          <button class="nav-item" onclick="navigateTo('screen-profile-college')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+            <span>Profile</span>
+          </button>
+        </nav>
+      </section>
+
+      <!-- ADDED VIEW: PLACEMENT REPORTS (COLLEGE) -->
+      <section class="screen" id="screen-reports">
+        <header class="app-header">
+          <div class="status-bar light">
+            <span>9:41</span>
+            <div class="status-icons">
+              <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="0.8"/><rect x="4.3" y="5" width="3" height="6" rx="0.8"/><rect x="8.6" y="2.5" width="3" height="8.5" rx="0.8"/><rect x="13" y="0" width="3" height="11" rx="0.8"/></svg>
+              <svg width="15" height="11" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zm-3.4-2.1a5 5 0 0 1 6.8 0l-1.1 1.2a3.3 3.3 0 0 0-4.6 0L4.6 7.1zm-2.8-2.8a9 9 0 0 1 12.4 0l-1.1 1.2a7.3 7.3 0 0 0-10.2 0L1.8 4.3z"/></svg>
+              <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.7" y="1" width="20.6" height="10" rx="2.6" stroke="currentColor" stroke-width="1.3"/><rect x="2.6" y="2.8" width="16.8" height="6.4" rx="1.2" fill="currentColor"/><path d="M23 4.2v3.6a1.5 1.5 0 0 0 0-3.6z" fill="currentColor"/></svg>
+            </div>
+          </div>
+          <div class="app-header-bar">
+            <span class="header-title">Placement Reports</span>
+            <button class="icon-btn" onclick="showToast('Exporting Campus_Drive_2026.pdf...')" aria-label="Export">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="screen-scroll">
+          <div class="home-pad">
+            <div class="bar-chart">
+              <h4 style="font-size:15px;font-weight:700;">Campus Drive 2026 — By Department</h4>
+              <p style="font-size:12px;color:var(--text-secondary);margin-top:2px;">Placement conversion rate across active branches</p>
+              <div class="bar-row">
+                <div class="bar-row-head"><span>Computer Science (CSE)</span><span>84%</span></div>
+                <div class="bar-track"><div class="bar-fill" style="width:84%;"></div></div>
+              </div>
+              <div class="bar-row">
+                <div class="bar-row-head"><span>Information Tech (IT)</span><span>76%</span></div>
+                <div class="bar-track"><div class="bar-fill" style="width:76%;"></div></div>
+              </div>
+              <div class="bar-row">
+                <div class="bar-row-head"><span>Electronics (ECE)</span><span>62%</span></div>
+                <div class="bar-track"><div class="bar-fill" style="width:62%;"></div></div>
+              </div>
+              <div class="bar-row">
+                <div class="bar-row-head"><span>Mechanical Engg.</span><span>48%</span></div>
+                <div class="bar-track"><div class="bar-fill" style="width:48%;"></div></div>
+              </div>
+            </div>
+
+            <div class="section-head"><h4>Ongoing Drives</h4></div>
+            <div class="job-card" style="margin-bottom:10px;">
+              <div class="job-card-title">ABC Technologies — Campus Drive</div>
+              <div class="job-card-company">Software Developer • 42 Applicants • Round 2</div>
+              <div class="job-card-footer">
+                <span class="status-badge shortlisted">18 Shortlisted</span>
+                <span style="font-size:12px;font-weight:700;color:var(--maroon);">8.5 LPA</span>
+              </div>
+            </div>
+            <div class="job-card">
+              <div class="job-card-title">XYZ Institute — Analytics Hiring</div>
+              <div class="job-card-company">Data Analyst • 31 Applicants • Technical Interview</div>
+              <div class="job-card-footer">
+                <span class="status-badge review">11 In Review</span>
+                <span style="font-size:12px;font-weight:700;color:var(--maroon);">6.8 LPA</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <nav class="bottom-nav">
+          <button class="nav-item" onclick="navigateTo('screen-home-college')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>
+            <span>Home</span>
+          </button>
+          <button class="nav-item" onclick="navigateTo('screen-students')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/></svg>
+            <span>Students</span>
+          </button>
+          <button class="nav-item active" onclick="navigateTo('screen-reports')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M5 9.2h3V19H5V9.2zM10.6 5h2.8v14h-2.8V5zm5.6 8H19v6h-2.8v-6z"/></svg>
+            <span>Reports</span>
+          </button>
+          <button class="nav-item" onclick="navigateTo('screen-profile-college')">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+            <span>Profile</span>
+          </button>
+        </nav>
+      </section>
+
+      <!-- NOTIFICATIONS BOTTOM SHEET & TOAST -->
+      <div class="sheet-backdrop" id="notifSheet" onclick="if(event.target===this) closeNotifications()">
+        <div class="bottom-sheet">
+          <div class="sheet-handle"></div>
+          <div class="sheet-title">
+            <span>Notifications</span>
+            <button style="border:none;background:none;color:var(--maroon);font-weight:700;font-size:13px;cursor:pointer;" onclick="closeNotifications()">Close</button>
+          </div>
+          <div id="notifList"></div>
+        </div>
+      </div>
+
+      <div class="toast" id="toast"></div>
+
+      <div class="home-indicator-wrap">
+        <div class="home-indicator light" id="homeIndicator"></div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    /* =========================================
+       APP STATE & DATA
+       ========================================= */
+    let activeRole = 'candidate';
+    let selectedJobIndex = 0;
+    let activeJobFilter = 'All';
+    let resumeUploaded = false;
+    let hasCompletedVciAssessment = true;
+    let otpInterval = null;
+    let otpSeconds = 45;
+
+    const jobs = [
+      {
+        title: 'Software Developer',
+        company: 'ABC Technologies',
+        location: 'Chennai',
+        type: 'Full-time',
+        ctc: '8.5 LPA',
+        posted: 'Posted 2 days ago',
+        about: 'We are looking for a passionate Software Developer to join our engineering team and build innovative solutions. You will collaborate with product designers and backend engineers to deliver clean, scalable web and mobile applications.',
+        reqs: [
+          'B.E / B.Tech in Computer Science',
+          'Good knowledge of Java / Python',
+          'Strong problem-solving skills'
+        ]
+      },
+      {
+        title: 'Data Analyst',
+        company: 'XYZ Institute',
+        location: 'Bengaluru',
+        type: 'Fresher',
+        ctc: '6.8 LPA',
+        posted: 'Posted 4 days ago',
+        about: 'Join our analytics group to turn recruitment and institutional datasets into actionable dashboards, predictive models, and executive reports.',
+        reqs: [
+          'B.E / B.Tech or B.Sc in Data Science / Statistics',
+          'Hands-on SQL, Excel, and Python (Pandas)',
+          'Clear visual storytelling with Power BI or Tableau'
+        ]
+      },
+      {
+        title: 'UI/UX Product Intern',
+        company: 'Voltare Labs',
+        location: 'Hyderabad',
+        type: 'Internship',
+        ctc: '₹25k / mo',
+        posted: 'Posted 5 days ago',
+        about: 'Work alongside senior product designers to prototype mobile workflows, conduct campus usability studies, and refine design systems.',
+        reqs: [
+          'Portfolio demonstrating mobile UI work in Figma',
+          'Understanding of responsive layouts & accessibility',
+          'Strong attention to typography and spacing'
+        ]
+      },
+      {
+        title: 'Cloud Support Associate',
+        company: 'Nimbus Systems',
+        location: 'Remote',
+        type: 'Remote',
+        ctc: '7.2 LPA',
+        posted: 'Posted 1 day ago',
+        about: 'Support enterprise cloud deployments, monitor distributed services, and automate incident workflows with modern DevOps tooling.',
+        reqs: [
+          'Familiarity with Linux, AWS / GCP fundamentals',
+          'Basic scripting in Python or Bash',
+          'Strong written and verbal communication'
+        ]
+      }
+    ];
+
+    const myApplications = [
+      { title: 'Data Analyst', company: 'XYZ Institute • Bengaluru', status: 'shortlisted', label: 'Shortlisted', date: 'Applied 3 days ago' },
+      { title: 'UI/UX Product Intern', company: 'Voltare Labs • Hyderabad', status: 'review', label: 'In Review', date: 'Applied 1 week ago' }
+    ];
+
+    const students = [
+      { name: 'Rahul Kumar', initials: 'RK', branch: 'B.Tech CSE • 8.9 CGPA', status: 'shortlisted', label: 'Selected' },
+      { name: 'Priya Darshini', initials: 'PD', branch: 'B.Tech IT • 9.2 CGPA', status: 'shortlisted', label: 'Selected' },
+      { name: 'Arjun Subramanian', initials: 'AS', branch: 'B.E ECE • 8.4 CGPA', status: 'review', label: 'Interview' },
+      { name: 'Meera Nair', initials: 'MN', branch: 'B.Tech CSE • 8.7 CGPA', status: 'submitted', label: 'Applied' },
+      { name: 'Karthik Vel', initials: 'KV', branch: 'B.E Mech • 8.1 CGPA', status: 'submitted', label: 'Applied' }
+    ];
+
+    /* =========================================
+       NAVIGATION & DEMO CONTROLS
+       ========================================= */
+    function navigateTo(screenId) {
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      const target = document.getElementById(screenId);
+      if (target) target.classList.add('active');
+
+      const indicator = document.getElementById('homeIndicator');
+      indicator.classList.toggle('light', screenId === 'screen-splash');
+
+      document.querySelectorAll('.demo-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.jump === screenId);
+      });
+
+      if (screenId === 'screen-otp') startOtpTimer();
+      if (screenId === 'screen-applications') renderApplications('all');
+      if (screenId === 'screen-jobs') renderExploreJobs();
+    }
+
+    document.querySelectorAll('.demo-btn').forEach(btn => {
+      btn.addEventListener('click', () => navigateTo(btn.dataset.jump));
+    });
+
+    /* =========================================
+       LOGIN, SIGN UP, FORGOT PASSWORD & ROLE TOGGLE
+       ========================================= */
+    function setRole(role) {
+      activeRole = role;
+      document.getElementById('tabCandidate').classList.toggle('active', role === 'candidate');
+      document.getElementById('tabCollege').classList.toggle('active', role === 'college');
+
+      const emailEl = document.getElementById('loginEmail');
+      const candPrompt = document.getElementById('candidateSignupPrompt');
+      const collPrompt = document.getElementById('collegePartnerPrompt');
+
+      if (role === 'college') {
+        emailEl.placeholder = 'Official College Email ID';
+        emailEl.value = 'placements@abccollege.edu';
+        candPrompt.style.display = 'none';
+        collPrompt.style.display = 'flex';
+      } else {
+        emailEl.placeholder = 'Email ID';
+        emailEl.value = 'rahul@example.com';
+        candPrompt.style.display = 'block';
+        collPrompt.style.display = 'none';
+      }
+    }
+
+    function togglePassword(inputId, btn) {
+      const input = document.getElementById(inputId);
+      const isHidden = input.type === 'password';
+      input.type = isHidden ? 'text' : 'password';
+      btn.style.color = isHidden ? 'var(--maroon)' : 'var(--text-muted)';
+    }
+
+    function handleLogin(e) {
+      e.preventDefault();
+      if (activeRole === 'college') {
+        navigateTo('screen-home-college');
+        showToast('Signed in as ABC Engineering College');
+      } else {
+        navigateTo('screen-home-candidate');
+        showToast('Welcome back, Rahul!');
+      }
+    }
+
+    function handleCandidateSignup(e) {
+      e.preventDefault();
+      activeRole = 'candidate';
+      navigateTo('screen-otp');
+      showToast('Verification OTP sent to your email & phone');
+    }
+
+    function handleCollegePartnerSubmit(e) {
+      e.preventDefault();
+      const college = document.getElementById('partnerCollegeName').value.trim() || 'ABC Engineering College';
+      const coord = document.getElementById('partnerCoordName').value.trim() || 'Dr. S. Venkatesh';
+      document.getElementById('pendingCollegeOut').textContent = college;
+      document.getElementById('pendingCoordOut').textContent = coord;
+      navigateTo('screen-college-pending');
+      showToast('Partner request submitted to Voltare Authority');
+    }
+
+    function handleForgotPassword(e) {
+      e.preventDefault();
+      navigateTo('screen-otp');
+      showToast('Password reset OTP sent to your email');
+    }
+
+    /* =========================================
+       OTP INTERACTIVITY & COUNTDOWN
+       ========================================= */
+    const otpInputs = Array.from(document.querySelectorAll('.otp-input'));
+    otpInputs.forEach((input, idx) => {
+      input.addEventListener('input', () => {
+        input.value = input.value.replace(/[^0-9]/g, '');
+        if (input.value && idx < otpInputs.length - 1) {
+          otpInputs[idx + 1].focus();
+        }
+      });
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Backspace' && !input.value && idx > 0) {
+          otpInputs[idx - 1].focus();
+        }
+      });
+    });
+
+    function startOtpTimer() {
+      clearInterval(otpInterval);
+      otpSeconds = 45;
+      const btn = document.getElementById('otpResendBtn');
+      btn.disabled = true;
+      btn.innerHTML = 'Resend OTP in <span id="otpTimer">00:45</span>';
+
+      otpInterval = setInterval(() => {
+        otpSeconds--;
+        const span = document.getElementById('otpTimer');
+        if (otpSeconds <= 0) {
+          clearInterval(otpInterval);
+          btn.disabled = false;
+          btn.textContent = 'Resend OTP Now';
+        } else if (span) {
+          span.textContent = '00:' + String(otpSeconds).padStart(2, '0');
+        }
+      }, 1000);
+    }
+
+    function resendOtp() {
+      startOtpTimer();
+      showToast('New OTP sent!');
+    }
+
+    function verifyOtp() {
+      clearInterval(otpInterval);
+      if (activeRole === 'college') {
+        navigateTo('screen-home-college');
+      } else {
+        navigateTo('screen-home-candidate');
+      }
+    }
+
+    /* =========================================
+       CANDIDATE JOBS, DETAILS & APPLICATION
+       ========================================= */
+    function renderCandidateJobs(query = '') {
+      const container = document.getElementById('candidateJobList');
+      if (!container) return;
+      const q = query.trim().toLowerCase();
+      const filtered = jobs
+        .map((j, idx) => ({ ...j, idx }))
+        .filter(j => !q || j.title.toLowerCase().includes(q) || j.company.toLowerCase().includes(q) || j.location.toLowerCase().includes(q));
+
+      if (!filtered.length) {
+        container.innerHTML = '<div class="job-card" style="text-align:center;color:var(--text-muted);font-size:13px;">No matching jobs found.</div>';
+        return;
+      }
+
+      container.innerHTML = filtered.slice(0, 3).map(job => `
+        <div class="job-card" onclick="openJobDetails(${job.idx})">
+          <div class="job-card-title">${job.title}</div>
+          <div class="job-card-company">${job.company} • ${job.location}</div>
+          <div class="job-card-footer">
+            <span class="job-meta-pill">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#74182A" stroke-width="2"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              ${job.type}
+            </span>
+            <button class="btn-sm-pill" onclick="event.stopPropagation(); openJobDetails(${job.idx}); navigateTo('screen-apply');">Apply Now</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function setJobFilter(filter, btn) {
+      activeJobFilter = filter;
+      document.querySelectorAll('#jobFilterChips .chip').forEach(c => c.classList.remove('active'));
+      btn.classList.add('active');
+      renderExploreJobs();
+    }
+
+    function renderExploreJobs() {
+      const container = document.getElementById('exploreJobsList');
+      if (!container) return;
+      const q = (document.getElementById('exploreJobsSearch')?.value || '').trim().toLowerCase();
+      const filtered = jobs
+        .map((j, idx) => ({ ...j, idx }))
+        .filter(j => {
+          const matchesFilter = activeJobFilter === 'All' || j.type === activeJobFilter;
+          const matchesQuery = !q || j.title.toLowerCase().includes(q) || j.company.toLowerCase().includes(q) || j.location.toLowerCase().includes(q);
+          return matchesFilter && matchesQuery;
+        });
+
+      if (!filtered.length) {
+        container.innerHTML = '<div class="job-card" style="text-align:center;color:var(--text-muted);font-size:13px;">No jobs match this filter.</div>';
+        return;
+      }
+
+      container.innerHTML = filtered.map(job => `
+        <div class="job-card" onclick="openJobDetails(${job.idx})">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+            <div>
+              <div class="job-card-title">${job.title}</div>
+              <div class="job-card-company">${job.company} • ${job.location}</div>
+            </div>
+            <span style="font-size:12px;font-weight:800;color:var(--maroon);white-space:nowrap;">${job.ctc}</span>
+          </div>
+          <div class="job-card-footer">
+            <span class="job-meta-pill">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#74182A" stroke-width="2"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              ${job.type}
+            </span>
+            <button class="btn-sm-pill" onclick="event.stopPropagation(); openJobDetails(${job.idx}); navigateTo('screen-apply');">Apply Now</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function openJobDetails(index) {
+      selectedJobIndex = index;
+      const job = jobs[index];
+      document.getElementById('detailTitle').textContent = job.title;
+      document.getElementById('detailCompany').textContent = `${job.company} • ${job.location}`;
+      document.getElementById('detailType').textContent = job.type;
+      document.getElementById('detailPosted').textContent = job.posted;
+      document.getElementById('detailAbout').textContent = job.about;
+      document.getElementById('detailReqs').innerHTML = job.reqs.map(r => `
+        <li>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          <span>${r}</span>
+        </li>
+      `).join('');
+      navigateTo('screen-job-details');
+    }
+
+    function simulateResumeUpload() {
+      resumeUploaded = true;
+      const zone = document.getElementById('uploadZone');
+      zone.classList.add('uploaded');
+      document.getElementById('uploadLabel').textContent = 'Rahul_Kumar_Resume.pdf';
+      document.getElementById('uploadSub').textContent = 'Uploaded • 420 KB (Tap to replace)';
+      showToast('Resume attached successfully');
+    }
+
+    function submitApplication(e) {
+      e.preventDefault();
+      const job = jobs[selectedJobIndex];
+      const alreadyExists = myApplications.some(a => a.title === job.title);
+      if (!alreadyExists) {
+        myApplications.unshift({
+          title: job.title,
+          company: `${job.company} • ${job.location}`,
+          status: 'submitted',
+          label: 'Submitted',
+          date: 'Applied just now'
+        });
+      }
+      navigateTo('screen-success');
+    }
+
+    function renderApplications(filter = 'all') {
+      const list = document.getElementById('myApplicationsList');
+      const items = filter === 'all' ? myApplications : myApplications.filter(a => a.status === filter);
+      list.innerHTML = items.map(app => `
+        <div class="job-card">
+          <div class="job-card-title">${app.title}</div>
+          <div class="job-card-company">${app.company}</div>
+          <div class="job-card-footer">
+            <span class="status-badge ${app.status}">${app.label}</span>
+            <span style="font-size:12px;color:var(--text-muted);">${app.date}</span>
+          </div>
+        </div>
+      `).join('') || '<div class="job-card" style="text-align:center;color:var(--text-muted);font-size:13px;">No applications in this category.</div>';
+    }
+
+    function filterApps(status, btn) {
+      document.querySelectorAll('#appFilterChips .chip').forEach(c => c.classList.remove('active'));
+      btn.classList.add('active');
+      renderApplications(status);
+    }
+
+    /* =========================================
+       COLLEGE STUDENTS ROSTER
+       ========================================= */
+    function renderStudents(query = '') {
+      const container = document.getElementById('studentRosterList');
+      const q = query.trim().toLowerCase();
+      const filtered = students.filter(s => !q || s.name.toLowerCase().includes(q) || s.branch.toLowerCase().includes(q));
+      container.innerHTML = filtered.map(s => `
+        <div class="student-card" onclick="showToast('${s.name} — ${s.label}')">
+          <div class="student-left">
+            <div class="student-initials">${s.initials}</div>
+            <div>
+              <div style="font-size:14px;font-weight:700;">${s.name}</div>
+              <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">${s.branch}</div>
+            </div>
+          </div>
+          <span class="status-badge ${s.status}">${s.label}</span>
+        </div>
+      `).join('');
+    }
+
+    /* =========================================
+       NOTIFICATIONS SHEET & TOAST
+       ========================================= */
+    function openNotifications(role) {
+      const list = document.getElementById('notifList');
+      const items = role === 'college'
+        ? [
+            { title: 'ABC Technologies Shortlist Published', body: '18 students from CSE & IT advanced to Round 2.' },
+            { title: 'Campus Drive 2026 Schedule', body: 'Pre-placement talk starts tomorrow at 10:00 AM.' }
+          ]
+        : [
+            { title: 'Shortlisted for Data Analyst!', body: 'XYZ Institute invited you to the technical round.' },
+            { title: 'New Match: Software Developer', body: 'ABC Technologies in Chennai matches your skills.' }
+          ];
+      list.innerHTML = items.map(n => `
+        <div class="notif-item">
+          <strong>${n.title}</strong>
+          <p>${n.body}</p>
+        </div>
+      `).join('');
+      document.getElementById('notifSheet').classList.add('open');
+    }
+
+    function closeNotifications() {
+      document.getElementById('notifSheet').classList.remove('open');
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    /* =========================================
+       VOLTARE VITAE, VCI TOGGLE & EDIT PROFILE
+       ========================================= */
+    function openVoltareVitae() {
+      showToast('Redirecting to Voltare Vitae Resume Builder...');
+    }
+
+    function updateVciVisibility() {
+      const toggle = document.getElementById('vciAssessmentToggle');
+      if (toggle) toggle.classList.toggle('on', hasCompletedVciAssessment);
+
+      document.querySelectorAll('.vci-nav-btn').forEach(btn => {
+        btn.style.display = hasCompletedVciAssessment ? 'flex' : 'none';
+      });
+      document.querySelectorAll('.candidate-nav').forEach(nav => {
+        nav.style.gridTemplateColumns = hasCompletedVciAssessment ? 'repeat(4, 1fr)' : 'repeat(3, 1fr)';
+      });
+
+      const completedView = document.getElementById('vciCompletedView');
+      const lockedView = document.getElementById('vciLockedView');
+      if (completedView && lockedView) {
+        completedView.style.display = hasCompletedVciAssessment ? 'flex' : 'none';
+        lockedView.style.display = hasCompletedVciAssessment ? 'none' : 'flex';
+      }
+    }
+
+    function toggleVciAssessment() {
+      hasCompletedVciAssessment = !hasCompletedVciAssessment;
+      updateVciVisibility();
+      if (!hasCompletedVciAssessment && document.getElementById('screen-vci').classList.contains('active')) {
+        showToast('VCI hidden: Assessment not completed');
+      } else {
+        showToast(hasCompletedVciAssessment ? 'VCI unlocked for completed assessment' : 'VCI tab hidden (Assessment pending)');
+      }
+    }
+
+    function saveEditProfile(e) {
+      e.preventDefault();
+      const name = document.getElementById('editName').value.trim() || 'Rahul Kumar';
+      const email = document.getElementById('editEmail').value.trim() || 'rahul@example.com';
+      const firstName = name.split(' ')[0];
+
+      document.getElementById('profileDisplayName').textContent = name;
+      document.getElementById('profileDisplayEmail').textContent = email;
+      const greeting = document.getElementById('candidateGreeting');
+      if (greeting) greeting.textContent = `Hello, ${firstName}!`;
+
+      navigateTo('screen-profile-candidate');
+      showToast('Profile updated successfully!');
+    }
+
+    // Initial render
+    renderCandidateJobs();
+    renderExploreJobs();
+    renderApplications();
+    renderStudents();
+    updateVciVisibility();
+  </script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "appId": "com.voltare.demo",
+  "appName": "VOLTARE",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#74182A",
+    "allowMixedContent": false
+  },
+  "ios": {
+    "backgroundColor": "#74182A",
+    "contentInset": "automatic"
+  },
+  "server": {
+    "androidScheme": "https",
+    "iosScheme": "capacitor"
+  }
+}

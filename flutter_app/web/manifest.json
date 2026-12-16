@@ -1,0 +1,11 @@
+{
+  "name": "VOLTARE — Talent, Elevated",
+  "short_name": "VOLTARE",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#F8F4F0",
+  "theme_color": "#74182A",
+  "description": "Cross-platform recruitment application for Candidates, Colleges, Recruiters, and Administrators.",
+  "orientation": "portrait-primary",
+  "prefer_related_applications": false
+}

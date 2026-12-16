@@ -1,0 +1,1383 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/config/app_config.dart';
+import '../core/theme/voltare_theme.dart';
+import '../data/demo_database.dart';
+import '../models/voltare_models.dart';
+import '../providers/voltare_providers.dart';
+import '../widgets/voltare_decor.dart';
+import '../widgets/voltare_logo.dart';
+import '../widgets/voltare_ui.dart';
+
+enum _AuthSubScreen {
+  login,
+  candidateSignup,
+  collegePartnerSignup,
+  forgotPassword,
+  otpVerification,
+}
+
+enum _LoginRoleTab { candidate, college }
+
+enum _SignInMethod { email, otp }
+
+class AuthScreen extends ConsumerStatefulWidget {
+  const AuthScreen({super.key});
+
+  @override
+  ConsumerState<AuthScreen> createState() => _AuthScreenState();
+}
+
+class _AuthScreenState extends ConsumerState<AuthScreen> {
+  _AuthSubScreen _subScreen = _AuthSubScreen.login;
+  _LoginRoleTab _roleTab = _LoginRoleTab.candidate;
+  _SignInMethod _signInMethod = _SignInMethod.email;
+
+  final _emailCtrl = TextEditingController();
+  final _passwordCtrl = TextEditingController();
+  bool _obscureLoginPw = true;
+  bool _obscureSignupPw = true;
+
+  // OTP inputs
+  final _phoneCtrl = TextEditingController(text: '+91 98401 23456');
+  final List<TextEditingController> _otpBoxCtrls =
+      List.generate(6, (_) => TextEditingController());
+  final List<FocusNode> _otpNodes = List.generate(6, (_) => FocusNode());
+  String? _otpVerificationId;
+  String? _otpHintBanner;
+  Timer? _otpTimer;
+  int _otpSeconds = 45;
+
+  // Candidate signup
+  final _candNameCtrl = TextEditingController();
+  final _candEmailCtrl = TextEditingController();
+  final _candPhoneCtrl = TextEditingController();
+  final _candCollegeCtrl = TextEditingController(
+    text: "St. Xavier's Institute of Technology",
+  );
+  final _candLinkedinCtrl = TextEditingController();
+  final _candDeptCtrl = TextEditingController(text: 'B.E • CSE');
+  final _candGradCtrl = TextEditingController(text: '2026');
+  final _candPasswordCtrl = TextEditingController();
+
+  // College partnership
+  final _colInstCtrl = TextEditingController();
+  final _colRepCtrl = TextEditingController();
+  final _colDesigCtrl =
+      TextEditingController(text: 'Training & Placement Officer');
+  final _colEmailCtrl = TextEditingController();
+  final _colPhoneCtrl = TextEditingController();
+  final _colCityCtrl = TextEditingController();
+  final _colAicteCtrl = TextEditingController();
+  final _colPasswordCtrl = TextEditingController();
+  String _batchSize = '500 – 1000 Students';
+
+  // Forgot password
+  final _forgotEmailCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _otpTimer?.cancel();
+    _emailCtrl.dispose();
+    _passwordCtrl.dispose();
+    _phoneCtrl.dispose();
+    for (final c in _otpBoxCtrls) {
+      c.dispose();
+    }
+    for (final f in _otpNodes) {
+      f.dispose();
+    }
+    _candNameCtrl.dispose();
+    _candEmailCtrl.dispose();
+    _candPhoneCtrl.dispose();
+    _candCollegeCtrl.dispose();
+    _candLinkedinCtrl.dispose();
+    _candDeptCtrl.dispose();
+    _candGradCtrl.dispose();
+    _candPasswordCtrl.dispose();
+    _colInstCtrl.dispose();
+    _colRepCtrl.dispose();
+    _colDesigCtrl.dispose();
+    _colEmailCtrl.dispose();
+    _colPhoneCtrl.dispose();
+    _colCityCtrl.dispose();
+    _colAicteCtrl.dispose();
+    _colPasswordCtrl.dispose();
+    _forgotEmailCtrl.dispose();
+    super.dispose();
+  }
+
+  void _startOtpCountdown() {
+    _otpTimer?.cancel();
+    setState(() => _otpSeconds = 45);
+    _otpTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_otpSeconds <= 1) {
+        timer.cancel();
+        setState(() => _otpSeconds = 0);
+      } else {
+        setState(() => _otpSeconds--);
+      }
+    });
+  }
+
+  String get _enteredOtp => _otpBoxCtrls.map((c) => c.text.trim()).join();
+
+  Future<void> _submitEmailLogin() async {
+    ref.read(authProvider.notifier).clearError();
+    if (_emailCtrl.text.trim().isEmpty || _passwordCtrl.text.isEmpty) {
+      _showToast('Enter both your email and password.');
+      return;
+    }
+    await ref
+        .read(authProvider.notifier)
+        .signInWithEmail(_emailCtrl.text.trim(), _passwordCtrl.text);
+  }
+
+  Future<void> _quickDemoSignIn(DemoAccountCredential account) async {
+    if (!AppConfig.demoMode) return;
+    _emailCtrl.text = account.user.email;
+    _passwordCtrl.text = account.password;
+    await ref
+        .read(authProvider.notifier)
+        .signInWithEmail(account.user.email, account.password);
+  }
+
+  Future<void> _sendPhoneOtpAndOpenScreen() async {
+    final res = await ref
+        .read(authProvider.notifier)
+        .sendPhoneOtp(_phoneCtrl.text.trim());
+    if (res != null && mounted) {
+      for (final c in _otpBoxCtrls) {
+        c.clear();
+      }
+      if (AppConfig.demoMode) {
+        const demoCode = DemoDatabase.demoOtpCode;
+        for (int i = 0; i < 6 && i < demoCode.length; i++) {
+          _otpBoxCtrls[i].text = demoCode[i];
+        }
+      }
+      setState(() {
+        _otpVerificationId = res.verificationId;
+        _otpHintBanner = res.demoHint ??
+            'Verification code dispatched to ${res.maskedContact}';
+        _subScreen = _AuthSubScreen.otpVerification;
+      });
+      _startOtpCountdown();
+    }
+  }
+
+  Future<void> _verifyOtp() async {
+    final code = _enteredOtp;
+    if (code.length < 6) {
+      _showToast('Enter the 6-digit verification code.');
+      return;
+    }
+    await ref.read(authProvider.notifier).verifyPhoneOtp(
+          phone: _phoneCtrl.text.trim(),
+          code: code,
+          verificationId: _otpVerificationId,
+        );
+  }
+
+  Future<void> _submitCandidateSignup() async {
+    if (_candNameCtrl.text.trim().isEmpty ||
+        _candEmailCtrl.text.trim().isEmpty ||
+        _candPasswordCtrl.text.length < 6) {
+      _showToast('Fill full name, email, and a 6+ character password.');
+      return;
+    }
+    await ref.read(authProvider.notifier).registerCandidate(
+          fullName: _candNameCtrl.text.trim(),
+          email: _candEmailCtrl.text.trim(),
+          password: _candPasswordCtrl.text,
+          phone: _candPhoneCtrl.text.trim(),
+          collegeName: _candCollegeCtrl.text.trim(),
+          department: _candDeptCtrl.text.trim(),
+          graduationYear: int.tryParse(_candGradCtrl.text.trim()) ?? 2026,
+        );
+  }
+
+  Future<void> _submitCollegePartner() async {
+    if (_colInstCtrl.text.trim().isEmpty ||
+        _colRepCtrl.text.trim().isEmpty ||
+        _colEmailCtrl.text.trim().isEmpty ||
+        _colPasswordCtrl.text.length < 6) {
+      _showToast(
+        'Enter institution, coordinator, official email, and 6+ char password.',
+      );
+      return;
+    }
+    await ref.read(authProvider.notifier).registerCollege(
+          representativeName: _colRepCtrl.text.trim(),
+          email: _colEmailCtrl.text.trim(),
+          password: _colPasswordCtrl.text,
+          phone: _colPhoneCtrl.text.trim(),
+          institutionName: _colInstCtrl.text.trim(),
+          designation: _colDesigCtrl.text.trim(),
+          address: '${_colCityCtrl.text.trim()} (${_colAicteCtrl.text.trim()})',
+        );
+  }
+
+  Future<void> _submitForgotPassword() async {
+    final email = _forgotEmailCtrl.text.trim();
+    if (email.isEmpty) {
+      _showToast('Enter your registered email ID.');
+      return;
+    }
+    await ref.read(authAdapterProvider).requestPasswordReset(email);
+    if (!mounted) return;
+    _showToast('Password reset link / OTP processed for $email');
+    setState(() => _subScreen = _AuthSubScreen.login);
+  }
+
+  void _showToast(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = ref.watch(authProvider);
+    final demoAccounts = AppConfig.demoMode
+        ? ref.read(demoDatabaseProvider).demoQuickAccounts
+        : const <DemoAccountCredential>[];
+
+    return PopScope(
+      canPop: _subScreen == _AuthSubScreen.login,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _subScreen != _AuthSubScreen.login) {
+          _otpTimer?.cancel();
+          ref.read(authProvider.notifier).clearError();
+          setState(() => _subScreen = _AuthSubScreen.login);
+        }
+      },
+      child: Scaffold(
+        backgroundColor: VoltareColors.cream,
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            final isWide = constraints.maxWidth >= 900;
+            final content = VoltareAuthDecor(
+              child: SafeArea(
+                child: Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(22, 16, 22, 32),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 440),
+                      child: _buildSubScreen(auth, demoAccounts),
+                    ),
+                  ),
+                ),
+              ),
+            );
+
+            if (isWide) {
+              return Row(
+                children: [
+                  const Expanded(flex: 5, child: _EditorialWidePanel()),
+                  Expanded(flex: 6, child: content),
+                ],
+              );
+            }
+
+            return content;
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSubScreen(
+    AuthSessionState auth,
+    List<DemoAccountCredential> demoAccounts,
+  ) {
+    switch (_subScreen) {
+      case _AuthSubScreen.login:
+        return _buildLoginView(auth, demoAccounts);
+      case _AuthSubScreen.candidateSignup:
+        return _buildCandidateSignupView(auth);
+      case _AuthSubScreen.collegePartnerSignup:
+        return _buildCollegePartnerView(auth);
+      case _AuthSubScreen.forgotPassword:
+        return _buildForgotPasswordView();
+      case _AuthSubScreen.otpVerification:
+        return _buildOtpVerificationView(auth);
+    }
+  }
+
+  Widget _buildErrorBanner(AuthSessionState auth) {
+    if (auth.error == null) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.all(12),
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: VoltareColors.dangerBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: VoltareColors.danger.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(
+            Icons.error_outline_rounded,
+            size: 18,
+            color: VoltareColors.danger,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              auth.error!,
+              style: VoltareTheme.bodySans(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: VoltareColors.danger,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLoginView(
+    AuthSessionState auth,
+    List<DemoAccountCredential> demoAccounts,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (AppConfig.demoMode) ...[
+          const DemoModeBanner(compact: true),
+          const SizedBox(height: 14),
+        ],
+        // Brand Lockup matching Screen 2
+        Column(
+          children: [
+            const VoltareWingedLogo(width: 68, height: 62),
+            const SizedBox(height: 4),
+            Text(
+              'VOLTARE',
+              style: VoltareTheme.brandSerif(
+                fontSize: 28,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 3.0,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              'Your Career. Our Priority.',
+              style: VoltareTheme.brandSerif(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w600,
+                fontStyle: FontStyle.italic,
+                color: VoltareColors.inkSecondary,
+                letterSpacing: 0.4,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+
+        // Candidate / College segmented toggle
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: VoltareColors.border),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: _PillSegment(
+                  label: 'Candidate',
+                  selected: _roleTab == _LoginRoleTab.candidate,
+                  onTap: () => setState(() {
+                    _roleTab = _LoginRoleTab.candidate;
+                    ref.read(authProvider.notifier).clearError();
+                  }),
+                ),
+              ),
+              Expanded(
+                child: _PillSegment(
+                  label: 'College',
+                  selected: _roleTab == _LoginRoleTab.college,
+                  onTap: () => setState(() {
+                    _roleTab = _LoginRoleTab.college;
+                    _signInMethod = _SignInMethod.email;
+                    ref.read(authProvider.notifier).clearError();
+                  }),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        _buildErrorBanner(auth),
+
+        if (_roleTab == _LoginRoleTab.candidate) ...[
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ChoiceChip(
+                label: const Text('Email & Password'),
+                selected: _signInMethod == _SignInMethod.email,
+                onSelected: (_) =>
+                    setState(() => _signInMethod = _SignInMethod.email),
+              ),
+              ChoiceChip(
+                label: const Text('Phone OTP'),
+                selected: _signInMethod == _SignInMethod.otp,
+                onSelected: (_) =>
+                    setState(() => _signInMethod = _SignInMethod.otp),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+        ],
+
+        if (_signInMethod == _SignInMethod.email ||
+            _roleTab == _LoginRoleTab.college) ...[
+          TextField(
+            controller: _emailCtrl,
+            keyboardType: TextInputType.emailAddress,
+            decoration: InputDecoration(
+              hintText: _roleTab == _LoginRoleTab.college
+                  ? 'Official College Email ID'
+                  : 'Email ID',
+              prefixIcon: const Icon(
+                Icons.mail_rounded,
+                size: 19,
+                color: VoltareColors.maroon,
+              ),
+              fillColor: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 11),
+          TextField(
+            controller: _passwordCtrl,
+            obscureText: _obscureLoginPw,
+            decoration: InputDecoration(
+              hintText: 'Password',
+              prefixIcon: const Icon(
+                Icons.lock_rounded,
+                size: 19,
+                color: VoltareColors.maroon,
+              ),
+              fillColor: Colors.white,
+              suffixIcon: IconButton(
+                onPressed: () =>
+                    setState(() => _obscureLoginPw = !_obscureLoginPw),
+                icon: Icon(
+                  _obscureLoginPw
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  size: 19,
+                  color: VoltareColors.inkMuted,
+                ),
+              ),
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () =>
+                  setState(() => _subScreen = _AuthSubScreen.forgotPassword),
+              child: Text(
+                'Forgot Password?',
+                style: VoltareTheme.bodySans(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: VoltareColors.maroon,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          ElevatedButton(
+            onPressed: auth.isLoading ? null : _submitEmailLogin,
+            child: auth.isLoading
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Text('Login'),
+          ),
+        ] else ...[
+          TextField(
+            controller: _phoneCtrl,
+            keyboardType: TextInputType.phone,
+            decoration: const InputDecoration(
+              hintText: '+91 98401 23456',
+              labelText: 'Registered Phone Number',
+              prefixIcon: Icon(
+                Icons.phone_android_rounded,
+                size: 19,
+                color: VoltareColors.maroon,
+              ),
+              fillColor: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 14),
+          ElevatedButton(
+            onPressed: auth.isLoading ? null : _sendPhoneOtpAndOpenScreen,
+            child: const Text('Send 6-Digit OTP'),
+          ),
+        ],
+
+        const SizedBox(height: 16),
+        if (_roleTab == _LoginRoleTab.candidate)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                'New to Voltare? ',
+                style: VoltareTheme.bodySans(
+                  fontSize: 13,
+                  color: VoltareColors.inkSecondary,
+                ),
+              ),
+              GestureDetector(
+                onTap: () =>
+                    setState(() => _subScreen = _AuthSubScreen.candidateSignup),
+                child: Text(
+                  'Sign Up',
+                  style: VoltareTheme.bodySans(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: VoltareColors.maroon,
+                  ),
+                ),
+              ),
+            ],
+          )
+        else
+          InkWell(
+            borderRadius: BorderRadius.circular(15),
+            onTap: () => setState(
+              () => _subScreen = _AuthSubScreen.collegePartnerSignup,
+            ),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(
+                  color: VoltareColors.maroon.withValues(alpha: 0.22),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'New Institution? Partner with Voltare',
+                          style: VoltareTheme.bodySans(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            color: VoltareColors.maroon,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Submit placement coordinator details for Voltare authority approval',
+                          style: VoltareTheme.bodySans(
+                            fontSize: 11.5,
+                            color: VoltareColors.inkSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: VoltareColors.maroon,
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+        const SizedBox(height: 14),
+        Text(
+          'By continuing, you agree to our Terms & Conditions',
+          textAlign: TextAlign.center,
+          style: VoltareTheme.bodySans(
+            fontSize: 11.5,
+            color: VoltareColors.inkSecondary,
+          ),
+        ),
+
+        if (AppConfig.demoMode && demoAccounts.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          VoltareCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.bolt_rounded,
+                      size: 18,
+                      color: VoltareColors.maroon,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '1-Tap Demo Role Access',
+                      style: VoltareTheme.bodySans(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Management demo password: ${DemoDatabase.demoPassword}',
+                  style: VoltareTheme.bodySans(
+                    fontSize: 11.5,
+                    color: VoltareColors.inkSecondary,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                ...demoAccounts.map(
+                  (acct) => Padding(
+                    padding: const EdgeInsets.only(bottom: 7),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: auth.isLoading
+                          ? null
+                          : () => _quickDemoSignIn(acct),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: VoltareColors.fieldFill,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: VoltareColors.border),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 32,
+                              height: 32,
+                              decoration: BoxDecoration(
+                                color: VoltareColors.maroonSoft,
+                                borderRadius: BorderRadius.circular(9),
+                              ),
+                              child: Icon(
+                                _iconForRole(acct.user.role),
+                                size: 17,
+                                color: VoltareColors.maroon,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    acct.user.role.displayName,
+                                    style: VoltareTheme.bodySans(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    acct.user.email,
+                                    style: VoltareTheme.bodySans(
+                                      fontSize: 11.5,
+                                      color: VoltareColors.inkSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Icon(
+                              Icons.arrow_forward_ios_rounded,
+                              size: 13,
+                              color: VoltareColors.maroon,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildCandidateSignupView(AuthSessionState auth) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: IconButton(
+            onPressed: () =>
+                setState(() => _subScreen = _AuthSubScreen.login),
+            icon: const Icon(Icons.arrow_back_rounded),
+          ),
+        ),
+        Column(
+          children: [
+            const VoltareWingedLogo(width: 50, height: 46),
+            const SizedBox(height: 6),
+            Text(
+              'Create Candidate Account',
+              style: VoltareTheme.bodySans(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              'Start applying to top campus & entry-level roles',
+              style: VoltareTheme.bodySans(
+                fontSize: 12.5,
+                color: VoltareColors.inkSecondary,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        _buildErrorBanner(auth),
+        TextField(
+          controller: _candNameCtrl,
+          decoration: const InputDecoration(
+            hintText: 'Full Name',
+            prefixIcon: Icon(Icons.person_rounded, size: 18, color: VoltareColors.maroon),
+            fillColor: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _candEmailCtrl,
+          keyboardType: TextInputType.emailAddress,
+          decoration: const InputDecoration(
+            hintText: 'Email Address',
+            prefixIcon: Icon(Icons.mail_rounded, size: 18, color: VoltareColors.maroon),
+            fillColor: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _candPhoneCtrl,
+          keyboardType: TextInputType.phone,
+          decoration: const InputDecoration(
+            hintText: 'Phone Number',
+            prefixIcon: Icon(Icons.phone_rounded, size: 18, color: VoltareColors.maroon),
+            fillColor: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _candCollegeCtrl,
+          decoration: const InputDecoration(
+            hintText: 'College Name',
+            prefixIcon: Icon(Icons.account_balance_rounded, size: 18, color: VoltareColors.maroon),
+            fillColor: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _candDeptCtrl,
+                decoration: const InputDecoration(
+                  hintText: 'Department',
+                  fillColor: Colors.white,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                controller: _candGradCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  hintText: 'Grad Year',
+                  fillColor: Colors.white,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _candLinkedinCtrl,
+          decoration: const InputDecoration(
+            hintText: 'LinkedIn ID (optional)',
+            prefixIcon: Icon(Icons.link_rounded, size: 18, color: VoltareColors.maroon),
+            fillColor: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _candPasswordCtrl,
+          obscureText: _obscureSignupPw,
+          decoration: InputDecoration(
+            hintText: 'Create Password (min 6 chars)',
+            prefixIcon: const Icon(Icons.lock_rounded, size: 18, color: VoltareColors.maroon),
+            fillColor: Colors.white,
+            suffixIcon: IconButton(
+              onPressed: () =>
+                  setState(() => _obscureSignupPw = !_obscureSignupPw),
+              icon: Icon(
+                _obscureSignupPw
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+                size: 18,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        ElevatedButton(
+          onPressed: auth.isLoading ? null : _submitCandidateSignup,
+          child: const Text('Create Account & Verify'),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              'Already have an account? ',
+              style: VoltareTheme.bodySans(
+                fontSize: 13,
+                color: VoltareColors.inkSecondary,
+              ),
+            ),
+            GestureDetector(
+              onTap: () =>
+                  setState(() => _subScreen = _AuthSubScreen.login),
+              child: Text(
+                'Login',
+                style: VoltareTheme.bodySans(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: VoltareColors.maroon,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCollegePartnerView(AuthSessionState auth) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: IconButton(
+            onPressed: () =>
+                setState(() => _subScreen = _AuthSubScreen.login),
+            icon: const Icon(Icons.arrow_back_rounded),
+          ),
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+            decoration: BoxDecoration(
+              color: VoltareColors.maroonSoft,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              'INSTITUTIONAL PARTNERSHIP',
+              style: VoltareTheme.bodySans(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w800,
+                color: VoltareColors.maroon,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'Partner with Voltare',
+          style: VoltareTheme.bodySans(
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Submit your Placement Cell details. Voltare authorities will review and approve your campus access.',
+          style: VoltareTheme.bodySans(
+            fontSize: 12.5,
+            color: VoltareColors.inkSecondary,
+          ),
+        ),
+        const SizedBox(height: 14),
+        _buildErrorBanner(auth),
+        TextField(
+          controller: _colInstCtrl,
+          decoration: const InputDecoration(
+            hintText: 'College / Institution Name',
+            prefixIcon: Icon(Icons.account_balance_rounded, size: 18, color: VoltareColors.maroon),
+            fillColor: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _colRepCtrl,
+          decoration: const InputDecoration(
+            hintText: 'Placement Coordinator Name',
+            prefixIcon: Icon(Icons.person_rounded, size: 18, color: VoltareColors.maroon),
+            fillColor: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _colDesigCtrl,
+          decoration: const InputDecoration(
+            hintText: 'Designation',
+            prefixIcon: Icon(Icons.work_rounded, size: 18, color: VoltareColors.maroon),
+            fillColor: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _colEmailCtrl,
+          keyboardType: TextInputType.emailAddress,
+          decoration: const InputDecoration(
+            hintText: 'Official College Email ID',
+            prefixIcon: Icon(Icons.mail_rounded, size: 18, color: VoltareColors.maroon),
+            fillColor: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _colPhoneCtrl,
+          keyboardType: TextInputType.phone,
+          decoration: const InputDecoration(
+            hintText: 'Coordinator Phone Number',
+            prefixIcon: Icon(Icons.phone_rounded, size: 18, color: VoltareColors.maroon),
+            fillColor: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _colCityCtrl,
+                decoration: const InputDecoration(
+                  hintText: 'City & State',
+                  fillColor: Colors.white,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                controller: _colAicteCtrl,
+                decoration: const InputDecoration(
+                  hintText: 'AICTE Code',
+                  fillColor: Colors.white,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        DropdownButtonFormField<String>(
+          initialValue: _batchSize,
+          isExpanded: true,
+          decoration: const InputDecoration(
+            labelText: 'Graduating Batch Size',
+            fillColor: Colors.white,
+          ),
+          items: const [
+            DropdownMenuItem(
+              value: '< 200 Students',
+              child: Text('Batch Size: < 200 Students'),
+            ),
+            DropdownMenuItem(
+              value: '200 – 500 Students',
+              child: Text('Batch Size: 200 – 500 Students'),
+            ),
+            DropdownMenuItem(
+              value: '500 – 1000 Students',
+              child: Text('Batch Size: 500 – 1000 Students'),
+            ),
+            DropdownMenuItem(
+              value: '1000+ Students',
+              child: Text('Batch Size: 1000+ Students'),
+            ),
+          ],
+          onChanged: (v) => setState(() => _batchSize = v ?? _batchSize),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _colPasswordCtrl,
+          obscureText: true,
+          decoration: const InputDecoration(
+            hintText: 'Create Portal Password (min 6 chars)',
+            prefixIcon: Icon(Icons.lock_rounded, size: 18, color: VoltareColors.maroon),
+            fillColor: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 16),
+        ElevatedButton(
+          onPressed: auth.isLoading ? null : _submitCollegePartner,
+          child: const Text('Submit Partner Request'),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildForgotPasswordView() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: IconButton(
+            onPressed: () =>
+                setState(() => _subScreen = _AuthSubScreen.login),
+            icon: const Icon(Icons.arrow_back_rounded),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Center(
+          child: Container(
+            width: 68,
+            height: 68,
+            decoration: const BoxDecoration(
+              color: VoltareColors.maroonSoft,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.lock_reset_rounded,
+              size: 32,
+              color: VoltareColors.maroon,
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'Reset Password',
+          textAlign: TextAlign.center,
+          style: VoltareTheme.bodySans(
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Enter your registered email ID to receive a password reset link or OTP.',
+          textAlign: TextAlign.center,
+          style: VoltareTheme.bodySans(
+            fontSize: 13.5,
+            color: VoltareColors.inkSecondary,
+          ),
+        ),
+        const SizedBox(height: 22),
+        TextField(
+          controller: _forgotEmailCtrl,
+          keyboardType: TextInputType.emailAddress,
+          decoration: const InputDecoration(
+            hintText: 'Registered Email ID',
+            prefixIcon: Icon(Icons.mail_rounded, size: 18, color: VoltareColors.maroon),
+            fillColor: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 16),
+        ElevatedButton(
+          onPressed: _submitForgotPassword,
+          child: const Text('Send Reset Code'),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildOtpVerificationView(AuthSessionState auth) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: IconButton(
+            onPressed: () {
+              _otpTimer?.cancel();
+              setState(() => _subScreen = _AuthSubScreen.login);
+            },
+            icon: const Icon(Icons.arrow_back_rounded),
+          ),
+        ),
+        Column(
+          children: [
+            const VoltareWingedLogo(width: 62, height: 56),
+            const SizedBox(height: 4),
+            Text(
+              'VOLTARE',
+              style: VoltareTheme.brandSerif(
+                fontSize: 24,
+                letterSpacing: 3.0,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'Verify Your Account',
+          textAlign: TextAlign.center,
+          style: VoltareTheme.bodySans(
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Enter the OTP sent to your email or phone number',
+          textAlign: TextAlign.center,
+          style: VoltareTheme.bodySans(
+            fontSize: 13.5,
+            color: VoltareColors.inkSecondary,
+          ),
+        ),
+        if (_otpHintBanner != null) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: VoltareColors.maroonSoft,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              _otpHintBanner!,
+              textAlign: TextAlign.center,
+              style: VoltareTheme.bodySans(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: VoltareColors.maroon,
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: 18),
+        _buildErrorBanner(auth),
+        Row(
+          children: List.generate(6, (i) {
+            return Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  left: i == 0 ? 0 : 4,
+                  right: i == 5 ? 0 : 4,
+                ),
+                child: SizedBox(
+                  height: 54,
+                  child: TextField(
+                    controller: _otpBoxCtrls[i],
+                    focusNode: _otpNodes[i],
+                    keyboardType: TextInputType.number,
+                    textAlign: TextAlign.center,
+                    maxLength: 1,
+                    style: VoltareTheme.bodySans(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: VoltareColors.maroon,
+                    ),
+                    decoration: const InputDecoration(
+                      counterText: '',
+                      contentPadding: EdgeInsets.zero,
+                      fillColor: Colors.white,
+                    ),
+                    onChanged: (v) {
+                      if (v.isNotEmpty && i < 5) {
+                        _otpNodes[i + 1].requestFocus();
+                      } else if (v.isEmpty && i > 0) {
+                        _otpNodes[i - 1].requestFocus();
+                      }
+                    },
+                  ),
+                ),
+              ),
+            );
+          }),
+        ),
+        const SizedBox(height: 16),
+        Center(
+          child: TextButton(
+            onPressed: _otpSeconds > 0 ? null : _sendPhoneOtpAndOpenScreen,
+            child: Text(
+              _otpSeconds > 0
+                  ? 'Resend OTP in 00:${_otpSeconds.toString().padLeft(2, '0')}'
+                  : 'Resend OTP Now',
+              style: VoltareTheme.bodySans(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: _otpSeconds > 0
+                    ? VoltareColors.inkSecondary
+                    : VoltareColors.maroon,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        ElevatedButton(
+          onPressed: auth.isLoading ? null : _verifyOtp,
+          child: const Text('Verify'),
+        ),
+      ],
+    );
+  }
+
+  IconData _iconForRole(UserRole role) {
+    switch (role) {
+      case UserRole.superAdmin:
+        return Icons.admin_panel_settings_outlined;
+      case UserRole.recruiter:
+        return Icons.work_outline_rounded;
+      case UserRole.candidate:
+        return Icons.person_outline_rounded;
+      case UserRole.college:
+        return Icons.school_outlined;
+    }
+  }
+}
+
+class _PillSegment extends StatelessWidget {
+  const _PillSegment({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        height: 38,
+        decoration: BoxDecoration(
+          color: selected ? VoltareColors.maroon : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Center(
+          child: Text(
+            label,
+            style: VoltareTheme.bodySans(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: selected ? Colors.white : VoltareColors.inkSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EditorialWidePanel extends StatelessWidget {
+  const _EditorialWidePanel();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: double.infinity,
+      padding: const EdgeInsets.all(46),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            VoltareColors.maroonHighlight,
+            VoltareColors.maroon,
+            VoltareColors.maroonDeep,
+          ],
+        ),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const VoltareWingedLogo(
+                width: 48,
+                height: 44,
+                lightOnMaroon: true,
+              ),
+              const SizedBox(width: 12),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'VOLTARE',
+                    style: VoltareTheme.brandSerif(
+                      fontSize: 26,
+                      color: Colors.white,
+                      letterSpacing: 3.4,
+                    ),
+                  ),
+                  Text(
+                    'Your Career. Our Priority.',
+                    style: VoltareTheme.brandSerif(
+                      fontSize: 14,
+                      fontStyle: FontStyle.italic,
+                      color: const Color(0xFFF3DCDF),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 30),
+          Text(
+            'Campus & early-career hiring, built for clarity.',
+            style: VoltareTheme.brandSerif(
+              fontSize: 38,
+              fontWeight: FontWeight.w600,
+              color: Colors.white,
+              letterSpacing: 0.3,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Unified mobile & web portals for Candidates (with VCI Competency Reports & Voltare Vitae), Colleges, Recruiters, and Administrators.',
+            style: VoltareTheme.bodySans(
+              fontSize: 14,
+              height: 1.55,
+              color: Colors.white.withValues(alpha: 0.85),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

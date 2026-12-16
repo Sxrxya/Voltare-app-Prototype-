@@ -1,0 +1,130 @@
+import 'dart:typed_data';
+import '../../models/voltare_models.dart';
+
+class OtpChallengeResult {
+  const OtpChallengeResult({
+    required this.maskedContact,
+    this.verificationId,
+    this.demoHint,
+  });
+
+  final String maskedContact;
+  final String? verificationId;
+  final String? demoHint;
+}
+
+class AuthSessionResult {
+  const AuthSessionResult({required this.token, required this.user});
+
+  final String token;
+  final AuthUser user;
+}
+
+/// Abstract service contracts enabling seamless switch between DEMO_MODE=true
+/// (isolated local simulation) and DEMO_MODE=false (live Firebase/Wix/Teable/Fillout).
+abstract class AuthServiceAdapter {
+  bool get isSimulated;
+  String get adapterLabel;
+
+  Future<AuthSessionResult> signInWithEmail({
+    required String email,
+    required String password,
+  });
+
+  Future<OtpChallengeResult> sendPhoneOtp({required String phone});
+
+  Future<AuthSessionResult> verifyPhoneOtp({
+    required String phone,
+    required String code,
+    String? verificationId,
+  });
+
+  Future<AuthSessionResult> registerCandidate({
+    required String fullName,
+    required String email,
+    required String password,
+    required String phone,
+    required String collegeName,
+    required String department,
+    required int graduationYear,
+  });
+
+  Future<AuthSessionResult> registerCollege({
+    required String representativeName,
+    required String email,
+    required String password,
+    required String phone,
+    required String institutionName,
+    required String designation,
+    required String address,
+  });
+
+  Future<void> requestPasswordReset(String email);
+  Future<AuthUser?> restoreCurrentUser(String? token);
+  Future<void> signOut();
+  AdapterHealth healthCheck();
+}
+
+abstract class JobsCmsAdapter {
+  bool get isSimulated;
+  String get adapterLabel;
+
+  Future<List<JobRecord>> fetchJobs({bool includeClosed = false});
+  Future<JobRecord> createJob(JobRecord draft);
+  Future<JobRecord> updateJob(JobRecord updated);
+  Future<JobRecord> toggleJobStatus(String wixRecordId, bool isOpen);
+  AdapterHealth healthCheck();
+}
+
+abstract class ResumeStorageAdapter {
+  bool get isSimulated;
+  String get adapterLabel;
+
+  Future<ResumeFileRecord> uploadResume({
+    required String ownerId,
+    required String fileName,
+    required String mimeType,
+    required Uint8List bytes,
+  });
+
+  Future<ResumeFileRecord?> fetchResume(String resumeId);
+  Future<void> deleteResume(String resumeId);
+  AdapterHealth healthCheck();
+}
+
+abstract class BackupSyncAdapter {
+  bool get isSimulated;
+  String get adapterLabel;
+
+  Future<SyncLogEvent> mirrorRecord({
+    required String collectionName,
+    required String sourceRecordId,
+    required Map<String, dynamic> fields,
+  });
+
+  Future<List<SyncLogEvent>> triggerReconciliation({
+    required int jobsCount,
+    required int applicationsCount,
+    required int collegesCount,
+  });
+
+  AdapterHealth healthCheck();
+}
+
+abstract class FilloutFormAdapter {
+  bool get isSimulated;
+  String get adapterLabel;
+
+  bool isValidApplyLink(String rawUrl);
+  Future<bool> launchExternalForm(String rawUrl);
+  AdapterHealth healthCheck();
+}
+
+abstract class PushNotificationAdapter {
+  bool get isSimulated;
+  String get adapterLabel;
+
+  Future<String?> requestDeviceToken();
+  Future<void> dispatchNotification(NotificationItem item);
+  AdapterHealth healthCheck();
+}
