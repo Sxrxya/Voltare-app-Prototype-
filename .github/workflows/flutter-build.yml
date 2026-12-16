@@ -42,7 +42,9 @@ jobs:
 
       - name: Hydrate native Android scaffold & enforce Firebase minSdk 23
         run: |
-          flutter create --no-pub --org com.voltare --project-name voltare_app --platforms=android,ios,web /tmp/voltare_scaffold
+          flutter create --no-pub --org com.voltare.app --project-name voltare_app --platforms=android,ios,web /tmp/voltare_scaffold
+          rm -f /tmp/voltare_scaffold/android/*.gradle.kts /tmp/voltare_scaffold/android/app/*.gradle.kts
+          rm -rf /tmp/voltare_scaffold/android/app/src/main/kotlin
           mkdir -p flutter_app/android flutter_app/ios flutter_app/web
           cp -rn /tmp/voltare_scaffold/android/. flutter_app/android/
           cp -rn /tmp/voltare_scaffold/ios/. flutter_app/ios/

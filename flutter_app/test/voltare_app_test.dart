@@ -299,10 +299,8 @@ void main() {
         expect(find.text('1-Tap Demo Role Access'), findsOneWidget);
 
         // 1-tap Candidate demo login
-        await tester.scrollUntilVisible(
-          find.text('candidate@voltare.example'),
-          200,
-        );
+        await tester.ensureVisible(find.text('candidate@voltare.example'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('candidate@voltare.example'));
         await tester.pumpAndSettle();
 
@@ -345,10 +343,8 @@ void main() {
         await tester.pumpAndSettle();
 
         // 1-tap College Admin login
-        await tester.scrollUntilVisible(
-          find.text('college@voltare.example'),
-          200,
-        );
+        await tester.ensureVisible(find.text('college@voltare.example'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('college@voltare.example'));
         await tester.pumpAndSettle();
 
@@ -367,10 +363,8 @@ void main() {
         await tester.tap(find.text('Logout'));
         await tester.pumpAndSettle();
 
-        await tester.scrollUntilVisible(
-          find.text('admin@voltare.example'),
-          200,
-        );
+        await tester.ensureVisible(find.text('admin@voltare.example'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('admin@voltare.example'));
         await tester.pumpAndSettle();
 
