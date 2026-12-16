@@ -34,10 +34,10 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Set up Flutter (Stable)
+      - name: Set up Flutter (3.44.4)
         uses: subosito/flutter-action@v2
         with:
-          channel: 'stable'
+          flutter-version: '3.44.4'
           cache: true
 
       - name: Hydrate native Android scaffold & enforce Firebase minSdk 23
@@ -131,10 +131,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Flutter (Stable)
+      - name: Set up Flutter (3.44.4)
         uses: subosito/flutter-action@v2
         with:
-          channel: 'stable'
+          flutter-version: '3.44.4'
           cache: true
 
       - name: Hydrate Web scaffold & build
@@ -166,10 +166,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Flutter (Stable)
+      - name: Set up Flutter (3.44.4)
         uses: subosito/flutter-action@v2
         with:
-          channel: 'stable'
+          flutter-version: '3.44.4'
           cache: true
 
       - name: Hydrate iOS Xcode scaffold & app icon

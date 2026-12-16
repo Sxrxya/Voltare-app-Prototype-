@@ -21,6 +21,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     if (AppConfig.demoMode) {
       await DemoDatabase.instance.resetToSeed();
+      await DemoDatabase.instance.saveActiveSessionUserId(null);
     }
   });
 

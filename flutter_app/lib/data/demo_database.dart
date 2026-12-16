@@ -74,8 +74,10 @@ class DemoDatabase {
 
   Future<void> resetToSeed() async {
     _assertDemoMode();
-    _prefs ??= await SharedPreferences.getInstance();
+    _prefs = await SharedPreferences.getInstance();
+    await _prefs?.remove(_sessionUserKey);
     _seedInitialData();
+    _initialized = true;
     await _persist();
   }
 
