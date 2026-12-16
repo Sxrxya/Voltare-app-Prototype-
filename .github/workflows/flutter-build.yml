@@ -1,4 +1,4 @@
-name: Build VOLTARE Android APK (Manual iOS & Web)
+name: VOLTARE Android APK Build
 
 on:
   push:
@@ -8,17 +8,20 @@ on:
   workflow_dispatch:
     inputs:
       build_web:
-        description: 'Build Flutter Web Demo bundle'
+        description: 'Also build Flutter Web Demo bundle'
         type: boolean
-        default: true
+        default: false
       build_ios:
-        description: 'Build iOS IPA on macOS runner'
+        description: 'Also build iOS IPA on macOS runner'
         type: boolean
-        default: true
+        default: false
+
+permissions:
+  contents: read
 
 jobs:
-  android-qa-and-apk:
-    name: Flutter Analyze, Test & VOLTARE_Demo_v1.0.0.apk
+  build-android:
+    name: Build VOLTARE_Demo_v1.0.0.apk
     runs-on: ubuntu-latest
 
     steps:
@@ -37,7 +40,7 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Hydrate native Android scaffold & app icon (preserve custom AndroidManifest.xml)
+      - name: Hydrate native Android scaffold & enforce Firebase minSdk 23
         run: |
           flutter create --no-pub --org com.voltare --project-name voltare_app --platforms=android,ios,web /tmp/voltare_scaffold
           mkdir -p flutter_app/android flutter_app/ios flutter_app/web
@@ -45,28 +48,33 @@ jobs:
           cp -rn /tmp/voltare_scaffold/ios/. flutter_app/ios/
           cp -rn /tmp/voltare_scaffold/web/. flutter_app/web/
           rm -rf /tmp/voltare_scaffold
+          for f in flutter_app/android/app/build.gradle flutter_app/android/app/build.gradle.kts; do
+            if [ -f "$f" ]; then
+              sed -i -E 's/minSdkVersion[[:space:]]+flutter\.minSdkVersion/minSdkVersion 23/g; s/minSdk[[:space:]]*=[[:space:]]*flutter\.minSdkVersion/minSdk = 23/g' "$f"
+            fi
+          done
           if [ -f public/pwa-512x512.png ]; then
             find flutter_app/android/app/src/main/res -name 'ic_launcher.png' -exec cp public/pwa-512x512.png {} \;
           fi
           chmod +x flutter_app/android/gradlew
 
-      - name: 1. Validate Flutter dependencies
+      - name: Install Flutter dependencies
         working-directory: flutter_app
         run: flutter pub get
 
-      - name: 2. Run flutter analyze
+      - name: Analyze Flutter code
         working-directory: flutter_app
         run: flutter analyze
 
-      - name: 3. Run flutter test
+      - name: Run Flutter tests
         working-directory: flutter_app
         run: flutter test
 
-      - name: 4. Build Debug Android APK (Demo Mode)
+      - name: Build Debug Android APK (Demo Mode)
         working-directory: flutter_app
         run: flutter build apk --debug --dart-define=DEMO_MODE=true
 
-      - name: Package VOLTARE_Demo_v1.0.0.apk
+      - name: Rename APK to VOLTARE_Demo_v1.0.0.apk
         run: |
           cp flutter_app/build/app/outputs/flutter-apk/app-debug.apk VOLTARE_Demo_v1.0.0.apk
           ls -lh VOLTARE_Demo_v1.0.0.apk
@@ -76,10 +84,11 @@ jobs:
         with:
           name: VOLTARE_Demo_v1.0.0.apk
           path: VOLTARE_Demo_v1.0.0.apk
+          if-no-files-found: error
           retention-days: 30
 
-      - name: 5. Build Release Android App Bundle (when signing secrets configured)
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+      - name: Build Release Android AAB (if signing secrets configured)
+        id: release_aab
         working-directory: flutter_app
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -88,30 +97,58 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           API_BASE_URL: ${{ secrets.VOLTARE_API_BASE_URL }}
         run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/voltare-release.jks
-          cat <<EOF > android/key.properties
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEY_ALIAS" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/voltare-release.jks
+            cat <<EOF > android/key.properties
           storePassword=$ANDROID_STORE_PASSWORD
           keyPassword=$ANDROID_KEY_PASSWORD
           keyAlias=$ANDROID_KEY_ALIAS
           storeFile=voltare-release.jks
           EOF
-          flutter build appbundle --release --dart-define=DEMO_MODE=false --dart-define=API_BASE_URL="$API_BASE_URL"
+            flutter build appbundle --release --dart-define=DEMO_MODE=false --dart-define=API_BASE_URL="$API_BASE_URL"
+            echo "built=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping Release AAB (ANDROID_KEYSTORE_BASE64 secret not configured)."
+            echo "built=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Upload Release Android AAB artifact
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        if: steps.release_aab.outputs.built == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: VOLTARE-Release-Android-AAB
           path: flutter_app/build/app/outputs/bundle/release/app-release.aab
           retention-days: 30
 
-      - name: 6. Build Flutter Web (Manual trigger only)
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_web }}
+  build-web:
+    name: Build Flutter Web Demo (Manual trigger)
+    if: github.event_name == 'workflow_dispatch' && inputs.build_web
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter (Stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Hydrate Web scaffold & build
+        run: |
+          flutter create --no-pub --org com.voltare --project-name voltare_app --platforms=web /tmp/voltare_web
+          mkdir -p flutter_app/web
+          cp -rn /tmp/voltare_web/web/. flutter_app/web/
+          rm -rf /tmp/voltare_web
+
+      - name: Install dependencies & build web
         working-directory: flutter_app
-        run: flutter build web --release --dart-define=DEMO_MODE=true
+        run: |
+          flutter pub get
+          flutter build web --release --dart-define=DEMO_MODE=true
 
       - name: Upload VOLTARE-Demo-Web artifact
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_web }}
         uses: actions/upload-artifact@v4
         with:
           name: VOLTARE-Demo-Web
@@ -119,8 +156,8 @@ jobs:
           retention-days: 30
 
   build-ios:
-    name: 7. iOS Build (Manual trigger on macOS Runner)
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_ios }}
+    name: Build iOS IPA (Manual trigger on macOS Runner)
+    if: github.event_name == 'workflow_dispatch' && inputs.build_ios
     runs-on: macos-latest
 
     steps:
@@ -150,18 +187,8 @@ jobs:
         working-directory: flutter_app
         run: flutter pub get
 
-      - name: Build Unsigned iOS Release (Demo Mode)
-        if: ${{ secrets.IOS_CERTIFICATE_BASE64 == '' }}
-        working-directory: flutter_app
-        run: |
-          flutter build ios --release --no-codesign --dart-define=DEMO_MODE=true
-          mkdir -p build/ios/ipa_payload/Payload
-          cp -R build/ios/iphoneos/Runner.app build/ios/ipa_payload/Payload/Runner.app
-          cd build/ios/ipa_payload
-          zip -r ../../../VOLTARE-Demo-iOS-Unsigned.ipa Payload
-
-      - name: Build Signed iOS IPA (when Apple signing secrets configured)
-        if: ${{ secrets.IOS_CERTIFICATE_BASE64 != '' }}
+      - name: Build iOS Demo or Signed IPA
+        id: ios_build
         working-directory: flutter_app
         env:
           IOS_CERTIFICATE_BASE64: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
@@ -169,19 +196,28 @@ jobs:
           IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
           API_BASE_URL: ${{ secrets.VOLTARE_API_BASE_URL }}
         run: |
-          KEYCHAIN_PATH=$RUNNER_TEMP/app-signing.keychain-db
-          security create-keychain -p "" "$KEYCHAIN_PATH"
-          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
-          security unlock-keychain -p "" "$KEYCHAIN_PATH"
-          echo "$IOS_CERTIFICATE_BASE64" | base64 -d > $RUNNER_TEMP/cert.p12
-          security import $RUNNER_TEMP/cert.p12 -P "$IOS_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
-          security list-keychain -d user -s "$KEYCHAIN_PATH"
-          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
-          echo "$IOS_PROVISIONING_PROFILE_BASE64" | base64 -d > ~/Library/MobileDevice/Provisioning\ Profiles/voltare.mobileprovision
-          flutter build ipa --release --dart-define=DEMO_MODE=false --dart-define=API_BASE_URL="$API_BASE_URL"
+          if [ -n "$IOS_CERTIFICATE_BASE64" ] && [ -n "$IOS_PROVISIONING_PROFILE_BASE64" ]; then
+            KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
+            security create-keychain -p "" "$KEYCHAIN_PATH"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+            security unlock-keychain -p "" "$KEYCHAIN_PATH"
+            echo "$IOS_CERTIFICATE_BASE64" | base64 -d > "$RUNNER_TEMP/cert.p12"
+            security import "$RUNNER_TEMP/cert.p12" -P "$IOS_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+            security list-keychain -d user -s "$KEYCHAIN_PATH"
+            mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+            echo "$IOS_PROVISIONING_PROFILE_BASE64" | base64 -d > ~/Library/MobileDevice/Provisioning\ Profiles/voltare.mobileprovision
+            flutter build ipa --release --dart-define=DEMO_MODE=false --dart-define=API_BASE_URL="$API_BASE_URL"
+            echo "mode=signed" >> "$GITHUB_OUTPUT"
+          else
+            flutter build ios --release --no-codesign --dart-define=DEMO_MODE=true
+            mkdir -p build/ios/ipa_payload/Payload
+            cp -R build/ios/iphoneos/Runner.app build/ios/ipa_payload/Payload/Runner.app
+            (cd build/ios/ipa_payload && zip -r ../../../VOLTARE-Demo-iOS-Unsigned.ipa Payload)
+            echo "mode=unsigned" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Upload Unsigned iOS IPA artifact
-        if: ${{ secrets.IOS_CERTIFICATE_BASE64 == '' }}
+        if: steps.ios_build.outputs.mode == 'unsigned'
         uses: actions/upload-artifact@v4
         with:
           name: VOLTARE-Demo-iOS-IPA
@@ -189,7 +225,7 @@ jobs:
           retention-days: 30
 
       - name: Upload Signed iOS IPA artifact
-        if: ${{ secrets.IOS_CERTIFICATE_BASE64 != '' }}
+        if: steps.ios_build.outputs.mode == 'signed'
         uses: actions/upload-artifact@v4
         with:
           name: VOLTARE-Release-iOS-IPA

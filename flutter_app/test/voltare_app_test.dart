@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:voltare_app/core/config/app_config.dart';
+import 'package:voltare_app/core/theme/voltare_theme.dart';
 import 'package:voltare_app/data/demo_database.dart';
 import 'package:voltare_app/main.dart';
 import 'package:voltare_app/models/voltare_models.dart';
@@ -13,6 +14,7 @@ import 'package:voltare_app/providers/voltare_providers.dart';
 void main() {
   setUpAll(() {
     GoogleFonts.config.allowRuntimeFetching = false;
+    VoltareTheme.useSystemFontsForTest = true;
   });
 
   setUp(() async {
@@ -360,6 +362,8 @@ void main() {
         await tester.pumpAndSettle();
 
         // Logout back to Auth and sign in as Super Admin
+        await tester.ensureVisible(find.text('Logout'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Logout'));
         await tester.pumpAndSettle();
 

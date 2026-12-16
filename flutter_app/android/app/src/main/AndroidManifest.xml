@@ -1,5 +1,4 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Minimal required permission: HTTPS networking for Wix CMS, Firebase, Teable & Fillout -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application

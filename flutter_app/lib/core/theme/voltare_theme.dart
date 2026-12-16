@@ -41,6 +41,9 @@ class VoltareColors {
 class VoltareTheme {
   const VoltareTheme._();
 
+  @visibleForTesting
+  static bool useSystemFontsForTest = false;
+
   static TextStyle brandSerif({
     double fontSize = 24,
     FontWeight fontWeight = FontWeight.w700,
@@ -48,6 +51,16 @@ class VoltareTheme {
     Color color = VoltareColors.maroon,
     double letterSpacing = 1.6,
   }) {
+    if (useSystemFontsForTest) {
+      return TextStyle(
+        fontFamily: 'serif',
+        fontSize: fontSize,
+        fontWeight: fontWeight,
+        fontStyle: fontStyle,
+        color: color,
+        letterSpacing: letterSpacing,
+      );
+    }
     return GoogleFonts.cormorantGaramond(
       fontSize: fontSize,
       fontWeight: fontWeight,
@@ -64,6 +77,15 @@ class VoltareTheme {
     double? height,
     bool tabular = false,
   }) {
+    if (useSystemFontsForTest) {
+      return TextStyle(
+        fontSize: fontSize,
+        fontWeight: fontWeight,
+        color: color,
+        height: height,
+        fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
+      );
+    }
     return GoogleFonts.plusJakartaSans(
       fontSize: fontSize,
       fontWeight: fontWeight,
@@ -74,7 +96,9 @@ class VoltareTheme {
   }
 
   static ThemeData buildTheme() {
-    final baseText = GoogleFonts.plusJakartaSansTextTheme();
+    final baseText = useSystemFontsForTest
+        ? ThemeData.light().textTheme
+        : GoogleFonts.plusJakartaSansTextTheme();
     return ThemeData(
       useMaterial3: true,
       scaffoldBackgroundColor: VoltareColors.cream,
@@ -98,7 +122,7 @@ class VoltareTheme {
         foregroundColor: Colors.white,
         elevation: 0,
         centerTitle: false,
-        titleTextStyle: GoogleFonts.plusJakartaSans(
+        titleTextStyle: bodySans(
           fontSize: 16,
           fontWeight: FontWeight.w700,
           color: Colors.white,
@@ -117,7 +141,7 @@ class VoltareTheme {
         filled: true,
         fillColor: VoltareColors.fieldFill,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        hintStyle: GoogleFonts.plusJakartaSans(
+        hintStyle: bodySans(
           fontSize: 13,
           color: VoltareColors.inkMuted,
         ),
@@ -141,7 +165,7 @@ class VoltareTheme {
           elevation: 0,
           minimumSize: const Size(44, 46),
           shape: const StadiumBorder(),
-          textStyle: GoogleFonts.plusJakartaSans(
+          textStyle: bodySans(
             fontSize: 13,
             fontWeight: FontWeight.w700,
           ),
@@ -153,7 +177,7 @@ class VoltareTheme {
           side: const BorderSide(color: VoltareColors.border),
           minimumSize: const Size(44, 44),
           shape: const StadiumBorder(),
-          textStyle: GoogleFonts.plusJakartaSans(
+          textStyle: bodySans(
             fontSize: 13,
             fontWeight: FontWeight.w700,
           ),

@@ -32,10 +32,10 @@ The demo build works **100% offline** with persistent local storage. Jobs, appli
 
 ## Building & Downloading `VOLTARE_Demo_v1.0.0.apk`
 
-GitHub Actions (`.github/workflows/build-mobile-apps.yml`) builds and verifies the Android APK automatically on every push to `main`/`master` in `https://github.com/Sxrxya/APP`:
+GitHub Actions (`.github/workflows/flutter-build.yml`) builds and verifies the Android APK automatically on every push to `main`/`master`:
 
-1. Push / save the repository changes to `https://github.com/Sxrxya/APP`.
-2. Open the **Actions** tab on GitHub and select the **Build VOLTARE Android APK (Manual iOS & Web)** workflow run.
+1. Push / sync the project from Google AI Studio to your GitHub repository (`main` branch).
+2. Open the **Actions** tab on GitHub and select the **VOLTARE Android APK Build** workflow run.
 3. The workflow runs:
    - `flutter pub get`
    - `flutter analyze`
