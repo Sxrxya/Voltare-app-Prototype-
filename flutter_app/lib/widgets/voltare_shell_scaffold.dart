@@ -389,6 +389,7 @@ class VoltareShellScaffold extends ConsumerWidget {
           ),
         );
       },
+      ),
     );
   }
 }

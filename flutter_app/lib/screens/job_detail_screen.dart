@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -517,18 +516,18 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
             IconButton(
               tooltip: 'Share Role',
               onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
                 await Clipboard.setData(
                   ClipboardData(
                     text: '${job.jobTitle} at ${job.companyName} (${job.jobId})',
                   ),
                 );
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Job link copied to clipboard!'),
-                    ),
-                  );
-                }
+                if (!mounted) return;
+                messenger.showSnackBar(
+                  const SnackBar(
+                    content: Text('Job link copied to clipboard!'),
+                  ),
+                );
               },
               icon: const Icon(Icons.share_outlined),
             ),

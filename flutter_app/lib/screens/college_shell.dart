@@ -424,9 +424,9 @@ class _CollegeShellState extends ConsumerState<CollegeShell> {
                       padding: const EdgeInsets.all(16),
                       child: Column(
                         children: [
-                          _PendingMetaRow(
+                          const _PendingMetaRow(
                             label: 'Status',
-                            trailing: const StatusReadout(
+                            trailing: StatusReadout(
                               status: 'Pending Authority Approval',
                             ),
                           ),
