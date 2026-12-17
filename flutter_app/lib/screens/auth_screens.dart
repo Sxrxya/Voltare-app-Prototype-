@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/config/app_config.dart';
 import '../core/theme/voltare_theme.dart';
@@ -638,11 +638,13 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                       color: VoltareColors.maroon,
                     ),
                     const SizedBox(width: 6),
-                    Text(
-                      '1-Tap Demo Role Access',
-                      style: VoltareTheme.bodySans(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
+                    Expanded(
+                      child: Text(
+                        '1-Tap Demo Role Access',
+                        style: VoltareTheme.bodySans(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                   ],

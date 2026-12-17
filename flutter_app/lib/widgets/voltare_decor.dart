@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../core/theme/voltare_theme.dart';
 
 /// Decorative organic top-right rose blob & bottom subtle wave matching `.bg-decor`

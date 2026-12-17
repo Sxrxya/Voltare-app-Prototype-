@@ -1,5 +1,5 @@
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/theme/voltare_theme.dart';
@@ -275,7 +275,7 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
           borderRadius: BorderRadius.circular(18),
           onTap: () => _openVoltareVitaeSheet(user),
           child: Container(
-            height: 126,
+            height: 150,
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
