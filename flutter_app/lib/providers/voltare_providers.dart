@@ -147,28 +147,32 @@ class AuthController extends StateNotifier<AuthSessionState> {
     state = state.copyWith(clearError: true);
   }
 
-  Future<bool> signInWithEmail(String email, String password) async {
-    state = state.copyWith(isLoading: true, clearError: true);
-    try {
-      final result = await _repo.authAdapter.signInWithEmail(
-        email: email,
-        password: password,
-      );
-      state = state.copyWith(
-        user: result.user,
-        token: result.token,
-        isLoading: false,
-      );
-      await _ref.read(voltareDataProvider.notifier).refreshAll();
-      return true;
-    } catch (e) {
-      state = state.copyWith(
-        isLoading: false,
-        error: e.toString(),
-      );
-      return false;
-    }
+  
+
+Future<bool> signInWithGoogle() async {
+  state = state.copyWith(isLoading: true, clearError: true);
+
+  try {
+    final result = await _repo.authAdapter.signInWithGoogle();
+
+    state = state.copyWith(
+      user: result.user,
+      token: result.token,
+      isLoading: false,
+    );
+
+    await _ref.read(voltareDataProvider.notifier).refreshAll();
+    return true;
+  } catch (e) {
+    state = state.copyWith(
+      isLoading: false,
+      error: e.toString(),
+    );
+    return false;
   }
+}
+
+
 
   Future<OtpChallengeResult?> sendPhoneOtp(String phone) async {
     state = state.copyWith(isLoading: true, clearError: true);
@@ -329,6 +333,33 @@ class AuthController extends StateNotifier<AuthSessionState> {
       splashCompleted: state.splashCompleted,
       isRestoring: false,
     );
+  }
+
+  Future<bool> signInWithEmail(String email, String password) async {
+    state = state.copyWith(isLoading: true, clearError: true);
+
+    try {
+      final result = await _repo.authAdapter.signInWithEmail(
+        email: email,
+        password: password,
+      );
+
+      state = state.copyWith(
+        user: result.user,
+        token: result.token,
+        isLoading: false,
+      );
+
+      await _ref.read(voltareDataProvider.notifier).refreshAll();
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        error: e.toString(),
+        clearUser: true,
+      );
+      return false;
+    }
   }
 }
 

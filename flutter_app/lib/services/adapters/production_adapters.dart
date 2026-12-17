@@ -1,21 +1,33 @@
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../../core/config/app_config.dart';
 import '../../models/voltare_models.dart';
 import '../dio_client.dart';
 import 'service_interfaces.dart';
 
-/// Production Firebase Auth + Backend Session adapter used strictly when DEMO_MODE=false.
-/// Explicitly rejects demo credentials and fixed OTP codes.
+/// Production Firebase Auth + Backend Session adapter.
 class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
   ProductionFirebaseAuthAdapter(this._dioClient);
 
   final VoltareDioClient _dioClient;
+
+  // google_sign_in 7.x requires initialization exactly once.
+  static Future<void>? _googleSignInInitialization;
+
+  Future<void> _initializeGoogleSignIn() {
+    return _googleSignInInitialization ??=
+        GoogleSignIn.instance.initialize();
+  }
 
   @override
   bool get isSimulated => false;
@@ -42,27 +54,43 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     if (AppConfig.hasBackendUrl) {
       final res = await _dioClient.raw.post<Map<String, dynamic>>(
         '/api/auth/login',
-        data: {'email': email.trim(), 'password': password},
+        data: {
+          'email': email.trim(),
+          'password': password,
+        },
       );
+
       final data = res.data ?? {};
       final token = data['token'] as String? ?? '';
+
       _dioClient.setToken(token);
+
       return AuthSessionResult(
         token: token,
-        user: AuthUser.fromJson(data['user'] as Map<String, dynamic>),
+        user: AuthUser.fromJson(
+          data['user'] as Map<String, dynamic>,
+        ),
       );
     }
 
-    final cred = await fb_auth.FirebaseAuth.instance.signInWithEmailAndPassword(
+    final cred =
+        await fb_auth.FirebaseAuth.instance.signInWithEmailAndPassword(
       email: email.trim(),
       password: password,
     );
+
     final fbUser = cred.user;
+
     if (fbUser == null) {
-      throw AppSessionException('Firebase sign-in returned no user.');
+      throw AppSessionException(
+        'Firebase sign-in returned no user.',
+      );
     }
+
     final idToken = await fbUser.getIdToken() ?? '';
+
     _dioClient.setToken(idToken);
+
     return AuthSessionResult(
       token: idToken,
       user: AuthUser(
@@ -75,68 +103,85 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     );
   }
 
+  /// Google authentication for Candidate accounts only.
   @override
-  Future<OtpChallengeResult> sendPhoneOtp({required String phone}) async {
-    if (AppConfig.hasBackendUrl) {
-      final res = await _dioClient.raw.post<Map<String, dynamic>>(
-        '/api/auth/otp/send',
-        data: {'phone': phone.trim()},
-      );
-      final data = res.data ?? {};
-      return OtpChallengeResult(
-        maskedContact: data['maskedContact'] as String? ?? phone,
-      );
-    }
-    throw AppSessionException(
-      'Configure API_BASE_URL or Firebase Phone Auth callbacks for live OTP.',
-    );
-  }
 
+  
+  /// Google authentication for Candidate accounts only.
   @override
-  Future<AuthSessionResult> verifyPhoneOtp({
-    required String phone,
-    required String code,
-    String? verificationId,
-  }) async {
-    if (!AppConfig.demoMode && code.trim() == '123456') {
-      throw AppSessionException(
-        'Fixed demo OTP is rejected in Production Mode.',
-        code: 'DEMO_OTP_BLOCKED',
-      );
-    }
+  Future<AuthSessionResult> signInWithGoogle() async {
     if (AppConfig.hasBackendUrl) {
-      final res = await _dioClient.raw.post<Map<String, dynamic>>(
-        '/api/auth/otp/verify',
-        data: {'phone': phone.trim(), 'code': code.trim()},
-      );
-      final data = res.data ?? {};
-      final token = data['token'] as String? ?? '';
-      _dioClient.setToken(token);
-      return AuthSessionResult(
-        token: token,
-        user: AuthUser.fromJson(data['user'] as Map<String, dynamic>),
+      throw AppSessionException(
+        'Google login through the backend is not configured yet.',
+        code: 'GOOGLE_BACKEND_NOT_CONFIGURED',
       );
     }
-    final credential = fb_auth.PhoneAuthProvider.credential(
-      verificationId: verificationId ?? '',
-      smsCode: code.trim(),
-    );
-    final result =
-        await fb_auth.FirebaseAuth.instance.signInWithCredential(credential);
-    final fbUser = result.user!;
-    final idToken = await fbUser.getIdToken() ?? '';
-    _dioClient.setToken(idToken);
+
+    fb_auth.UserCredential userCredential;
+
+    if (kIsWeb) {
+      // Chrome / Flutter Web authentication
+      final provider = fb_auth.GoogleAuthProvider();
+
+      userCredential =
+          await fb_auth.FirebaseAuth.instance.signInWithPopup(provider);
+    } else {
+      // Android authentication
+      await _initializeGoogleSignIn();
+
+      final googleUser =
+          await GoogleSignIn.instance.authenticate();
+
+      final googleAuth = googleUser.authentication;
+      final idToken = googleAuth.idToken;
+
+      if (idToken == null || idToken.isEmpty) {
+        throw AppSessionException(
+          'Google did not return an ID token. Check OAuth configuration.',
+          code: 'GOOGLE_ID_TOKEN_MISSING',
+        );
+      }
+
+      final credential = fb_auth.GoogleAuthProvider.credential(
+        idToken: idToken,
+      );
+
+      userCredential =
+          await fb_auth.FirebaseAuth.instance.signInWithCredential(
+        credential,
+      );
+    }
+
+    final fbUser = userCredential.user;
+
+    if (fbUser == null) {
+      throw AppSessionException(
+        'Firebase Google sign-in returned no user.',
+      );
+    }
+
+    final firebaseToken = await fbUser.getIdToken() ?? '';
+
+    if (firebaseToken.isEmpty) {
+      throw AppSessionException(
+        'Firebase did not return an authentication token.',
+      );
+    }
+
+    _dioClient.setToken(firebaseToken);
+
     return AuthSessionResult(
-      token: idToken,
+      token: firebaseToken,
       user: AuthUser(
         id: fbUser.uid,
         email: fbUser.email ?? '',
-        phone: fbUser.phoneNumber ?? phone,
+        fullName: fbUser.displayName ?? 'Candidate',
+        phone: fbUser.phoneNumber ?? '',
         role: UserRole.candidate,
-        fullName: fbUser.displayName ?? 'Voltare Candidate',
       ),
     );
   }
+
 
   @override
   Future<AuthSessionResult> registerCandidate({
@@ -149,14 +194,18 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     required int graduationYear,
   }) async {
     _rejectDemoCredentials(email);
+
     if (!AppConfig.hasBackendUrl) {
       final cred =
           await fb_auth.FirebaseAuth.instance.createUserWithEmailAndPassword(
         email: email.trim(),
         password: password,
       );
+
       await cred.user?.updateDisplayName(fullName.trim());
+
       final idToken = await cred.user?.getIdToken() ?? '';
+
       return AuthSessionResult(
         token: idToken,
         user: AuthUser(
@@ -185,12 +234,17 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
         'graduationYear': graduationYear,
       },
     );
+
     final data = res.data ?? {};
     final token = data['token'] as String? ?? '';
+
     _dioClient.setToken(token);
+
     return AuthSessionResult(
       token: token,
-      user: AuthUser.fromJson(data['user'] as Map<String, dynamic>),
+      user: AuthUser.fromJson(
+        data['user'] as Map<String, dynamic>,
+      ),
     );
   }
 
@@ -205,6 +259,7 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     required String address,
   }) async {
     _rejectDemoCredentials(email);
+
     final res = await _dioClient.raw.post<Map<String, dynamic>>(
       '/api/auth/register',
       data: {
@@ -218,36 +273,55 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
         'institutionAddress': address,
       },
     );
+
     final data = res.data ?? {};
     final token = data['token'] as String? ?? '';
+
     _dioClient.setToken(token);
+
     return AuthSessionResult(
       token: token,
-      user: AuthUser.fromJson(data['user'] as Map<String, dynamic>),
+      user: AuthUser.fromJson(
+        data['user'] as Map<String, dynamic>,
+      ),
     );
   }
 
   @override
   Future<void> requestPasswordReset(String email) async {
-    await fb_auth.FirebaseAuth.instance
-        .sendPasswordResetEmail(email: email.trim());
+    await fb_auth.FirebaseAuth.instance.sendPasswordResetEmail(
+      email: email.trim(),
+    );
   }
 
   @override
   Future<AuthUser?> restoreCurrentUser(String? token) async {
-    if (AppConfig.hasBackendUrl && token != null && token.isNotEmpty) {
+    if (AppConfig.hasBackendUrl &&
+        token != null &&
+        token.isNotEmpty) {
       _dioClient.setToken(token);
-      final res = await _dioClient.raw.get<Map<String, dynamic>>('/api/auth/me');
-      return AuthUser.fromJson(res.data?['user'] as Map<String, dynamic>);
+
+      final res = await _dioClient.raw.get<Map<String, dynamic>>(
+        '/api/auth/me',
+      );
+
+      return AuthUser.fromJson(
+        res.data?['user'] as Map<String, dynamic>,
+      );
     }
+
     return null;
   }
 
   @override
   Future<void> signOut() async {
     _dioClient.setToken(null);
-    if (AppConfig.hasFirebaseWebOptions) {
-      await fb_auth.FirebaseAuth.instance.signOut();
+
+    await fb_auth.FirebaseAuth.instance.signOut();
+
+    if (_googleSignInInitialization != null) {
+      await _initializeGoogleSignIn();
+      await GoogleSignIn.instance.signOut();
     }
   }
 
@@ -256,14 +330,27 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
         name: 'Firebase Authentication',
         modeLabel: 'Production Adapter',
         isSimulated: false,
-        isHealthy: AppConfig.hasBackendUrl || AppConfig.hasFirebaseWebOptions,
+        isHealthy:
+            AppConfig.hasBackendUrl || AppConfig.hasFirebaseWebOptions,
         detail: AppConfig.hasBackendUrl
             ? 'Connected to secure backend at ${AppConfig.apiBaseUrl}'
             : 'Awaiting Firebase / API_BASE_URL production configuration.',
       );
+
+  @override
+  Future<OtpChallengeResult> sendPhoneOtp({required String phone}) {
+    // TODO: implement sendPhoneOtp
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<AuthSessionResult> verifyPhoneOtp({required String phone, required String code, String? verificationId}) {
+    // TODO: implement verifyPhoneOtp
+    throw UnimplementedError();
+  }
 }
 
-/// Production Wix CMS (`Jobswebsite`) connector via secure backend proxy.
+/// Production Wix CMS connector via secure backend proxy.
 class ProductionWixCmsAdapter implements JobsCmsAdapter {
   ProductionWixCmsAdapter(this._dioClient);
 
@@ -277,44 +364,28 @@ class ProductionWixCmsAdapter implements JobsCmsAdapter {
       'Wix CMS (${AppConfig.wixJobsCollection}) via Backend';
 
   @override
-  Future<List<JobRecord>> fetchJobs({bool includeClosed = false}) async {
+  Future<List<JobRecord>> fetchJobs({
+    bool includeClosed = false,
+  }) async {
     if (!AppConfig.hasBackendUrl) {
       throw AppSessionException(
         'API_BASE_URL is required in Production Mode to fetch live Wix CMS jobs.',
       );
     }
-    const pageLimit = 100;
-    var offset = 0;
-    var hasMore = true;
-    final allJobs = <JobRecord>[];
+    final res = await _dioClient.raw.get<Map<String, dynamic>>(
+      '/api/jobs',
+      queryParameters: {
+        'limit': 50,
+        if (includeClosed) 'includeClosed': 'true',
+      },
+    );
 
-    while (hasMore) {
-      final res = await _dioClient.raw.get<Map<String, dynamic>>(
-        '/api/jobs',
-        queryParameters: {
-          'limit': pageLimit,
-          'offset': offset,
-          if (includeClosed) 'includeClosed': 'true',
-        },
-      );
-      final data = res.data ?? const <String, dynamic>{};
-      final rawItems = data['items'] as List<dynamic>? ?? const [];
-      final batch = rawItems
-          .whereType<Map<String, dynamic>>()
-          .map(JobRecord.fromJson)
-          .toList();
-      allJobs.addAll(batch);
+    final rawItems = res.data?['items'] as List<dynamic>? ?? [];
 
-      final serverHasMore = data['hasMore'] as bool?;
-      if (serverHasMore != null) {
-        hasMore = serverHasMore && batch.isNotEmpty;
-      } else {
-        hasMore = batch.length >= pageLimit;
-      }
-      offset += batch.length;
-    }
-
-    return allJobs;
+    return rawItems
+        .whereType<Map<String, dynamic>>()
+        .map(JobRecord.fromJson)
+        .toList();
   }
 
   @override
@@ -323,7 +394,10 @@ class ProductionWixCmsAdapter implements JobsCmsAdapter {
       '/api/admin/jobs',
       data: draft.toJson(),
     );
-    return JobRecord.fromJson(res.data?['job'] as Map<String, dynamic>);
+
+    return JobRecord.fromJson(
+      res.data?['job'] as Map<String, dynamic>,
+    );
   }
 
   @override
@@ -332,16 +406,25 @@ class ProductionWixCmsAdapter implements JobsCmsAdapter {
       '/api/admin/jobs/${Uri.encodeComponent(updated.wixRecordId)}',
       data: updated.toJson(),
     );
-    return JobRecord.fromJson(res.data?['job'] as Map<String, dynamic>);
+
+    return JobRecord.fromJson(
+      res.data?['job'] as Map<String, dynamic>,
+    );
   }
 
   @override
-  Future<JobRecord> toggleJobStatus(String wixRecordId, bool isOpen) async {
+  Future<JobRecord> toggleJobStatus(
+    String wixRecordId,
+    bool isOpen,
+  ) async {
     final res = await _dioClient.raw.patch<Map<String, dynamic>>(
       '/api/admin/jobs/${Uri.encodeComponent(wixRecordId)}',
       data: {'isOpen': isOpen},
     );
-    return JobRecord.fromJson(res.data?['job'] as Map<String, dynamic>);
+
+    return JobRecord.fromJson(
+      res.data?['job'] as Map<String, dynamic>,
+    );
   }
 
   @override
@@ -352,7 +435,7 @@ class ProductionWixCmsAdapter implements JobsCmsAdapter {
         isHealthy: AppConfig.hasBackendUrl,
         detail: AppConfig.hasBackendUrl
             ? 'Queries Wix Data REST v2 via privileged backend proxy.'
-            : 'Configure API_BASE_URL & server Wix keys for live job sync.',
+            : 'Configure API_BASE_URL & server Wix keys for live Wix sync.',
       );
 }
 
@@ -383,13 +466,21 @@ class ProductionFirebaseStorageAdapter implements ResumeStorageAdapter {
           'contentBase64': base64Encode(bytes),
         },
       );
+
       return ResumeFileRecord.fromJson(
         res.data?['resume'] as Map<String, dynamic>,
       );
     }
-    final ref =
-        FirebaseStorage.instance.ref().child('resumes/$ownerId/$fileName');
-    await ref.putData(bytes, SettableMetadata(contentType: mimeType));
+
+    final ref = FirebaseStorage.instance
+        .ref()
+        .child('resumes/$ownerId/$fileName');
+
+    await ref.putData(
+      bytes,
+      SettableMetadata(contentType: mimeType),
+    );
+
     return ResumeFileRecord(
       resumeId: ref.fullPath,
       ownerId: ownerId,
@@ -404,10 +495,12 @@ class ProductionFirebaseStorageAdapter implements ResumeStorageAdapter {
   @override
   Future<ResumeFileRecord?> fetchResume(String resumeId) async {
     if (!AppConfig.hasBackendUrl) return null;
+
     final res = await _dioClient.raw.get<List<int>>(
       '/api/resumes/${Uri.encodeComponent(resumeId)}/download',
       options: Options(responseType: ResponseType.bytes),
     );
+
     return ResumeFileRecord(
       resumeId: resumeId,
       ownerId: '',
@@ -422,8 +515,9 @@ class ProductionFirebaseStorageAdapter implements ResumeStorageAdapter {
   @override
   Future<void> deleteResume(String resumeId) async {
     if (AppConfig.hasBackendUrl) {
-      await _dioClient.raw
-          .delete('/api/resumes/${Uri.encodeComponent(resumeId)}');
+      await _dioClient.raw.delete(
+        '/api/resumes/${Uri.encodeComponent(resumeId)}',
+      );
     } else {
       await FirebaseStorage.instance.ref().child(resumeId).delete();
     }
@@ -434,8 +528,10 @@ class ProductionFirebaseStorageAdapter implements ResumeStorageAdapter {
         name: 'Firebase Storage (Resumes)',
         modeLabel: 'Production Adapter',
         isSimulated: false,
-        isHealthy: AppConfig.hasBackendUrl || AppConfig.hasFirebaseWebOptions,
-        detail: 'Stores private PDF/DOCX resumes under owner-scoped rules.',
+        isHealthy:
+            AppConfig.hasBackendUrl || AppConfig.hasFirebaseWebOptions,
+        detail:
+            'Stores private PDF/DOCX resumes under owner-scoped rules.',
       );
 }
 
@@ -473,9 +569,12 @@ class ProductionTeableBackupAdapter implements BackupSyncAdapter {
     required int applicationsCount,
     required int collegesCount,
   }) async {
-    final res =
-        await _dioClient.raw.post<Map<String, dynamic>>('/api/admin/sync/reconcile');
+    final res = await _dioClient.raw.post<Map<String, dynamic>>(
+      '/api/admin/sync/reconcile',
+    );
+
     final rawLogs = res.data?['logs'] as List<dynamic>? ?? [];
+
     return rawLogs
         .whereType<Map<String, dynamic>>()
         .map(SyncLogEvent.fromJson)
@@ -488,7 +587,8 @@ class ProductionTeableBackupAdapter implements BackupSyncAdapter {
         modeLabel: 'Production Adapter',
         isSimulated: false,
         isHealthy: AppConfig.hasBackendUrl,
-        detail: 'Mirrors application & institution records through backend token.',
+        detail:
+            'Mirrors application & institution records through backend token.',
       );
 }
 
@@ -500,11 +600,13 @@ class ProductionFilloutFormAdapter implements FilloutFormAdapter {
   String get adapterLabel => 'Fillout HTTPS Integration';
 
   @override
-  bool isValidApplyLink(String rawUrl) => AppConfig.isSafeApplyUrl(rawUrl);
+  bool isValidApplyLink(String rawUrl) =>
+      AppConfig.isSafeApplyUrl(rawUrl);
 
   @override
   Future<bool> launchExternalForm(String rawUrl) async {
     if (!isValidApplyLink(rawUrl)) return false;
+
     return launchUrl(
       Uri.parse(rawUrl.trim()),
       mode: LaunchMode.externalApplication,
@@ -517,11 +619,13 @@ class ProductionFilloutFormAdapter implements FilloutFormAdapter {
         modeLabel: 'Production Adapter',
         isSimulated: false,
         isHealthy: true,
-        detail: 'Enforces HTTPS domain allowlist on external application forms.',
+        detail:
+            'Enforces HTTPS domain allowlist on external application forms.',
       );
 }
 
-class ProductionPushNotificationAdapter implements PushNotificationAdapter {
+class ProductionPushNotificationAdapter
+    implements PushNotificationAdapter {
   @override
   bool get isSimulated => false;
 
@@ -531,7 +635,9 @@ class ProductionPushNotificationAdapter implements PushNotificationAdapter {
   @override
   Future<String?> requestDeviceToken() async {
     if (!AppConfig.hasFirebaseWebOptions) return null;
+
     await FirebaseMessaging.instance.requestPermission();
+
     return FirebaseMessaging.instance.getToken();
   }
 

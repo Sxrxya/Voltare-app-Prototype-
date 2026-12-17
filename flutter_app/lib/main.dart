@@ -1,33 +1,27 @@
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'core/config/app_config.dart';
 import 'core/theme/voltare_theme.dart';
 import 'router/app_router.dart';
+import 'firebase_options.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Only initialize Firebase when DEMO_MODE=false (Production Mode).
-  // In DEMO_MODE=true, isolated local demo adapters run without requiring
-  // google-services.json or GoogleService-Info.plist on device.
+  // Initialize Firebase only in Production Mode.
+  // Demo Mode continues to use isolated local demo adapters.
   if (!AppConfig.demoMode) {
     try {
-      if (AppConfig.hasFirebaseWebOptions) {
-        await Firebase.initializeApp(
-          options: const FirebaseOptions(
-            apiKey: AppConfig.firebaseApiKey,
-            appId: AppConfig.firebaseAppId,
-            messagingSenderId: AppConfig.firebaseMessagingSenderId,
-            projectId: AppConfig.firebaseProjectId,
-            storageBucket: AppConfig.firebaseStorageBucket,
-          ),
-        );
-      } else {
-        await Firebase.initializeApp();
-      }
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+
+      debugPrint('Firebase initialized successfully.');
     } catch (err) {
-      debugPrint('Firebase production initialization skipped/failed: $err');
+      debugPrint('Firebase initialization failed: $err');
     }
   }
 

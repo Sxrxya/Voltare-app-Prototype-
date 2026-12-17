@@ -1,3 +1,4 @@
+
 import 'dart:typed_data';
 import '../../models/voltare_models.dart';
 
@@ -14,14 +15,16 @@ class OtpChallengeResult {
 }
 
 class AuthSessionResult {
-  const AuthSessionResult({required this.token, required this.user});
+  const AuthSessionResult({
+    required this.token,
+    required this.user,
+  });
 
   final String token;
   final AuthUser user;
 }
 
-/// Abstract service contracts enabling seamless switch between DEMO_MODE=true
-/// (isolated local simulation) and DEMO_MODE=false (live Firebase/Wix/Teable/Fillout).
+/// Authentication contract shared by Demo and Production adapters.
 abstract class AuthServiceAdapter {
   bool get isSimulated;
   String get adapterLabel;
@@ -31,7 +34,11 @@ abstract class AuthServiceAdapter {
     required String password,
   });
 
-  Future<OtpChallengeResult> sendPhoneOtp({required String phone});
+  Future<AuthSessionResult> signInWithGoogle();
+
+  Future<OtpChallengeResult> sendPhoneOtp({
+    required String phone,
+  });
 
   Future<AuthSessionResult> verifyPhoneOtp({
     required String phone,

@@ -1,6 +1,9 @@
+
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:url_launcher/url_launcher.dart';
+
 import '../../core/config/app_config.dart';
 import '../../data/demo_database.dart';
 import '../../models/voltare_models.dart';
@@ -30,15 +33,30 @@ class DemoAuthAdapter implements AuthServiceAdapter {
   }
 
   @override
-  Future<OtpChallengeResult> sendPhoneOtp({required String phone}) async {
+  Future<AuthSessionResult> signInWithGoogle() async {
+    throw AppSessionException(
+      'Google Sign-In is available only in Production Mode.',
+      code: 'GOOGLE_SIGNIN_DISABLED_IN_DEMO',
+    );
+  }
+
+  @override
+  Future<OtpChallengeResult> sendPhoneOtp({
+    required String phone,
+  }) async {
     await _db.ensureInitialized();
     final cleaned = phone.replaceAll(RegExp(r'\s+'), '');
+
     if (cleaned.length < 10) {
-      throw AppSessionException('Enter a valid phone number with country code.');
+      throw AppSessionException(
+        'Enter a valid phone number with country code.',
+      );
     }
+
     final user = _db.findOrDefaultUserByPhone(cleaned);
     final masked =
         '${cleaned.substring(0, 4)} ••••• ${cleaned.substring(cleaned.length - 3)}';
+
     return OtpChallengeResult(
       maskedContact: masked,
       verificationId: 'demo_otp_${user.id}',
@@ -54,15 +72,21 @@ class DemoAuthAdapter implements AuthServiceAdapter {
     String? verificationId,
   }) async {
     await _db.ensureInitialized();
+
     if (code.trim() != DemoDatabase.demoOtpCode) {
       throw AppSessionException(
         'Invalid verification code. Use Demo OTP ${DemoDatabase.demoOtpCode}.',
         code: 'INVALID_OTP',
       );
     }
+
     final user = _db.findOrDefaultUserByPhone(phone);
     await _db.saveActiveSessionUserId(user.id);
-    return AuthSessionResult(token: 'demo:${user.id}', user: user);
+
+    return AuthSessionResult(
+      token: 'demo:${user.id}',
+      user: user,
+    );
   }
 
   @override
@@ -84,8 +108,13 @@ class DemoAuthAdapter implements AuthServiceAdapter {
       department: department,
       graduationYear: graduationYear,
     );
+
     await _db.saveActiveSessionUserId(user.id);
-    return AuthSessionResult(token: 'demo:${user.id}', user: user);
+
+    return AuthSessionResult(
+      token: 'demo:${user.id}',
+      user: user,
+    );
   }
 
   @override
@@ -107,8 +136,13 @@ class DemoAuthAdapter implements AuthServiceAdapter {
       designation: designation,
       address: address,
     );
+
     await _db.saveActiveSessionUserId(user.id);
-    return AuthSessionResult(token: 'demo:${user.id}', user: user);
+
+    return AuthSessionResult(
+      token: 'demo:${user.id}',
+      user: user,
+    );
   }
 
   @override
@@ -119,10 +153,13 @@ class DemoAuthAdapter implements AuthServiceAdapter {
   @override
   Future<AuthUser?> restoreCurrentUser(String? token) async {
     await _db.ensureInitialized();
+
     final uid = token != null && token.startsWith('demo:')
         ? token.substring(5)
         : await _db.readActiveSessionUserId();
+
     if (uid == null) return null;
+
     return _db.findUserById(uid);
   }
 
@@ -151,25 +188,36 @@ class DemoWixCmsAdapter implements JobsCmsAdapter {
   bool get isSimulated => true;
 
   @override
-  String get adapterLabel => 'Simulated Wix CMS (${AppConfig.wixJobsCollection})';
+  String get adapterLabel =>
+      'Simulated Wix CMS (${AppConfig.wixJobsCollection})';
 
   @override
-  Future<List<JobRecord>> fetchJobs({bool includeClosed = false}) async {
+  Future<List<JobRecord>> fetchJobs({
+    bool includeClosed = false,
+  }) async {
     await _db.ensureInitialized();
+
     return includeClosed
         ? _db.jobs
         : _db.jobs.where((j) => j.isOpen).toList();
   }
 
   @override
-  Future<JobRecord> createJob(JobRecord draft) => _db.createJob(draft);
+  Future<JobRecord> createJob(JobRecord draft) =>
+      _db.createJob(draft);
 
   @override
-  Future<JobRecord> updateJob(JobRecord updated) => _db.updateJob(updated);
+  Future<JobRecord> updateJob(JobRecord updated) =>
+      _db.updateJob(updated);
 
   @override
-  Future<JobRecord> toggleJobStatus(String wixRecordId, bool isOpen) async {
-    final existing = _db.jobs.firstWhere((j) => j.wixRecordId == wixRecordId);
+  Future<JobRecord> toggleJobStatus(
+    String wixRecordId,
+    bool isOpen,
+  ) async {
+    final existing =
+        _db.jobs.firstWhere((j) => j.wixRecordId == wixRecordId);
+
     return _db.updateJob(existing.copyWith(isOpen: isOpen));
   }
 
@@ -211,6 +259,7 @@ class DemoResumeStorageAdapter implements ResumeStorageAdapter {
       uploadedAt: DateTime.now().toIso8601String(),
       contentBase64: base64Encode(bytes),
     );
+
     return _db.saveResume(record);
   }
 
@@ -222,7 +271,7 @@ class DemoResumeStorageAdapter implements ResumeStorageAdapter {
 
   @override
   Future<void> deleteResume(String resumeId) async {
-    // Owner verified in notifier/db
+    // Owner verified in notifier/db.
     await _db.ensureInitialized();
   }
 
@@ -232,7 +281,8 @@ class DemoResumeStorageAdapter implements ResumeStorageAdapter {
         modeLabel: 'Simulated (Demo Mode)',
         isSimulated: true,
         isHealthy: true,
-        detail: 'Storing PDF/DOCX resume metadata & bytes locally in demo vault.',
+        detail:
+            'Storing PDF/DOCX resume metadata & bytes locally in demo vault.',
       );
 }
 
@@ -292,13 +342,19 @@ class DemoFilloutFormAdapter implements FilloutFormAdapter {
   String get adapterLabel => 'Simulated Fillout Adapter';
 
   @override
-  bool isValidApplyLink(String rawUrl) => AppConfig.isSafeApplyUrl(rawUrl);
+  bool isValidApplyLink(String rawUrl) =>
+      AppConfig.isSafeApplyUrl(rawUrl);
 
   @override
   Future<bool> launchExternalForm(String rawUrl) async {
     if (!isValidApplyLink(rawUrl)) return false;
+
     final uri = Uri.parse(rawUrl.trim());
-    return launchUrl(uri, mode: LaunchMode.externalApplication);
+
+    return launchUrl(
+      uri,
+      mode: LaunchMode.externalApplication,
+    );
   }
 
   @override
@@ -320,7 +376,8 @@ class DemoPushNotificationAdapter implements PushNotificationAdapter {
   String get adapterLabel => 'Simulated Push Notifications';
 
   @override
-  Future<String?> requestDeviceToken() async => 'demo-fcm-device-token';
+  Future<String?> requestDeviceToken() async =>
+      'demo-fcm-device-token';
 
   @override
   Future<void> dispatchNotification(NotificationItem item) async {
