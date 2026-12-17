@@ -590,7 +590,9 @@ class _PrototypeJobCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      '${job.companyName} • ${job.location}',
+                      [job.companyName, job.location]
+                          .where((s) => s.trim().isNotEmpty)
+                          .join(' • '),
                       style: VoltareTheme.bodySans(
                         fontSize: 12.5,
                         color: VoltareColors.inkSecondary,

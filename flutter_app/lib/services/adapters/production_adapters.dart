@@ -283,18 +283,38 @@ class ProductionWixCmsAdapter implements JobsCmsAdapter {
         'API_BASE_URL is required in Production Mode to fetch live Wix CMS jobs.',
       );
     }
-    final res = await _dioClient.raw.get<Map<String, dynamic>>(
-      '/api/jobs',
-      queryParameters: {
-        'limit': 50,
-        if (includeClosed) 'includeClosed': 'true',
-      },
-    );
-    final rawItems = res.data?['items'] as List<dynamic>? ?? [];
-    return rawItems
-        .whereType<Map<String, dynamic>>()
-        .map(JobRecord.fromJson)
-        .toList();
+    const pageLimit = 100;
+    var offset = 0;
+    var hasMore = true;
+    final allJobs = <JobRecord>[];
+
+    while (hasMore) {
+      final res = await _dioClient.raw.get<Map<String, dynamic>>(
+        '/api/jobs',
+        queryParameters: {
+          'limit': pageLimit,
+          'offset': offset,
+          if (includeClosed) 'includeClosed': 'true',
+        },
+      );
+      final data = res.data ?? const <String, dynamic>{};
+      final rawItems = data['items'] as List<dynamic>? ?? const [];
+      final batch = rawItems
+          .whereType<Map<String, dynamic>>()
+          .map(JobRecord.fromJson)
+          .toList();
+      allJobs.addAll(batch);
+
+      final serverHasMore = data['hasMore'] as bool?;
+      if (serverHasMore != null) {
+        hasMore = serverHasMore && batch.isNotEmpty;
+      } else {
+        hasMore = batch.length >= pageLimit;
+      }
+      offset += batch.length;
+    }
+
+    return allJobs;
   }
 
   @override
