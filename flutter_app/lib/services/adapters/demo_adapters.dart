@@ -32,6 +32,22 @@ class DemoAuthAdapter implements AuthServiceAdapter {
   }
 
   @override
+  Future<AuthSessionResult> signInWithAdminEmail({
+    required String email,
+    required String password,
+  }) async {
+    final result = await signInWithEmail(email: email, password: password);
+    if (result.user.role != UserRole.superAdmin) {
+      await signOut();
+      throw AppSessionException(
+        'This account is not an administrator.',
+        code: 'ADMIN_ACCESS_DENIED',
+      );
+    }
+    return result;
+  }
+
+  @override
   Future<AuthSessionResult> signInWithGoogle() async {
     throw AppSessionException(
       'Google Sign-In is available only in Production Mode.',

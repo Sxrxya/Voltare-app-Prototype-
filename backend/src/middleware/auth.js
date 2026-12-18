@@ -62,6 +62,11 @@ async function verifyFirebaseIdToken(token) {
   if (initFirebaseAdminIfConfigured()) {
     return admin.auth().verifyIdToken(token, true);
   }
+  try {
+    return await getFirebaseAdmin().auth().verifyIdToken(token, true);
+  } catch (err) {
+    if (err.statusCode !== 503) throw err;
+  }
 
   // Fallback RS256 verification against Google's official securetoken X.509 certs
   const parts = token.split('.');
@@ -110,18 +115,56 @@ async function verifyFirebaseIdToken(token) {
     uid: payload.sub,
     email: payload.email || '',
     role: payload.role,
+    name: payload.name || '',
+    email_verified: payload.email_verified === true,
   };
 }
 
 function resolveServerRole(decoded) {
   const email = (decoded.email || '').trim().toLowerCase();
-  if (decoded.role === 'superAdmin' || config.adminEmails.includes(email)) {
+  const claimedRole = String(decoded.role || '').trim().toLowerCase();
+  const isAllowlistedAdmin =
+    decoded.email_verified === true && config.adminEmails.includes(email);
+  if (
+    decoded.admin === true ||
+    ['admin', 'superadmin', 'super_admin'].includes(claimedRole) ||
+    isAllowlistedAdmin
+  ) {
     return 'superAdmin';
   }
-  if (decoded.role === 'recruiter' || config.recruiterEmails.includes(email)) {
+  if (claimedRole === 'recruiter' || config.recruiterEmails.includes(email)) {
     return 'recruiter';
   }
   return 'candidate';
+}
+
+function getFirebaseAdmin() {
+  const serviceUnavailable = () => {
+    const error = new Error('Firebase Admin credentials are required.');
+    error.statusCode = 503;
+    error.publicCode = 'FIREBASE_ADMIN_UNAVAILABLE';
+    return error;
+  };
+  if (!config.firebaseProjectId) throw serviceUnavailable();
+
+  try {
+    if (initFirebaseAdminIfConfigured()) return admin;
+    const hasCloudRuntime =
+      process.env.K_SERVICE ||
+      process.env.GOOGLE_CLOUD_PROJECT ||
+      process.env.GCLOUD_PROJECT ||
+      process.env.FIREBASE_CONFIG;
+    if (!hasCloudRuntime) throw serviceUnavailable();
+    admin.initializeApp({
+      credential: admin.credential.applicationDefault(),
+      projectId: config.firebaseProjectId,
+    });
+    adminInitialized = true;
+    return admin;
+  } catch (error) {
+    if (error.statusCode === 503) throw error;
+    throw serviceUnavailable();
+  }
 }
 
 async function requireFirebaseAuth(req, res, next) {
@@ -153,6 +196,7 @@ async function requireFirebaseAuth(req, res, next) {
       uid: decoded.uid,
       email,
       role: resolveServerRole(decoded),
+      fullName: decoded.name || '',
     };
     return next();
   } catch (err) {
@@ -174,9 +218,58 @@ function requireAdminOrRecruiter(req, res, next) {
   return next();
 }
 
+async function requireAdmin(req, res, next) {
+  if (req.user?.role !== 'superAdmin') {
+    return res.status(403).json({
+      error: 'FORBIDDEN',
+      message: 'Administrator role required.',
+    });
+  }
+
+  try {
+    const token = (req.headers.authorization || '').slice(7).trim();
+    const decoded = await getFirebaseAdmin().auth().verifyIdToken(token, true);
+    const role = resolveServerRole(decoded);
+    if (role !== 'superAdmin') {
+      return res.status(403).json({
+        error: 'FORBIDDEN',
+        message: 'Administrator role required.',
+      });
+    }
+
+    req.user = {
+      uid: decoded.uid,
+      email: (decoded.email || '').trim().toLowerCase(),
+      role,
+      fullName: decoded.name || '',
+    };
+    return next();
+  } catch (err) {
+    if (err.statusCode === 503) return next(err);
+    return res.status(401).json({
+      error: 'INVALID_TOKEN',
+      message: 'Firebase ID token verification failed.',
+    });
+  }
+}
+
+function requireBrowserOrigin(req, res, next) {
+  const origin = req.headers.origin;
+  if (!origin || !config.allowedOrigins.includes(origin)) {
+    return res.status(403).json({
+      error: 'WEB_ORIGIN_REQUIRED',
+      message: 'Administrative APIs are available only from an approved web origin.',
+    });
+  }
+  return next();
+}
+
 module.exports = {
   requireFirebaseAuth,
   requireAdminOrRecruiter,
+  requireAdmin,
+  requireBrowserOrigin,
+  getFirebaseAdmin,
   verifyFirebaseIdToken,
   resolveServerRole,
 };

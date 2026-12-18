@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../core/config/app_config.dart';
 import '../core/theme/voltare_theme.dart';
@@ -902,6 +903,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             color: VoltareColors.inkSecondary,
           ),
         ),
+
+        if (AppConfig.isWeb) ...[
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: () => GoRouter.of(context).go('/admin/login'),
+            child: const Text('Administrator login'),
+          ),
+        ],
 
         // Demo accounts
         if (AppConfig.demoMode && demoAccounts.isNotEmpty) ...[

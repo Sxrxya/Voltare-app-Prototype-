@@ -5,6 +5,7 @@ import '../core/config/app_config.dart';
 import '../core/theme/voltare_theme.dart';
 import '../models/voltare_models.dart';
 import '../providers/voltare_providers.dart';
+import 'admin_dashboard_screen.dart';
 import '../widgets/job_editor_sheet.dart';
 import '../widgets/voltare_shell_scaffold.dart';
 import '../widgets/voltare_ui.dart';
@@ -60,7 +61,8 @@ class _AdminShellState extends ConsumerState<AdminShell> {
               const SizedBox(height: 10),
               TextField(
                 controller: partnerCtrl,
-                decoration: const InputDecoration(labelText: 'Company Partner *'),
+                decoration:
+                    const InputDecoration(labelText: 'Company Partner *'),
               ),
               const SizedBox(height: 10),
               if (colleges.isNotEmpty)
@@ -79,8 +81,7 @@ class _AdminShellState extends ConsumerState<AdminShell> {
                         ),
                       )
                       .toList(),
-                  onChanged: (v) =>
-                      selectedCollegeId = v ?? selectedCollegeId,
+                  onChanged: (v) => selectedCollegeId = v ?? selectedCollegeId,
                 ),
               const SizedBox(height: 10),
               TextField(
@@ -109,7 +110,12 @@ class _AdminShellState extends ConsumerState<AdminShell> {
                           driveTitle: titleCtrl.text.trim(),
                           collegeId: selectedCollegeId,
                           companyPartner: partnerCtrl.text.trim(),
-                          eligibleDepartments: const ['CSE', 'ECE', 'IT', 'MBA'],
+                          eligibleDepartments: const [
+                            'CSE',
+                            'ECE',
+                            'IT',
+                            'MBA'
+                          ],
                           driveDate: dateCtrl.text.trim(),
                           registrationDeadline: dateCtrl.text.trim(),
                           driveStatus: 'Active',
@@ -137,6 +143,10 @@ class _AdminShellState extends ConsumerState<AdminShell> {
 
   @override
   Widget build(BuildContext context) {
+    if (!AppConfig.demoMode) {
+      return const AdminDashboardScreen();
+    }
+
     final user = ref.watch(authProvider).user;
     final data = ref.watch(voltareDataProvider);
     final adapters = ref.read(voltareRepositoryProvider).getAllAdapterHealth();

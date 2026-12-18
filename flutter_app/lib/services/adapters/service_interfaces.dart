@@ -35,6 +35,11 @@ abstract class AuthServiceAdapter {
     required String password,
   });
 
+  Future<AuthSessionResult> signInWithAdminEmail({
+    required String email,
+    required String password,
+  });
+
   Future<AuthSessionResult> signInWithGoogle();
 
   Future<OtpChallengeResult> sendPhoneOtp({

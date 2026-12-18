@@ -22,6 +22,12 @@ const config = {
     .filter(Boolean),
   adminEmails: parseCsvList(process.env.ADMIN_EMAILS),
   recruiterEmails: parseCsvList(process.env.RECRUITER_EMAILS),
+  profileCollection:
+    (process.env.FIREBASE_PROFILE_COLLECTION || 'userProfiles').trim() ||
+    'userProfiles',
+  adminActivityCollection:
+    (process.env.ADMIN_ACTIVITY_COLLECTION || 'adminActivityLogs').trim() ||
+    'adminActivityLogs',
   cacheTtlMs: Number(process.env.JOBS_CACHE_TTL_MS || 60000),
   wixTimeoutMs: Number(process.env.WIX_TIMEOUT_MS || 10000),
 };
