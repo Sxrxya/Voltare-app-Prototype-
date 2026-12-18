@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/config/app_config.dart';
 import '../data/demo_database.dart';
 import '../models/voltare_models.dart';
+import '../services/fcm_notification_service.dart';
 import '../services/adapters/demo_adapters.dart';
 import '../services/adapters/production_adapters.dart';
 import '../services/adapters/service_interfaces.dart';
@@ -61,6 +62,18 @@ final pushAdapterProvider = Provider<PushNotificationAdapter>((ref) {
     return DemoPushNotificationAdapter();
   }
   return ProductionPushNotificationAdapter();
+});
+
+final fcmNotificationServiceProvider = Provider<FcmNotificationService>((ref) {
+  return FcmNotificationService.instance;
+});
+
+final fcmNotificationPermissionProvider =
+    FutureProvider<FcmPermissionStatus>((ref) {
+  if (AppConfig.demoMode || !AppConfig.isAndroid) {
+    return FcmPermissionStatus.unavailable;
+  }
+  return ref.watch(fcmNotificationServiceProvider).getPermissionStatus();
 });
 
 final voltareRepositoryProvider = Provider<VoltareRepository>((ref) {

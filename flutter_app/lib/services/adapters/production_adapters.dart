@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
 import 'package:firebase_core/firebase_core.dart' as fb_core;
-import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -13,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/config/app_config.dart';
 import '../../models/voltare_models.dart';
 import '../dio_client.dart';
+import '../fcm_notification_service.dart';
 import 'service_interfaces.dart';
 
 /// Production Firebase Auth + Backend Session adapter.
@@ -625,17 +625,18 @@ class ProductionPushNotificationAdapter implements PushNotificationAdapter {
   String get adapterLabel => 'Firebase Cloud Messaging';
 
   @override
-  Future<String?> requestDeviceToken() async {
-    if (!AppConfig.hasFirebaseWebOptions) return null;
+  Stream<String> get onTokenRefresh =>
+      FcmNotificationService.instance.onTokenRefresh;
 
-    await FirebaseMessaging.instance.requestPermission();
-
-    return FirebaseMessaging.instance.getToken();
-  }
+  @override
+  Future<String?> requestDeviceToken() =>
+      FcmNotificationService.instance.getDeviceToken();
 
   @override
   Future<void> dispatchNotification(NotificationItem item) async {
-    // Dispatched server-side via Firebase Admin SDK in production.
+    throw UnsupportedError(
+      'Push delivery is server-side; no backend dispatch endpoint is configured.',
+    );
   }
 
   @override
@@ -643,7 +644,9 @@ class ProductionPushNotificationAdapter implements PushNotificationAdapter {
         name: 'Push Notifications (FCM)',
         modeLabel: 'Production Adapter',
         isSimulated: false,
-        isHealthy: AppConfig.hasFirebaseWebOptions,
-        detail: 'Configured for live FCM topic & user push delivery.',
+        isHealthy: AppConfig.isAndroid && fb_core.Firebase.apps.isNotEmpty,
+        detail: AppConfig.isAndroid && fb_core.Firebase.apps.isNotEmpty
+            ? 'Firebase is initialized for Android FCM.'
+            : 'Android Firebase initialization is required for FCM.',
       );
 }

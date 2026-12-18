@@ -1,5 +1,6 @@
-
 import 'dart:typed_data';
+import 'dart:async';
+
 import '../../models/voltare_models.dart';
 
 class OtpChallengeResult {
@@ -130,8 +131,18 @@ abstract class FilloutFormAdapter {
 abstract class PushNotificationAdapter {
   bool get isSimulated;
   String get adapterLabel;
+  Stream<String> get onTokenRefresh;
 
   Future<String?> requestDeviceToken();
   Future<void> dispatchNotification(NotificationItem item);
   AdapterHealth healthCheck();
+}
+
+abstract interface class FcmTokenRegistrationClient {
+  Future<void> registerDeviceToken({
+    required String token,
+    required String platform,
+  });
+
+  Future<void> removeDeviceToken({required String token});
 }

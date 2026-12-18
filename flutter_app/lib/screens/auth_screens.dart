@@ -778,7 +778,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           ),
         ],
 
-        // Google sign-in is available for Android candidates.
+        // Google sign-in is available for Android and web candidates.
         if (_roleTab == _LoginRoleTab.candidate && _supportsGoogleSignIn) ...[
           const SizedBox(height: 14),
           Row(

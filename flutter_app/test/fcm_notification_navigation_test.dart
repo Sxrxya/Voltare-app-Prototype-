@@ -1,0 +1,51 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:voltare_app/models/voltare_models.dart';
+import 'package:voltare_app/services/notification_navigation.dart';
+
+void main() {
+  group('notificationRouteFor', () {
+    test('resolves job payloads for candidates', () {
+      expect(
+        notificationRouteFor(
+          const {'type': 'NEW_JOB', 'recordId': 'VLT-101'},
+          UserRole.candidate,
+        ),
+        '/jobs/VLT-101',
+      );
+    });
+
+    test('rejects unauthorized and external routes', () {
+      expect(
+        notificationRouteFor(
+          const {'route': '/admin'},
+          UserRole.candidate,
+        ),
+        isNull,
+      );
+      expect(
+        notificationRouteFor(
+          const {'route': 'https://example.com'},
+          UserRole.candidate,
+        ),
+        isNull,
+      );
+    });
+
+    test('rejects unknown routes and malformed job identifiers', () {
+      expect(
+        notificationRouteFor(
+          const {'route': '/not-a-route'},
+          UserRole.candidate,
+        ),
+        isNull,
+      );
+      expect(
+        notificationRouteFor(
+          const {'route': '/jobs/a/b'},
+          UserRole.candidate,
+        ),
+        isNull,
+      );
+    });
+  });
+}

@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -197,26 +196,21 @@ class DemoWixCmsAdapter implements JobsCmsAdapter {
   }) async {
     await _db.ensureInitialized();
 
-    return includeClosed
-        ? _db.jobs
-        : _db.jobs.where((j) => j.isOpen).toList();
+    return includeClosed ? _db.jobs : _db.jobs.where((j) => j.isOpen).toList();
   }
 
   @override
-  Future<JobRecord> createJob(JobRecord draft) =>
-      _db.createJob(draft);
+  Future<JobRecord> createJob(JobRecord draft) => _db.createJob(draft);
 
   @override
-  Future<JobRecord> updateJob(JobRecord updated) =>
-      _db.updateJob(updated);
+  Future<JobRecord> updateJob(JobRecord updated) => _db.updateJob(updated);
 
   @override
   Future<JobRecord> toggleJobStatus(
     String wixRecordId,
     bool isOpen,
   ) async {
-    final existing =
-        _db.jobs.firstWhere((j) => j.wixRecordId == wixRecordId);
+    final existing = _db.jobs.firstWhere((j) => j.wixRecordId == wixRecordId);
 
     return _db.updateJob(existing.copyWith(isOpen: isOpen));
   }
@@ -342,8 +336,7 @@ class DemoFilloutFormAdapter implements FilloutFormAdapter {
   String get adapterLabel => 'Simulated Fillout Adapter';
 
   @override
-  bool isValidApplyLink(String rawUrl) =>
-      AppConfig.isSafeApplyUrl(rawUrl);
+  bool isValidApplyLink(String rawUrl) => AppConfig.isSafeApplyUrl(rawUrl);
 
   @override
   Future<bool> launchExternalForm(String rawUrl) async {
@@ -376,8 +369,10 @@ class DemoPushNotificationAdapter implements PushNotificationAdapter {
   String get adapterLabel => 'Simulated Push Notifications';
 
   @override
-  Future<String?> requestDeviceToken() async =>
-      'demo-fcm-device-token';
+  Stream<String> get onTokenRefresh => const Stream<String>.empty();
+
+  @override
+  Future<String?> requestDeviceToken() async => 'demo-fcm-device-token';
 
   @override
   Future<void> dispatchNotification(NotificationItem item) async {
