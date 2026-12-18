@@ -24,6 +24,10 @@ final authAdapterProvider = Provider<AuthServiceAdapter>((ref) {
   return ProductionFirebaseAuthAdapter(ref.watch(dioClientProvider));
 });
 
+final googleAuthAdapterProvider = Provider<AuthServiceAdapter>((ref) {
+  return ProductionFirebaseAuthAdapter(ref.watch(dioClientProvider));
+});
+
 final jobsAdapterProvider = Provider<JobsCmsAdapter>((ref) {
   if (AppConfig.demoMode) {
     return DemoWixCmsAdapter(ref.watch(demoDatabaseProvider));
@@ -123,7 +127,14 @@ class AuthController extends StateNotifier<AuthSessionState> {
 
   Future<void> _restoreSession() async {
     try {
-      final user = await _repo.authAdapter.restoreCurrentUser(state.token);
+      var user = await _repo.authAdapter.restoreCurrentUser(state.token);
+      if (user == null &&
+          AppConfig.demoMode &&
+          AppConfig.supportsGoogleSignIn) {
+        user = await _ref
+            .read(googleAuthAdapterProvider)
+            .restoreCurrentUser(state.token);
+      }
       state = state.copyWith(
         user: user,
         isRestoring: false,
@@ -147,32 +158,29 @@ class AuthController extends StateNotifier<AuthSessionState> {
     state = state.copyWith(clearError: true);
   }
 
-  
+  Future<bool> signInWithGoogle() async {
+    state = state.copyWith(isLoading: true, clearError: true);
 
-Future<bool> signInWithGoogle() async {
-  state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final result =
+          await _ref.read(googleAuthAdapterProvider).signInWithGoogle();
 
-  try {
-    final result = await _repo.authAdapter.signInWithGoogle();
+      state = state.copyWith(
+        user: result.user,
+        token: result.token,
+        isLoading: false,
+      );
 
-    state = state.copyWith(
-      user: result.user,
-      token: result.token,
-      isLoading: false,
-    );
-
-    await _ref.read(voltareDataProvider.notifier).refreshAll();
-    return true;
-  } catch (e) {
-    state = state.copyWith(
-      isLoading: false,
-      error: e.toString(),
-    );
-    return false;
+      await _ref.read(voltareDataProvider.notifier).refreshAll();
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        error: e.toString(),
+      );
+      return false;
+    }
   }
-}
-
-
 
   Future<OtpChallengeResult?> sendPhoneOtp(String phone) async {
     state = state.copyWith(isLoading: true, clearError: true);
@@ -329,6 +337,9 @@ Future<bool> signInWithGoogle() async {
 
   Future<void> signOut() async {
     await _repo.authAdapter.signOut();
+    if (AppConfig.demoMode && AppConfig.supportsGoogleSignIn) {
+      await _ref.read(googleAuthAdapterProvider).signOut();
+    }
     state = AuthSessionState(
       splashCompleted: state.splashCompleted,
       isRestoring: false,

@@ -1,10 +1,10 @@
-
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
+import 'package:firebase_core/firebase_core.dart' as fb_core;
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -25,8 +25,7 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
   static Future<void>? _googleSignInInitialization;
 
   Future<void> _initializeGoogleSignIn() {
-    return _googleSignInInitialization ??=
-        GoogleSignIn.instance.initialize();
+    return _googleSignInInitialization ??= GoogleSignIn.instance.initialize();
   }
 
   @override
@@ -73,8 +72,7 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
       );
     }
 
-    final cred =
-        await fb_auth.FirebaseAuth.instance.signInWithEmailAndPassword(
+    final cred = await fb_auth.FirebaseAuth.instance.signInWithEmailAndPassword(
       email: email.trim(),
       password: password,
     );
@@ -106,17 +104,9 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
   /// Google authentication for Candidate accounts only.
   @override
 
-  
   /// Google authentication for Candidate accounts only.
   @override
   Future<AuthSessionResult> signInWithGoogle() async {
-    if (AppConfig.hasBackendUrl) {
-      throw AppSessionException(
-        'Google login through the backend is not configured yet.',
-        code: 'GOOGLE_BACKEND_NOT_CONFIGURED',
-      );
-    }
-
     fb_auth.UserCredential userCredential;
 
     if (kIsWeb) {
@@ -129,8 +119,7 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
       // Android authentication
       await _initializeGoogleSignIn();
 
-      final googleUser =
-          await GoogleSignIn.instance.authenticate();
+      final googleUser = await GoogleSignIn.instance.authenticate();
 
       final googleAuth = googleUser.authentication;
       final idToken = googleAuth.idToken;
@@ -146,8 +135,7 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
         idToken: idToken,
       );
 
-      userCredential =
-          await fb_auth.FirebaseAuth.instance.signInWithCredential(
+      userCredential = await fb_auth.FirebaseAuth.instance.signInWithCredential(
         credential,
       );
     }
@@ -181,7 +169,6 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
       ),
     );
   }
-
 
   @override
   Future<AuthSessionResult> registerCandidate({
@@ -296,9 +283,7 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
 
   @override
   Future<AuthUser?> restoreCurrentUser(String? token) async {
-    if (AppConfig.hasBackendUrl &&
-        token != null &&
-        token.isNotEmpty) {
+    if (AppConfig.hasBackendUrl && token != null && token.isNotEmpty) {
       _dioClient.setToken(token);
 
       final res = await _dioClient.raw.get<Map<String, dynamic>>(
@@ -310,12 +295,24 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
       );
     }
 
-    return null;
+    if (fb_core.Firebase.apps.isEmpty) return null;
+    final fbUser = fb_auth.FirebaseAuth.instance.currentUser;
+    if (fbUser == null) return null;
+
+    return AuthUser(
+      id: fbUser.uid,
+      email: fbUser.email ?? '',
+      role: UserRole.candidate,
+      fullName: fbUser.displayName ?? 'Candidate',
+      phone: fbUser.phoneNumber ?? '',
+    );
   }
 
   @override
   Future<void> signOut() async {
     _dioClient.setToken(null);
+
+    if (fb_core.Firebase.apps.isEmpty) return;
 
     await fb_auth.FirebaseAuth.instance.signOut();
 
@@ -330,8 +327,7 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
         name: 'Firebase Authentication',
         modeLabel: 'Production Adapter',
         isSimulated: false,
-        isHealthy:
-            AppConfig.hasBackendUrl || AppConfig.hasFirebaseWebOptions,
+        isHealthy: AppConfig.hasBackendUrl || AppConfig.hasFirebaseWebOptions,
         detail: AppConfig.hasBackendUrl
             ? 'Connected to secure backend at ${AppConfig.apiBaseUrl}'
             : 'Awaiting Firebase / API_BASE_URL production configuration.',
@@ -344,7 +340,8 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
   }
 
   @override
-  Future<AuthSessionResult> verifyPhoneOtp({required String phone, required String code, String? verificationId}) {
+  Future<AuthSessionResult> verifyPhoneOtp(
+      {required String phone, required String code, String? verificationId}) {
     // TODO: implement verifyPhoneOtp
     throw UnimplementedError();
   }
@@ -472,9 +469,8 @@ class ProductionFirebaseStorageAdapter implements ResumeStorageAdapter {
       );
     }
 
-    final ref = FirebaseStorage.instance
-        .ref()
-        .child('resumes/$ownerId/$fileName');
+    final ref =
+        FirebaseStorage.instance.ref().child('resumes/$ownerId/$fileName');
 
     await ref.putData(
       bytes,
@@ -528,10 +524,8 @@ class ProductionFirebaseStorageAdapter implements ResumeStorageAdapter {
         name: 'Firebase Storage (Resumes)',
         modeLabel: 'Production Adapter',
         isSimulated: false,
-        isHealthy:
-            AppConfig.hasBackendUrl || AppConfig.hasFirebaseWebOptions,
-        detail:
-            'Stores private PDF/DOCX resumes under owner-scoped rules.',
+        isHealthy: AppConfig.hasBackendUrl || AppConfig.hasFirebaseWebOptions,
+        detail: 'Stores private PDF/DOCX resumes under owner-scoped rules.',
       );
 }
 
@@ -600,8 +594,7 @@ class ProductionFilloutFormAdapter implements FilloutFormAdapter {
   String get adapterLabel => 'Fillout HTTPS Integration';
 
   @override
-  bool isValidApplyLink(String rawUrl) =>
-      AppConfig.isSafeApplyUrl(rawUrl);
+  bool isValidApplyLink(String rawUrl) => AppConfig.isSafeApplyUrl(rawUrl);
 
   @override
   Future<bool> launchExternalForm(String rawUrl) async {
@@ -624,8 +617,7 @@ class ProductionFilloutFormAdapter implements FilloutFormAdapter {
       );
 }
 
-class ProductionPushNotificationAdapter
-    implements PushNotificationAdapter {
+class ProductionPushNotificationAdapter implements PushNotificationAdapter {
   @override
   bool get isSimulated => false;
 

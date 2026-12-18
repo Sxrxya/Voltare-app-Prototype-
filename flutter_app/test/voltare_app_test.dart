@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -72,30 +72,28 @@ void main() {
         final adminContainer = ProviderContainer();
         addTearDown(adminContainer.dispose);
 
-        await adminContainer
-            .read(authProvider.notifier)
-            .signInWithEmail('admin@voltare.example', DemoDatabase.demoPassword);
+        await adminContainer.read(authProvider.notifier).signInWithEmail(
+            'admin@voltare.example', DemoDatabase.demoPassword);
 
-        final created = await adminContainer
-            .read(voltareDataProvider.notifier)
-            .createJob(
-              const JobRecord(
-                wixRecordId: 'wix_test_staff_eng',
-                jobId: 'VLT-909',
-                jobTitle: 'Staff Flutter Engineer',
-                companyName: 'Voltare Core',
-                domain: 'Engineering',
-                location: 'Bengaluru, IN',
-                jobType: 'Full-time',
-                compensation: '₹28 LPA',
-                experience: '3–5 Years',
-                summary:
-                    'Lead mobile architecture across Android, iOS, and Web.',
-                isOpen: true,
-                closingDate: '2027-03-15',
-                postedAt: '2026-10-01T10:00:00Z',
-              ),
-            );
+        final created =
+            await adminContainer.read(voltareDataProvider.notifier).createJob(
+                  const JobRecord(
+                    wixRecordId: 'wix_test_staff_eng',
+                    jobId: 'VLT-909',
+                    jobTitle: 'Staff Flutter Engineer',
+                    companyName: 'Voltare Core',
+                    domain: 'Engineering',
+                    location: 'Bengaluru, IN',
+                    jobType: 'Full-time',
+                    compensation: '₹28 LPA',
+                    experience: '3–5 Years',
+                    summary:
+                        'Lead mobile architecture across Android, iOS, and Web.',
+                    isOpen: true,
+                    closingDate: '2027-03-15',
+                    postedAt: '2026-10-01T10:00:00Z',
+                  ),
+                );
         expect(created.jobTitle, 'Staff Flutter Engineer');
 
         final candidateContainer = ProviderContainer();
@@ -117,7 +115,9 @@ void main() {
         await adminContainer
             .read(voltareDataProvider.notifier)
             .toggleJobStatus('wix_test_staff_eng', false);
-        await candidateContainer.read(voltareDataProvider.notifier).refreshAll();
+        await candidateContainer
+            .read(voltareDataProvider.notifier)
+            .refreshAll();
 
         final openAfterClose = candidateContainer
             .read(voltareDataProvider)
@@ -255,13 +255,13 @@ void main() {
       );
     });
 
-    test('VCI Report builds weighted composite score and toggles cleanly', () async {
+    test('VCI Report builds weighted composite score and toggles cleanly',
+        () async {
       final container = ProviderContainer();
       addTearDown(container.dispose);
 
-      await container
-          .read(authProvider.notifier)
-          .signInWithEmail('candidate@voltare.example', DemoDatabase.demoPassword);
+      await container.read(authProvider.notifier).signInWithEmail(
+          'candidate@voltare.example', DemoDatabase.demoPassword);
 
       final user = container.read(authProvider).user!;
       expect(user.hasCompletedVci, isTrue);
@@ -299,6 +299,7 @@ void main() {
 
         expect(find.text('Your Career. Our Priority.'), findsOneWidget);
         expect(find.text('1-Tap Demo Role Access'), findsOneWidget);
+        expect(find.text('Continue with Google'), findsOneWidget);
 
         // 1-tap Candidate demo login
         await tester.ensureVisible(find.text('candidate@voltare.example'));

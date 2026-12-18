@@ -1,4 +1,3 @@
-
 import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,9 +10,10 @@ import 'firebase_options.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize Firebase only in Production Mode.
-  // Demo Mode continues to use isolated local demo adapters.
-  if (!AppConfig.demoMode) {
+  // Google sign-in uses Firebase on Android and web, including in demo mode.
+  final initializeFirebase =
+      !AppConfig.demoMode || AppConfig.supportsGoogleSignIn;
+  if (initializeFirebase) {
     try {
       await Firebase.initializeApp(
         options: DefaultFirebaseOptions.currentPlatform,

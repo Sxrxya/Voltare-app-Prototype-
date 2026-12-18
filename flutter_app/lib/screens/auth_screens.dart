@@ -1,4 +1,3 @@
-
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -49,8 +48,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   final List<TextEditingController> _otpBoxCtrls =
       List.generate(6, (_) => TextEditingController());
 
-  final List<FocusNode> _otpNodes =
-      List.generate(6, (_) => FocusNode());
+  final List<FocusNode> _otpNodes = List.generate(6, (_) => FocusNode());
 
   String? _otpVerificationId;
   String? _otpHintBanner;
@@ -153,8 +151,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     );
   }
 
-  String get _enteredOtp =>
-      _otpBoxCtrls.map((c) => c.text.trim()).join();
+  String get _enteredOtp => _otpBoxCtrls.map((c) => c.text.trim()).join();
+
+  bool get _supportsGoogleSignIn => AppConfig.supportsGoogleSignIn;
 
   // ---------------------------------------------------------
   // EMAIL LOGIN
@@ -180,21 +179,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   // ---------------------------------------------------------
 
   Future<void> _submitGoogleLogin() async {
-    if (_roleTab != _LoginRoleTab.candidate) {
-      return;
-    }
-
-    if (AppConfig.demoMode) {
-      _showToast(
-        'Google login is available in Production Mode only.',
-      );
-      return;
-    }
+    if (_roleTab != _LoginRoleTab.candidate || !_supportsGoogleSignIn) return;
 
     ref.read(authProvider.notifier).clearError();
 
-    final success =
-        await ref.read(authProvider.notifier).signInWithGoogle();
+    final success = await ref.read(authProvider.notifier).signInWithGoogle();
 
     if (!mounted) return;
 
@@ -298,8 +287,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           phone: _candPhoneCtrl.text.trim(),
           collegeName: _candCollegeCtrl.text.trim(),
           department: _candDeptCtrl.text.trim(),
-          graduationYear:
-              int.tryParse(_candGradCtrl.text.trim()) ?? 2026,
+          graduationYear: int.tryParse(_candGradCtrl.text.trim()) ?? 2026,
         );
   }
 
@@ -325,8 +313,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           phone: _colPhoneCtrl.text.trim(),
           institutionName: _colInstCtrl.text.trim(),
           designation: _colDesigCtrl.text.trim(),
-          address:
-              '${_colCityCtrl.text.trim()} (${_colAicteCtrl.text.trim()})',
+          address: '${_colCityCtrl.text.trim()} (${_colAicteCtrl.text.trim()})',
         );
   }
 
@@ -518,8 +505,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   // ---------------------------------------------------------
 
   Widget _buildGoogleSignInButton(AuthSessionState auth) {
-    if (_roleTab != _LoginRoleTab.candidate ||
-        AppConfig.demoMode) {
+    if (_roleTab != _LoginRoleTab.candidate || !_supportsGoogleSignIn) {
       return const SizedBox.shrink();
     }
 
@@ -528,7 +514,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       style: OutlinedButton.styleFrom(
         backgroundColor: Colors.white,
         foregroundColor: VoltareColors.inkSecondary,
-        side: BorderSide(
+        side: const BorderSide(
           color: VoltareColors.border,
         ),
         minimumSize: const Size(
@@ -551,11 +537,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             ),
           ),
           const SizedBox(width: 10),
-          Text(
-            'Continue with Google',
-            style: VoltareTheme.bodySans(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
+          Flexible(
+            child: Text(
+              'Continue with Google',
+              textAlign: TextAlign.center,
+              style: VoltareTheme.bodySans(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],
@@ -704,9 +693,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               fillColor: Colors.white,
             ),
           ),
-
           const SizedBox(height: 11),
-
           TextField(
             controller: _passwordCtrl,
             obscureText: _obscureLoginPw,
@@ -734,7 +721,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               ),
             ),
           ),
-
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(
@@ -753,12 +739,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               ),
             ),
           ),
-
           const SizedBox(height: 2),
-
           ElevatedButton(
-            onPressed:
-                auth.isLoading ? null : _submitEmailLogin,
+            onPressed: auth.isLoading ? null : _submitEmailLogin,
             child: auth.isLoading
                 ? const SizedBox(
                     width: 18,
@@ -790,17 +773,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           const SizedBox(height: 14),
 
           ElevatedButton(
-            onPressed:
-                auth.isLoading ? null : _sendPhoneOtpAndOpenScreen,
+            onPressed: auth.isLoading ? null : _sendPhoneOtpAndOpenScreen,
             child: const Text('Send 6-Digit OTP'),
           ),
         ],
 
-        // Google login is shown only for production candidates.
-        if (_roleTab == _LoginRoleTab.candidate &&
-            !AppConfig.demoMode) ...[
+        // Google sign-in is available for Android candidates.
+        if (_roleTab == _LoginRoleTab.candidate && _supportsGoogleSignIn) ...[
           const SizedBox(height: 14),
-
           Row(
             children: [
               const Expanded(
@@ -822,9 +802,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               ),
             ],
           ),
-
           const SizedBox(height: 14),
-
           _buildGoogleSignInButton(auth),
         ],
 
@@ -863,8 +841,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             borderRadius: BorderRadius.circular(15),
             onTap: () {
               setState(() {
-                _subScreen =
-                    _AuthSubScreen.collegePartnerSignup;
+                _subScreen = _AuthSubScreen.collegePartnerSignup;
               });
             },
             child: Container(
@@ -885,8 +862,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 children: [
                   Expanded(
                     child: Column(
-                      crossAxisAlignment:
-                          CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'New Institution? Partner with Voltare',
@@ -928,10 +904,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         ),
 
         // Demo accounts
-        if (AppConfig.demoMode &&
-            demoAccounts.isNotEmpty) ...[
+        if (AppConfig.demoMode && demoAccounts.isNotEmpty) ...[
           const SizedBox(height: 20),
-
           VoltareCard(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -956,9 +930,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     ),
                   ],
                 ),
-
                 const SizedBox(height: 4),
-
                 Text(
                   'Management demo password: ${DemoDatabase.demoPassword}',
                   style: VoltareTheme.bodySans(
@@ -966,17 +938,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     color: VoltareColors.inkSecondary,
                   ),
                 ),
-
                 const SizedBox(height: 10),
-
                 ...demoAccounts.map(
                   (acct) => Padding(
                     padding: const EdgeInsets.only(bottom: 7),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(12),
-                      onTap: auth.isLoading
-                          ? null
-                          : () => _quickDemoSignIn(acct),
+                      onTap:
+                          auth.isLoading ? null : () => _quickDemoSignIn(acct),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
@@ -996,8 +965,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                               height: 32,
                               decoration: BoxDecoration(
                                 color: VoltareColors.maroonSoft,
-                                borderRadius:
-                                    BorderRadius.circular(9),
+                                borderRadius: BorderRadius.circular(9),
                               ),
                               child: Icon(
                                 _iconForRole(acct.user.role),
@@ -1005,13 +973,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                 color: VoltareColors.maroon,
                               ),
                             ),
-
                             const SizedBox(width: 10),
-
                             Expanded(
                               child: Column(
-                                crossAxisAlignment:
-                                    CrossAxisAlignment.start,
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
                                     acct.user.role.displayName,
@@ -1030,7 +995,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                 ],
                               ),
                             ),
-
                             const Icon(
                               Icons.arrow_forward_ios_rounded,
                               size: 13,
@@ -1069,7 +1033,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             icon: const Icon(Icons.arrow_back_rounded),
           ),
         ),
-
         Column(
           children: [
             const VoltareWingedLogo(
@@ -1094,11 +1057,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             ),
           ],
         ),
-
         const SizedBox(height: 16),
-
         _buildErrorBanner(auth),
-
         TextField(
           controller: _candNameCtrl,
           decoration: const InputDecoration(
@@ -1111,9 +1071,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             fillColor: Colors.white,
           ),
         ),
-
         const SizedBox(height: 10),
-
         TextField(
           controller: _candEmailCtrl,
           keyboardType: TextInputType.emailAddress,
@@ -1127,9 +1085,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             fillColor: Colors.white,
           ),
         ),
-
         const SizedBox(height: 10),
-
         TextField(
           controller: _candPhoneCtrl,
           keyboardType: TextInputType.phone,
@@ -1143,9 +1099,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             fillColor: Colors.white,
           ),
         ),
-
         const SizedBox(height: 10),
-
         TextField(
           controller: _candCollegeCtrl,
           decoration: const InputDecoration(
@@ -1158,9 +1112,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             fillColor: Colors.white,
           ),
         ),
-
         const SizedBox(height: 10),
-
         Row(
           children: [
             Expanded(
@@ -1185,9 +1137,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             ),
           ],
         ),
-
         const SizedBox(height: 10),
-
         TextField(
           controller: _candLinkedinCtrl,
           decoration: const InputDecoration(
@@ -1200,9 +1150,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             fillColor: Colors.white,
           ),
         ),
-
         const SizedBox(height: 10),
-
         TextField(
           controller: _candPasswordCtrl,
           obscureText: _obscureSignupPw,
@@ -1229,17 +1177,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             ),
           ),
         ),
-
         const SizedBox(height: 16),
-
         ElevatedButton(
-          onPressed:
-              auth.isLoading ? null : _submitCandidateSignup,
+          onPressed: auth.isLoading ? null : _submitCandidateSignup,
           child: const Text('Create Account & Verify'),
         ),
-
         const SizedBox(height: 14),
-
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -1290,7 +1233,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             icon: const Icon(Icons.arrow_back_rounded),
           ),
         ),
-
         Align(
           alignment: Alignment.centerLeft,
           child: Container(
@@ -1312,9 +1254,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             ),
           ),
         ),
-
         const SizedBox(height: 10),
-
         Text(
           'Partner with Voltare',
           style: VoltareTheme.bodySans(
@@ -1322,9 +1262,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             fontWeight: FontWeight.w800,
           ),
         ),
-
         const SizedBox(height: 4),
-
         Text(
           'Submit your Placement Cell details. Voltare authorities will review and approve your campus access.',
           style: VoltareTheme.bodySans(
@@ -1332,11 +1270,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             color: VoltareColors.inkSecondary,
           ),
         ),
-
         const SizedBox(height: 14),
-
         _buildErrorBanner(auth),
-
         TextField(
           controller: _colInstCtrl,
           decoration: const InputDecoration(
@@ -1349,9 +1284,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             fillColor: Colors.white,
           ),
         ),
-
         const SizedBox(height: 10),
-
         TextField(
           controller: _colRepCtrl,
           decoration: const InputDecoration(
@@ -1364,9 +1297,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             fillColor: Colors.white,
           ),
         ),
-
         const SizedBox(height: 10),
-
         TextField(
           controller: _colDesigCtrl,
           decoration: const InputDecoration(
@@ -1379,9 +1310,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             fillColor: Colors.white,
           ),
         ),
-
         const SizedBox(height: 10),
-
         TextField(
           controller: _colEmailCtrl,
           keyboardType: TextInputType.emailAddress,
@@ -1395,9 +1324,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             fillColor: Colors.white,
           ),
         ),
-
         const SizedBox(height: 10),
-
         TextField(
           controller: _colPhoneCtrl,
           keyboardType: TextInputType.phone,
@@ -1411,9 +1338,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             fillColor: Colors.white,
           ),
         ),
-
         const SizedBox(height: 10),
-
         Row(
           children: [
             Expanded(
@@ -1437,9 +1362,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             ),
           ],
         ),
-
         const SizedBox(height: 10),
-
         DropdownButtonFormField<String>(
           initialValue: _batchSize,
           isExpanded: true,
@@ -1471,9 +1394,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             });
           },
         ),
-
         const SizedBox(height: 10),
-
         TextField(
           controller: _colPasswordCtrl,
           obscureText: true,
@@ -1487,12 +1408,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             fillColor: Colors.white,
           ),
         ),
-
         const SizedBox(height: 16),
-
         ElevatedButton(
-          onPressed:
-              auth.isLoading ? null : _submitCollegePartner,
+          onPressed: auth.isLoading ? null : _submitCollegePartner,
           child: const Text('Submit Partner Request'),
         ),
       ],
@@ -1518,9 +1436,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             icon: const Icon(Icons.arrow_back_rounded),
           ),
         ),
-
         const SizedBox(height: 8),
-
         Center(
           child: Container(
             width: 68,
@@ -1536,9 +1452,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             ),
           ),
         ),
-
         const SizedBox(height: 14),
-
         Text(
           'Reset Password',
           textAlign: TextAlign.center,
@@ -1547,9 +1461,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             fontWeight: FontWeight.w800,
           ),
         ),
-
         const SizedBox(height: 6),
-
         Text(
           'Enter your registered email ID to receive a password reset link or OTP.',
           textAlign: TextAlign.center,
@@ -1558,9 +1470,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             color: VoltareColors.inkSecondary,
           ),
         ),
-
         const SizedBox(height: 22),
-
         TextField(
           controller: _forgotEmailCtrl,
           keyboardType: TextInputType.emailAddress,
@@ -1574,9 +1484,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             fillColor: Colors.white,
           ),
         ),
-
         const SizedBox(height: 16),
-
         ElevatedButton(
           onPressed: _submitForgotPassword,
           child: const Text('Send Reset Code'),
@@ -1606,7 +1514,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             icon: const Icon(Icons.arrow_back_rounded),
           ),
         ),
-
         Column(
           children: [
             const VoltareWingedLogo(
@@ -1623,9 +1530,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             ),
           ],
         ),
-
         const SizedBox(height: 16),
-
         Text(
           'Verify Your Account',
           textAlign: TextAlign.center,
@@ -1634,9 +1539,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             fontWeight: FontWeight.w800,
           ),
         ),
-
         const SizedBox(height: 6),
-
         Text(
           'Enter the OTP sent to your email or phone number',
           textAlign: TextAlign.center,
@@ -1645,10 +1548,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             color: VoltareColors.inkSecondary,
           ),
         ),
-
         if (_otpHintBanner != null) ...[
           const SizedBox(height: 12),
-
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
@@ -1666,11 +1567,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             ),
           ),
         ],
-
         const SizedBox(height: 18),
-
         _buildErrorBanner(auth),
-
         Row(
           children: List.generate(
             6,
@@ -1713,14 +1611,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             },
           ),
         ),
-
         const SizedBox(height: 16),
-
         Center(
           child: TextButton(
-            onPressed: _otpSeconds > 0
-                ? null
-                : _sendPhoneOtpAndOpenScreen,
+            onPressed: _otpSeconds > 0 ? null : _sendPhoneOtpAndOpenScreen,
             child: Text(
               _otpSeconds > 0
                   ? 'Resend OTP in 00:${_otpSeconds.toString().padLeft(2, '0')}'
@@ -1735,9 +1629,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             ),
           ),
         ),
-
         const SizedBox(height: 10),
-
         ElevatedButton(
           onPressed: auth.isLoading ? null : _verifyOtp,
           child: const Text('Verify'),
@@ -1790,9 +1682,7 @@ class _PillSegment extends StatelessWidget {
         duration: const Duration(milliseconds: 160),
         height: 38,
         decoration: BoxDecoration(
-          color: selected
-              ? VoltareColors.maroon
-              : Colors.transparent,
+          color: selected ? VoltareColors.maroon : Colors.transparent,
           borderRadius: BorderRadius.circular(999),
         ),
         child: Center(
@@ -1801,9 +1691,7 @@ class _PillSegment extends StatelessWidget {
             style: VoltareTheme.bodySans(
               fontSize: 13.5,
               fontWeight: FontWeight.w700,
-              color: selected
-                  ? Colors.white
-                  : VoltareColors.inkSecondary,
+              color: selected ? Colors.white : VoltareColors.inkSecondary,
             ),
           ),
         ),
@@ -1846,9 +1734,7 @@ class _EditorialWidePanel extends StatelessWidget {
                 height: 44,
                 lightOnMaroon: true,
               ),
-
               const SizedBox(width: 12),
-
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1872,9 +1758,7 @@ class _EditorialWidePanel extends StatelessWidget {
               ),
             ],
           ),
-
           const SizedBox(height: 30),
-
           Text(
             'Campus & early-career hiring, built for clarity.',
             style: VoltareTheme.brandSerif(
@@ -1884,9 +1768,7 @@ class _EditorialWidePanel extends StatelessWidget {
               letterSpacing: 0.3,
             ),
           ),
-
           const SizedBox(height: 16),
-
           Text(
             'Unified mobile & web portals for Candidates (with VCI Competency Reports & Voltare Vitae), Colleges, Recruiters, and Administrators.',
             style: VoltareTheme.bodySans(

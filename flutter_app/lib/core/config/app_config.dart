@@ -1,3 +1,6 @@
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, TargetPlatform;
+
 /// Compile-time and runtime configuration for VOLTARE.
 ///
 /// Supports two strictly isolated modes:
@@ -55,6 +58,9 @@ class AppConfig {
   );
 
   static bool get hasBackendUrl => apiBaseUrl.trim().isNotEmpty;
+
+  static bool get supportsGoogleSignIn =>
+      kIsWeb || defaultTargetPlatform == TargetPlatform.android;
 
   static bool get hasFirebaseWebOptions =>
       firebaseApiKey.isNotEmpty &&
