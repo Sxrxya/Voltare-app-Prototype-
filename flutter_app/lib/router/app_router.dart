@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../core/config/app_config.dart';
 import '../models/voltare_models.dart';
 import '../providers/voltare_providers.dart';
+import '../screens/admin_login_screen.dart';
 import '../screens/admin_shell.dart';
 import '../screens/auth_screens.dart';
 import '../screens/candidate_profile_screen.dart';
@@ -21,7 +23,7 @@ String homeRouteForRole(UserRole role) {
     case UserRole.recruiter:
       return '/recruiter';
     case UserRole.superAdmin:
-      return '/admin';
+      return AppConfig.isWeb ? '/admin' : '/admin-unavailable';
   }
 }
 
@@ -41,18 +43,28 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       final auth = ref.read(authProvider);
       final loc = state.matchedLocation;
 
+      if (!AppConfig.isWeb && (loc == '/admin' || loc.startsWith('/admin/'))) {
+        return auth.isAuthenticated ? '/admin-unavailable' : '/auth';
+      }
+
       if (!auth.splashCompleted || auth.isRestoring) {
         return loc == '/splash' ? null : '/splash';
       }
 
       if (!auth.isAuthenticated) {
-        return loc == '/auth' ? null : '/auth';
+        return loc == '/auth' || loc == '/admin/login' ? null : '/auth';
       }
 
       final targetHome = homeRouteForRole(auth.user!.role);
 
       if (loc == '/splash' || loc == '/auth' || loc == '/') {
         return targetHome;
+      }
+      if (loc == '/admin/login') return targetHome;
+      if (loc == '/admin-unavailable') {
+        return auth.user!.role == UserRole.superAdmin && !AppConfig.isWeb
+            ? null
+            : targetHome;
       }
 
       // Role isolation guards
@@ -81,6 +93,14 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/auth',
         builder: (context, state) => const AuthScreen(),
+      ),
+      GoRoute(
+        path: '/admin/login',
+        builder: (context, state) => const AdminLoginScreen(),
+      ),
+      GoRoute(
+        path: '/admin-unavailable',
+        builder: (context, state) => const AdminPlatformBlockedScreen(),
       ),
       GoRoute(
         path: '/candidate',

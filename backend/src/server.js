@@ -6,6 +6,8 @@ const { config, validateEnv } = require('./config/env');
 const jobsRouter = require('./routes/jobs');
 const profileRouter = require('./routes/profile');
 const teableAdminRouter = require('./routes/teableAdmin');
+const { adminRouter } = require('./routes/admin');
+const { profilesRouter } = require('./routes/profiles');
 
 function createApp() {
   const app = express();
@@ -20,7 +22,7 @@ function createApp() {
         }
         return callback(new Error('Origin not allowed by CORS'));
       },
-      methods: ['GET', 'POST', 'PATCH'],
+      methods: ['GET', 'POST', 'PATCH', 'DELETE'],
       allowedHeaders: ['Content-Type', 'Authorization', 'Cache-Control'],
     })
   );
@@ -42,24 +44,39 @@ function createApp() {
       mode: 'read_write',
       collection: config.wixCollection,
       firebaseProjectId: config.firebaseProjectId,
-      teableConfigured: Boolean(config.teableApiToken && config.teableTableAppAccounts),
+      teableConfigured: Boolean(
+        (config.teableReadApiToken || config.teableApiToken) &&
+          config.teableTableAppAccounts
+      ),
+      adminApi: 'firebase_admin_credentials_required',
     });
   });
 
   app.use('/api', jobsRouter);
   app.use('/api', profileRouter);
   app.use('/api', teableAdminRouter);
+  app.use('/api', profilesRouter);
+  app.use('/api', adminRouter);
 
   // Redacted error handler — never expose secrets, tokens, or stack traces in responses
   app.use((err, _req, res, _next) => {
-    const safeMessage =
-      err && typeof err.message === 'string'
-        ? err.message.replace(/IST\.[A-Za-z0-9._-]+/g, '[REDACTED_KEY]')
-        : 'Internal server error';
-    console.error('[VOLTARE-BACKEND] Request error:', safeMessage);
-    res.status(502).json({
-      error: 'UPSTREAM_ERROR',
-      message: 'Unable to complete request.',
+    const statusCode =
+      Number.isInteger(err?.statusCode) &&
+      err.statusCode >= 400 &&
+      err.statusCode < 600
+        ? err.statusCode
+        : 502;
+    const errorCode = err?.publicCode || 'UPSTREAM_ERROR';
+    console.error(
+      '[VOLTARE-BACKEND] Request error:',
+      statusCode === 503 ? errorCode : 'Request processing failed.'
+    );
+    res.status(statusCode).json({
+      error: errorCode,
+      message:
+        statusCode === 503
+          ? 'Server-side Firebase Admin access is not configured.'
+          : 'Unable to complete request.',
     });
   });
 
@@ -71,7 +88,7 @@ if (require.main === module) {
   const app = createApp();
   app.listen(config.port, '0.0.0.0', () => {
     console.log(
-      `[VOLTARE-BACKEND] Listening on 0.0.0.0:${config.port} (collection=${config.wixCollection}, mode=read_only)`
+      `[VOLTARE-BACKEND] Listening on 0.0.0.0:${config.port} (collection=${config.wixCollection}, Wix writes=disabled)`
     );
   });
 }

@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/config/app_config.dart';
 import '../core/theme/voltare_theme.dart';
 import '../providers/voltare_providers.dart';
+import '../services/fcm_notification_service.dart';
 import '../widgets/voltare_ui.dart';
 
 Future<void> showNotificationsSheet(
@@ -29,6 +31,7 @@ class _NotificationsSheetBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final data = ref.watch(voltareDataProvider);
     final items = data.notifications;
+    final permissionStatus = ref.watch(fcmNotificationPermissionProvider);
 
     return DraggableScrollableSheet(
       expand: false,
@@ -70,6 +73,33 @@ class _NotificationsSheetBody extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: 10),
+              if (!AppConfig.demoMode && AppConfig.isAndroid)
+                permissionStatus.when(
+                  data: (status) => status == FcmPermissionStatus.denied ||
+                          status == FcmPermissionStatus.notDetermined
+                      ? Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Text(
+                            'Notifications are not enabled. Allow them when prompted, or open Android Settings > Apps > Voltare > Notifications. If Android no longer shows a permission prompt, turn them on there.',
+                            style: VoltareTheme.bodySans(
+                              fontSize: 12,
+                              color: VoltareColors.inkSecondary,
+                            ),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                  loading: () => const SizedBox.shrink(),
+                  error: (error, _) => Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      'Could not check notification permission: $error',
+                      style: VoltareTheme.bodySans(
+                        fontSize: 12,
+                        color: VoltareColors.danger,
+                      ),
+                    ),
+                  ),
+                ),
               Expanded(
                 child: items.isEmpty
                     ? const EmptyStateCard(

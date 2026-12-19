@@ -59,6 +59,11 @@ class AppConfig {
 
   static bool get hasBackendUrl => apiBaseUrl.trim().isNotEmpty;
 
+  static bool get isAndroid =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  static bool get isWeb => kIsWeb;
+
   static bool get supportsGoogleSignIn =>
       kIsWeb || defaultTargetPlatform == TargetPlatform.android;
 

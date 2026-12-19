@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/config/app_config.dart';
 import '../data/demo_database.dart';
 import '../models/voltare_models.dart';
+import '../services/fcm_notification_service.dart';
+import '../services/admin_service.dart';
 import '../services/adapters/demo_adapters.dart';
 import '../services/adapters/production_adapters.dart';
 import '../services/adapters/service_interfaces.dart';
@@ -16,6 +18,10 @@ final demoDatabaseProvider = Provider<DemoDatabase>((ref) {
 
 final dioClientProvider = Provider<VoltareDioClient>((ref) {
   return VoltareDioClient();
+});
+
+final adminServiceProvider = Provider<AdminService>((ref) {
+  return AdminService(ref.watch(dioClientProvider));
 });
 
 final authAdapterProvider = Provider<AuthServiceAdapter>((ref) {
@@ -62,6 +68,18 @@ final pushAdapterProvider = Provider<PushNotificationAdapter>((ref) {
     return DemoPushNotificationAdapter();
   }
   return ProductionPushNotificationAdapter();
+});
+
+final fcmNotificationServiceProvider = Provider<FcmNotificationService>((ref) {
+  return FcmNotificationService.instance;
+});
+
+final fcmNotificationPermissionProvider =
+    FutureProvider<FcmPermissionStatus>((ref) {
+  if (AppConfig.demoMode || !AppConfig.isAndroid) {
+    return FcmPermissionStatus.unavailable;
+  }
+  return ref.watch(fcmNotificationServiceProvider).getPermissionStatus();
 });
 
 final voltareRepositoryProvider = Provider<VoltareRepository>((ref) {
@@ -144,8 +162,11 @@ class AuthController extends StateNotifier<AuthSessionState> {
       if (user != null) {
         await _ref.read(voltareDataProvider.notifier).refreshAll();
       }
-    } catch (_) {
-      state = state.copyWith(isRestoring: false);
+    } catch (error) {
+      state = state.copyWith(
+        isRestoring: false,
+        error: error.toString(),
+      );
     }
   }
 
@@ -392,6 +413,35 @@ class AuthController extends StateNotifier<AuthSessionState> {
         isLoading: false,
         error: e.toString(),
         clearUser: true,
+      );
+      return false;
+    }
+  }
+
+  Future<bool> signInAsAdmin(String email, String password) async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final result = await _repo.authAdapter.signInWithAdminEmail(
+        email: email,
+        password: password,
+      );
+      if (result.user.role != UserRole.superAdmin) {
+        throw AppSessionException(
+          'This account is not authorized for administrator access.',
+          code: 'ADMIN_ACCESS_DENIED',
+        );
+      }
+      state = state.copyWith(
+        user: result.user,
+        token: result.token,
+        isLoading: false,
+      );
+      return true;
+    } catch (error) {
+      state = state.copyWith(
+        clearUser: true,
+        isLoading: false,
+        error: error.toString(),
       );
       return false;
     }

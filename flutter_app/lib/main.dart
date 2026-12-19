@@ -1,27 +1,49 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/config/app_config.dart';
 import 'core/theme/voltare_theme.dart';
+import 'providers/voltare_providers.dart';
 import 'router/app_router.dart';
+import 'services/fcm_notification_service.dart';
+import 'services/notification_navigation.dart';
 import 'firebase_options.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // Google sign-in uses Firebase on Android and web, including in demo mode.
-  final initializeFirebase =
+  var firebaseInitialized = Firebase.apps.isNotEmpty;
+  final shouldInitializeFirebase =
       !AppConfig.demoMode || AppConfig.supportsGoogleSignIn;
-  if (initializeFirebase) {
+  if (shouldInitializeFirebase && !firebaseInitialized) {
     try {
       await Firebase.initializeApp(
         options: DefaultFirebaseOptions.currentPlatform,
       );
-
+      firebaseInitialized = true;
       debugPrint('Firebase initialized successfully.');
     } catch (err) {
       debugPrint('Firebase initialization failed: $err');
+    }
+  }
+
+  if (firebaseInitialized && !AppConfig.demoMode && AppConfig.isAndroid) {
+    try {
+      await FcmNotificationService.instance.initialize();
+    } on Exception catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'VOLTARE FCM',
+          context: ErrorDescription('Initializing Firebase Cloud Messaging.'),
+        ),
+      );
     }
   }
 
@@ -32,11 +54,66 @@ Future<void> main() async {
   );
 }
 
-class VoltareApp extends ConsumerWidget {
+class VoltareApp extends ConsumerStatefulWidget {
   const VoltareApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<VoltareApp> createState() => _VoltareAppState();
+}
+
+class _VoltareAppState extends ConsumerState<VoltareApp> {
+  StreamSubscription<FcmNotificationTap>? _notificationTapSubscription;
+  FcmNotificationTap? _pendingNotificationTap;
+
+  @override
+  void initState() {
+    super.initState();
+    final service = FcmNotificationService.instance;
+    _notificationTapSubscription =
+        service.notificationTaps.listen(_handleNotificationTap);
+    for (final tap in service.takePendingTaps()) {
+      _handleNotificationTap(tap);
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_notificationTapSubscription?.cancel());
+    super.dispose();
+  }
+
+  void _handleNotificationTap(FcmNotificationTap tap) {
+    _pendingNotificationTap = tap;
+    _navigateToPendingNotification(ref.read(authProvider));
+  }
+
+  void _navigateToPendingNotification(AuthSessionState auth) {
+    if (!mounted ||
+        !auth.isAuthenticated ||
+        auth.isRestoring ||
+        !auth.splashCompleted) {
+      return;
+    }
+
+    final tap = _pendingNotificationTap;
+    if (tap == null) return;
+
+    _pendingNotificationTap = null;
+    final route = notificationRouteFor(tap.data, auth.user!.role);
+    if (route == null) {
+      if (kDebugMode) {
+        debugPrint('Ignored invalid or unauthorized notification route.');
+      }
+      return;
+    }
+    ref.read(goRouterProvider).go(route);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<AuthSessionState>(authProvider, (_, next) {
+      _navigateToPendingNotification(next);
+    });
     final router = ref.watch(goRouterProvider);
 
     return MaterialApp.router(

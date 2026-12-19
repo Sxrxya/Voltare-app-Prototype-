@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
 import 'package:firebase_core/firebase_core.dart' as fb_core;
-import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -13,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/config/app_config.dart';
 import '../../models/voltare_models.dart';
 import '../dio_client.dart';
+import '../fcm_notification_service.dart';
 import 'service_interfaces.dart';
 
 /// Production Firebase Auth + Backend Session adapter.
@@ -26,6 +26,52 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
 
   Future<void> _initializeGoogleSignIn() {
     return _googleSignInInitialization ??= GoogleSignIn.instance.initialize();
+  }
+
+  Future<AuthSessionResult> _sessionForFirebaseUser(
+    fb_auth.User fbUser, {
+    String accountType = 'candidate',
+    Map<String, dynamic> profile = const {},
+  }) async {
+    final idToken = await fbUser.getIdToken() ?? '';
+    if (idToken.isEmpty) {
+      throw AppSessionException('Firebase did not return an ID token.');
+    }
+    _dioClient.setToken(idToken);
+
+    if (AppConfig.hasBackendUrl) {
+      final response = await _dioClient.raw.post<Map<String, dynamic>>(
+        '/api/profile/bootstrap',
+        data: {'accountType': accountType, ...profile},
+      );
+      final userJson = response.data?['user'] as Map<String, dynamic>?;
+      if (userJson == null) {
+        throw AppSessionException('The backend returned no user profile.');
+      }
+      return AuthSessionResult(
+        token: idToken,
+        user: AuthUser.fromJson(userJson),
+      );
+    }
+
+    return AuthSessionResult(
+      token: idToken,
+      user: AuthUser(
+        id: fbUser.uid,
+        email: fbUser.email ?? '',
+        role: accountType == 'college' ? UserRole.college : UserRole.candidate,
+        fullName: profile['fullName'] as String? ??
+            fbUser.displayName ??
+            'Voltare User',
+        phone: profile['phone'] as String? ?? fbUser.phoneNumber ?? '',
+        collegeId: accountType == 'college' ? fbUser.uid : null,
+        collegeName: (profile['collegeName'] as String?) ??
+            profile['institutionName'] as String?,
+        collegeVerified: accountType != 'college',
+        department: profile['department'] as String?,
+        graduationYear: profile['graduationYear'] as int?,
+      ),
+    );
   }
 
   @override
@@ -74,25 +120,70 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
       throw AppSessionException('Firebase sign-in returned no user.');
     }
 
-    final idToken = await fbUser.getIdToken() ?? '';
-    _dioClient.setToken(idToken);
-
-    final fallback = AuthUser(
-      id: fbUser.uid,
-      email: fbUser.email ?? email.trim(),
-      role: UserRole.candidate,
-      fullName: fbUser.displayName ?? 'Voltare Member',
-      phone: fbUser.phoneNumber ?? '',
-    );
-
-    return AuthSessionResult(
-      token: idToken,
-      user: await _syncProfileWithBackend(fallback),
-    );
+    return _sessionForFirebaseUser(fbUser);
   }
 
-  /// Google authentication for Candidate accounts only.
   @override
+  Future<AuthSessionResult> signInWithAdminEmail({
+    required String email,
+    required String password,
+  }) async {
+    _rejectDemoCredentials(email);
+    if (!AppConfig.hasBackendUrl) {
+      throw AppSessionException(
+        'Admin login requires the secure Voltare backend.',
+        code: 'ADMIN_BACKEND_REQUIRED',
+      );
+    }
+
+    try {
+      final credential =
+          await fb_auth.FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: email.trim(),
+        password: password,
+      );
+      final fbUser = credential.user;
+      if (fbUser == null) {
+        throw AppSessionException('Firebase sign-in returned no user.');
+      }
+
+      final idToken = await fbUser.getIdToken() ?? '';
+      if (idToken.isEmpty) {
+        throw AppSessionException('Firebase did not return an ID token.');
+      }
+      _dioClient.setToken(idToken);
+
+      final response = await _dioClient.raw.get<Map<String, dynamic>>(
+        '/api/admin/session',
+      );
+      final userJson = response.data?['user'] as Map<String, dynamic>?;
+      if (userJson == null ||
+          AuthUser.fromJson(userJson).role != UserRole.superAdmin) {
+        throw AppSessionException(
+          'This account is not authorized for administrator access.',
+          code: 'ADMIN_ACCESS_DENIED',
+        );
+      }
+      return AuthSessionResult(
+        token: idToken,
+        user: AuthUser.fromJson(userJson),
+      );
+    } catch (error) {
+      _dioClient.setToken(null);
+      var signOutFailed = false;
+      try {
+        await fb_auth.FirebaseAuth.instance.signOut();
+      } catch (_) {
+        signOutFailed = true;
+      }
+      if (signOutFailed) {
+        throw AppSessionException(
+          'Admin access failed. Firebase could not sign out; please sign out manually.',
+        );
+      }
+      rethrow;
+    }
+  }
 
   /// Google authentication for Candidate accounts only.
   @override
@@ -137,29 +228,7 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
         'Firebase Google sign-in returned no user.',
       );
     }
-
-    final firebaseToken = await fbUser.getIdToken() ?? '';
-
-    if (firebaseToken.isEmpty) {
-      throw AppSessionException(
-        'Firebase did not return an authentication token.',
-      );
-    }
-
-    _dioClient.setToken(firebaseToken);
-
-    final fallback = AuthUser(
-      id: fbUser.uid,
-      email: fbUser.email ?? '',
-      fullName: fbUser.displayName ?? 'Candidate',
-      phone: fbUser.phoneNumber ?? '',
-      role: UserRole.candidate,
-    );
-
-    return AuthSessionResult(
-      token: firebaseToken,
-      user: await _syncProfileWithBackend(fallback),
-    );
+    return _sessionForFirebaseUser(fbUser);
   }
 
   @override
@@ -174,52 +243,26 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
   }) async {
     _rejectDemoCredentials(email);
 
-    final cred =
+    final credential =
         await fb_auth.FirebaseAuth.instance.createUserWithEmailAndPassword(
       email: email.trim(),
       password: password,
     );
-
-    await cred.user?.updateDisplayName(fullName.trim());
-
-    final idToken = await cred.user?.getIdToken() ?? '';
-    _dioClient.setToken(idToken);
-
-    var user = AuthUser(
-      id: cred.user?.uid ?? '',
-      email: email.trim(),
-      phone: phone.trim(),
-      role: UserRole.candidate,
-      fullName: fullName.trim(),
-      collegeName: collegeName.trim(),
-      department: department.trim(),
-      graduationYear: graduationYear,
-    );
-
-    if (AppConfig.hasBackendUrl) {
-      try {
-        final res = await _dioClient.raw.patch<Map<String, dynamic>>(
-          '/api/profile',
-          data: {
-            'fullName': user.fullName,
-            'phone': user.phone,
-            'collegeName': user.collegeName,
-            'department': user.department,
-            'graduationYear': user.graduationYear,
-          },
-        );
-        final userJson = res.data?['user'] as Map<String, dynamic>?;
-        if (userJson != null) {
-          user = AuthUser.fromJson(userJson);
-        }
-      } catch (_) {
-        // Keep Firebase user if backend profile sync is unavailable
-      }
+    final fbUser = credential.user;
+    if (fbUser == null) {
+      throw AppSessionException('Firebase registration returned no user.');
     }
+    await fbUser.updateDisplayName(fullName.trim());
 
-    return AuthSessionResult(
-      token: idToken,
-      user: user,
+    return _sessionForFirebaseUser(
+      fbUser,
+      profile: {
+        'fullName': fullName.trim(),
+        'phone': phone.trim(),
+        'collegeName': collegeName.trim(),
+        'department': department.trim(),
+        'graduationYear': graduationYear,
+      },
     );
   }
 
@@ -235,30 +278,27 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
   }) async {
     _rejectDemoCredentials(email);
 
-    final res = await _dioClient.raw.post<Map<String, dynamic>>(
-      '/api/auth/register',
-      data: {
-        'accountType': 'college',
-        'fullName': representativeName,
-        'email': email,
-        'password': password,
-        'phone': phone,
-        'institutionName': institutionName,
-        'representativeDesignation': designation,
-        'institutionAddress': address,
-      },
+    final credential =
+        await fb_auth.FirebaseAuth.instance.createUserWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
     );
+    final fbUser = credential.user;
+    if (fbUser == null) {
+      throw AppSessionException('Firebase registration returned no user.');
+    }
+    await fbUser.updateDisplayName(representativeName.trim());
 
-    final data = res.data ?? {};
-    final token = data['token'] as String? ?? '';
-
-    _dioClient.setToken(token);
-
-    return AuthSessionResult(
-      token: token,
-      user: AuthUser.fromJson(
-        data['user'] as Map<String, dynamic>,
-      ),
+    return _sessionForFirebaseUser(
+      fbUser,
+      accountType: 'college',
+      profile: {
+        'fullName': representativeName.trim(),
+        'phone': phone.trim(),
+        'institutionName': institutionName.trim(),
+        'representativeDesignation': designation.trim(),
+        'institutionAddress': address.trim(),
+      },
     );
   }
 
@@ -275,8 +315,9 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     final fbUser = fb_auth.FirebaseAuth.instance.currentUser;
     if (fbUser == null) return null;
 
-    final freshToken = await fbUser.getIdToken();
-    _dioClient.setToken(freshToken ?? token);
+    final idToken = await fbUser.getIdToken() ?? token ?? '';
+    if (idToken.isEmpty) return null;
+    _dioClient.setToken(idToken);
 
     final fallback = AuthUser(
       id: fbUser.uid,
@@ -624,17 +665,18 @@ class ProductionPushNotificationAdapter implements PushNotificationAdapter {
   String get adapterLabel => 'Firebase Cloud Messaging';
 
   @override
-  Future<String?> requestDeviceToken() async {
-    if (!AppConfig.hasFirebaseWebOptions) return null;
+  Stream<String> get onTokenRefresh =>
+      FcmNotificationService.instance.onTokenRefresh;
 
-    await FirebaseMessaging.instance.requestPermission();
-
-    return FirebaseMessaging.instance.getToken();
-  }
+  @override
+  Future<String?> requestDeviceToken() =>
+      FcmNotificationService.instance.getDeviceToken();
 
   @override
   Future<void> dispatchNotification(NotificationItem item) async {
-    // Dispatched server-side via Firebase Admin SDK in production.
+    throw UnsupportedError(
+      'Push delivery is server-side; no backend dispatch endpoint is configured.',
+    );
   }
 
   @override
@@ -642,7 +684,9 @@ class ProductionPushNotificationAdapter implements PushNotificationAdapter {
         name: 'Push Notifications (FCM)',
         modeLabel: 'Production Adapter',
         isSimulated: false,
-        isHealthy: AppConfig.hasFirebaseWebOptions,
-        detail: 'Configured for live FCM topic & user push delivery.',
+        isHealthy: AppConfig.isAndroid && fb_core.Firebase.apps.isNotEmpty,
+        detail: AppConfig.isAndroid && fb_core.Firebase.apps.isNotEmpty
+            ? 'Firebase is initialized for Android FCM.'
+            : 'Android Firebase initialization is required for FCM.',
       );
 }

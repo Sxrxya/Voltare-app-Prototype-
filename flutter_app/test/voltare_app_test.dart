@@ -48,6 +48,26 @@ void main() {
       }
     });
 
+    test('Dedicated demo admin sign-in rejects non-administrator accounts',
+        () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      final adminSuccess = await container
+          .read(authProvider.notifier)
+          .signInAsAdmin('admin@voltare.example', DemoDatabase.demoPassword);
+      expect(adminSuccess, isTrue);
+      expect(container.read(authProvider).user?.role, UserRole.superAdmin);
+
+      await container.read(authProvider.notifier).signOut();
+      final candidateSuccess = await container
+          .read(authProvider.notifier)
+          .signInAsAdmin(
+              'candidate@voltare.example', DemoDatabase.demoPassword);
+      expect(candidateSuccess, isFalse);
+      expect(container.read(authProvider).isAuthenticated, isFalse);
+    });
+
     test('Demo OTP 123456 succeeds and invalid OTP fails', () async {
       final container = ProviderContainer();
       addTearDown(container.dispose);
@@ -328,7 +348,7 @@ void main() {
     );
 
     testWidgets(
-      'College and Super Admin portals render cleanly at 360x740 without layout overflow',
+      'College portal renders at 360x740 and the Admin portal is blocked on mobile',
       (tester) async {
         tester.view.physicalSize = const Size(360, 740);
         tester.view.devicePixelRatio = 1.0;
@@ -371,10 +391,9 @@ void main() {
         await tester.tap(find.text('admin@voltare.example'));
         await tester.pumpAndSettle();
 
-        expect(find.text('Open Roles'), findsOneWidget);
-        await tester.tap(find.text('Colleges').last);
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Sync & Backup').last);
+        expect(find.text('Admin dashboard is web-only'), findsOneWidget);
+        expect(find.text('Open Roles'), findsNothing);
+        await tester.tap(find.text('Sign out'));
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
