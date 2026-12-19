@@ -4,6 +4,10 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const { config, validateEnv } = require('./config/env');
 const jobsRouter = require('./routes/jobs');
+const profileRouter = require('./routes/profile');
+const applicationsRouter = require('./routes/applications');
+const vciRouter = require('./routes/vci');
+const teableAdminRouter = require('./routes/teableAdmin');
 const { adminRouter } = require('./routes/admin');
 const { profilesRouter } = require('./routes/profiles');
 const { deviceTokensRouter } = require('./routes/deviceTokens');
@@ -35,19 +39,27 @@ function createApp() {
     })
   );
 
-  app.use(express.json({ limit: '256kb' }));
+  app.use(express.json({ limit: '8mb' }));
 
   app.get('/health', (_req, res) => {
     res.json({
       status: 'ok',
-      mode: 'read_only',
+      mode: 'read_write',
       collection: config.wixCollection,
       firebaseProjectId: config.firebaseProjectId,
+      teableConfigured: Boolean(
+        (config.teableReadApiToken || config.teableApiToken) &&
+          config.teableTableAppAccounts
+      ),
       adminApi: 'firebase_admin_credentials_required',
     });
   });
 
   app.use('/api', jobsRouter);
+  app.use('/api', profileRouter);
+  app.use('/api', applicationsRouter);
+  app.use('/api', vciRouter);
+  app.use('/api', teableAdminRouter);
   app.use('/api', profilesRouter);
   app.use('/api', deviceTokensRouter);
   app.use('/api', adminRouter);

@@ -1,0 +1,229 @@
+const fs = require('fs');
+const path = require('path');
+const { teableRequest } = require('./teableHttp');
+
+const DEFAULT_CACHE_TTL_MS = 30000;
+const tableCache = new Map();
+
+function getCacheEntry(key) {
+  const entry = tableCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    tableCache.delete(key);
+    return null;
+  }
+  return entry.value;
+}
+
+function setCacheEntry(key, value, ttlMs = DEFAULT_CACHE_TTL_MS) {
+  tableCache.set(key, { value, expiresAt: Date.now() + ttlMs });
+}
+
+function invalidateTableCache(tableId) {
+  for (const key of tableCache.keys()) {
+    if (key.startsWith(`${tableId}:`)) {
+      tableCache.delete(key);
+    }
+  }
+}
+
+function appendTeableAuditLog({ actor, action, tableId, recordId, detail }) {
+  try {
+    const logDir = path.resolve(__dirname, '../../../logs');
+    fs.mkdirSync(logDir, { recursive: true });
+    const entry = {
+      timestamp: new Date().toISOString(),
+      actorUid: actor?.uid || null,
+      actorEmail: actor?.email || null,
+      actorRole: actor?.role || null,
+      action,
+      tableId,
+      recordId: recordId || null,
+      detail: detail || null,
+    };
+    fs.appendFileSync(path.join(logDir, 'teable_audit.jsonl'), `${JSON.stringify(entry)}\n`);
+  } catch (err) {
+    console.error('[TEABLE-AUDIT] Failed to append audit log:', err.message);
+  }
+}
+
+async function queryRecords(
+  tableId,
+  {
+    take = 100,
+    skip = 0,
+    filter,
+    orderBy,
+    search,
+    viewId,
+    fieldKeyType = 'name',
+    forceRefresh = false,
+    cacheTtlMs = DEFAULT_CACHE_TTL_MS,
+  } = {}
+) {
+  const params = new URLSearchParams();
+  params.set('take', String(take));
+  params.set('skip', String(skip));
+  params.set('fieldKeyType', fieldKeyType);
+  if (viewId) params.set('viewId', viewId);
+  if (filter) params.set('filter', typeof filter === 'string' ? filter : JSON.stringify(filter));
+  if (orderBy) params.set('orderBy', typeof orderBy === 'string' ? orderBy : JSON.stringify(orderBy));
+  if (search) {
+    const searchVal = Array.isArray(search) ? JSON.stringify(search) : String(search);
+    params.set('search', searchVal);
+  }
+
+  const cacheKey = `${tableId}:${params.toString()}`;
+  if (!forceRefresh) {
+    const cached = getCacheEntry(cacheKey);
+    if (cached) return cached;
+  }
+
+  const data = await teableRequest(`/table/${encodeURIComponent(tableId)}/record?${params.toString()}`, {
+    method: 'GET',
+    mode: 'read',
+  });
+  const records = Array.isArray(data.records) ? data.records : [];
+  const result = {
+    records,
+    offset: data.offset || skip + records.length,
+    total: typeof data.total === 'number' ? data.total : undefined,
+  };
+  setCacheEntry(cacheKey, result, cacheTtlMs);
+  return result;
+}
+
+async function fetchAllRecords(
+  tableId,
+  {
+    filter,
+    orderBy,
+    search,
+    viewId,
+    fieldKeyType = 'name',
+    pageSize = 200,
+    maxPages = 50,
+    forceRefresh = false,
+  } = {}
+) {
+  const all = [];
+  let skip = 0;
+  for (let p = 0; p < maxPages; p++) {
+    const page = await queryRecords(tableId, {
+      take: pageSize,
+      skip,
+      filter,
+      orderBy,
+      search,
+      viewId,
+      fieldKeyType,
+      forceRefresh,
+    });
+    all.push(...page.records);
+    if (page.records.length < pageSize) break;
+    skip += page.records.length;
+  }
+  return all;
+}
+
+async function getRecord(tableId, recordId, { fieldKeyType = 'name' } = {}) {
+  return teableRequest(
+    `/table/${encodeURIComponent(tableId)}/record/${encodeURIComponent(recordId)}?fieldKeyType=${encodeURIComponent(fieldKeyType)}`,
+    { method: 'GET', mode: 'read' }
+  );
+}
+
+async function createRecords(
+  tableId,
+  records,
+  { fieldKeyType = 'name', typecast = true, actor = null } = {}
+) {
+  const body = await teableRequest(`/table/${encodeURIComponent(tableId)}/record`, {
+    method: 'POST',
+    mode: 'write',
+    body: {
+      fieldKeyType,
+      typecast,
+      records: records.map((fields) => (fields && fields.fields ? fields : { fields })),
+    },
+  });
+  invalidateTableCache(tableId);
+  const created = Array.isArray(body.records) ? body.records : [];
+  appendTeableAuditLog({
+    actor,
+    action: 'CREATE_RECORDS',
+    tableId,
+    recordId: created.map((r) => r.id).join(','),
+    detail: { count: created.length },
+  });
+  return created;
+}
+
+async function updateRecord(
+  tableId,
+  recordId,
+  fields,
+  { fieldKeyType = 'name', typecast = true, actor = null } = {}
+) {
+  const updated = await teableRequest(
+    `/table/${encodeURIComponent(tableId)}/record/${encodeURIComponent(recordId)}`,
+    {
+      method: 'PATCH',
+      mode: 'write',
+      body: {
+        fieldKeyType,
+        typecast,
+        record: { fields },
+      },
+    }
+  );
+  invalidateTableCache(tableId);
+  appendTeableAuditLog({
+    actor,
+    action: 'UPDATE_RECORD',
+    tableId,
+    recordId,
+    detail: { updatedKeys: Object.keys(fields || {}) },
+  });
+  return updated;
+}
+
+async function uploadAttachment(
+  tableId,
+  recordId,
+  fieldId,
+  { fileName, mimeType, buffer, actor = null }
+) {
+  const form = new FormData();
+  const blob = new Blob([buffer], { type: mimeType || 'application/octet-stream' });
+  form.append('file', blob, fileName);
+
+  const result = await teableRequest(
+    `/table/${encodeURIComponent(tableId)}/record/${encodeURIComponent(recordId)}/${encodeURIComponent(fieldId)}/uploadAttachment`,
+    {
+      method: 'POST',
+      mode: 'write',
+      body: form,
+      timeoutMs: 20000,
+    }
+  );
+  invalidateTableCache(tableId);
+  appendTeableAuditLog({
+    actor,
+    action: 'UPLOAD_ATTACHMENT',
+    tableId,
+    recordId,
+    detail: { fieldId, fileName, sizeBytes: buffer.length },
+  });
+  return result;
+}
+
+module.exports = {
+  queryRecords,
+  fetchAllRecords,
+  getRecord,
+  createRecords,
+  updateRecord,
+  uploadAttachment,
+  invalidateTableCache,
+};

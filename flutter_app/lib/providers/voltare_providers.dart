@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/config/app_config.dart';
@@ -596,6 +597,29 @@ class AuthController extends StateNotifier<AuthSessionState> {
     state = state.copyWith(user: current.copyWith(clearResume: true));
   }
 
+  Future<void> uploadProfilePicture({
+    required String fileName,
+    required String mimeType,
+    required Uint8List bytes,
+  }) async {
+    final current = state.user;
+    if (current == null) return;
+    if (!AppConfig.demoMode && AppConfig.hasBackendUrl) {
+      final res = await _repo.dioClient.raw.post<Map<String, dynamic>>(
+        '/api/profile/avatar',
+        data: {
+          'fileName': fileName,
+          'mimeType': mimeType,
+          'contentBase64': base64Encode(bytes),
+        },
+      );
+      final userJson = res.data?['user'] as Map<String, dynamic>?;
+      if (userJson != null) {
+        state = state.copyWith(user: AuthUser.fromJson(userJson));
+      }
+    }
+  }
+
   Future<void> signOut() async {
     await _unregisterDeviceTokenOnLogout();
     await _tokenRefreshSub?.cancel();
@@ -812,6 +836,7 @@ class VoltareDataController extends StateNotifier<VoltareDataState> {
   Future<ApplicationRecord> submitApplication(
     JobRecord job, {
     String submissionSource = 'native',
+    Map<String, dynamic>? form,
   }) async {
     final user = _ref.read(authProvider).user;
     if (user == null) {
@@ -821,6 +846,7 @@ class VoltareDataController extends StateNotifier<VoltareDataState> {
       candidate: user,
       job: job,
       submissionSource: submissionSource,
+      form: form,
     );
     await refreshAll();
     return rec;

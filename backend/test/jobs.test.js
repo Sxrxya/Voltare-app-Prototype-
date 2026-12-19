@@ -1,6 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { mapWixItemToJobRecord, parseRichTextJd } = require('../src/services/jobMapper');
+const {
+  mapWixItemToJobRecord,
+  mapJobRecordToWixFields,
+  parseRichTextJd,
+} = require('../src/services/jobMapper');
 const { createApp } = require('../src/server');
 
 test('parseRichTextJd preserves headings and bullets from Wix HTML', () => {
@@ -55,7 +59,7 @@ test('Express app enforces Firebase auth on /api/jobs and exposes /health', asyn
     assert.equal(healthRes.status, 200);
     const healthJson = await healthRes.json();
     assert.equal(healthJson.status, 'ok');
-    assert.equal(healthJson.mode, 'read_only');
+    assert.equal(healthJson.mode, 'read_write');
 
     const unauthRes = await fetch(`http://127.0.0.1:${port}/api/jobs`);
     assert.equal(unauthRes.status, 401);
@@ -69,4 +73,30 @@ test('Express app enforces Firebase auth on /api/jobs and exposes /health', asyn
   } finally {
     server.close();
   }
+});
+
+test('mapJobRecordToWixFields preserves system fields and formats rich text JD', () => {
+  const wixFields = mapJobRecordToWixFields(
+    {
+      jobId: 'VOL_2026_9999',
+      jobTitle: 'Backend Engineer',
+      location: 'Bengaluru',
+      domain: 'Engineering',
+      jobType: 'Full-time',
+      summary: 'Build scalable APIs.',
+      sections: [{ title: 'Responsibilities', bullets: ['Design REST services'] }],
+      applyLink: 'https://forms.fillout.com/t/example',
+    },
+    {
+      _id: 'old-id',
+      _slug: 'old-slug',
+      _pageLink_711mv4f: '/jobs/old-slug',
+    }
+  );
+  assert.equal(wixFields._id, undefined);
+  assert.equal(wixFields._slug, undefined);
+  assert.equal(wixFields._pageLink_711mv4f, undefined);
+  assert.equal(wixFields.job_title, 'Backend Engineer');
+  assert.ok(wixFields.full_jd_display.includes('RESPONSIBILITIES'));
+  assert.ok(wixFields.full_jd_display.includes('- Design REST services'));
 });

@@ -114,6 +114,7 @@ async function verifyFirebaseIdToken(token) {
   return {
     uid: payload.sub,
     email: payload.email || '',
+    name: payload.name || '',
     role: payload.role,
     name: payload.name || '',
     email_verified: payload.email_verified === true,
@@ -196,6 +197,7 @@ async function requireFirebaseAuth(req, res, next) {
       uid: decoded.uid,
       email,
       emailVerified: decoded.email_verified === true,
+      name: decoded.name || '',
       role: resolveServerRole(decoded),
       fullName: decoded.name || '',
     };

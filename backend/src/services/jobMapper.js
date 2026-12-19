@@ -153,8 +153,68 @@ function mapWixItemToJobRecord(item) {
   };
 }
 
+function escapeHtml(text) {
+  return String(text || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function buildRichTextJdHtml({ summary = '', sections = [] }) {
+  const blocks = [];
+  const trimmedSummary = String(summary || '').trim();
+  if (trimmedSummary) {
+    for (const para of trimmedSummary.split(/\n{2,}/)) {
+      const clean = para.trim();
+      if (clean) blocks.push(`<p class="font_7">${escapeHtml(clean)}</p>`);
+    }
+  }
+  for (const sec of sections || []) {
+    const title = String(sec.title || '').trim();
+    const bullets = Array.isArray(sec.bullets) ? sec.bullets : [];
+    if (title) {
+      blocks.push('<p class="font_7"><br></p>');
+      blocks.push(`<p class="font_7">${escapeHtml(title.toUpperCase())}</p>`);
+    }
+    for (const b of bullets) {
+      const clean = String(b || '').trim();
+      if (clean) blocks.push(`<p class="font_7">- ${escapeHtml(clean)}</p>`);
+    }
+  }
+  return blocks.join('\n');
+}
+
+function mapJobRecordToWixFields(input, existing = null) {
+  const merged = { ...(existing || {}) };
+  if (input.jobId !== undefined) merged.job_id = String(input.jobId).trim();
+  if (input.jobTitle !== undefined) merged.job_title = String(input.jobTitle).trim();
+  if (input.location !== undefined) merged.location = String(input.location).trim();
+  if (input.domain !== undefined) merged.domain = String(input.domain).trim();
+  if (input.jobType !== undefined) merged.job_type = String(input.jobType).trim();
+  if (input.applyLink !== undefined) merged.applyLink = String(input.applyLink).trim();
+
+  if (input.summary !== undefined || input.sections !== undefined) {
+    merged.full_jd_display = buildRichTextJdHtml({
+      summary: input.summary ?? '',
+      sections: input.sections ?? [],
+    });
+  }
+
+  // Never overwrite Wix system/page fields during updates
+  delete merged._id;
+  delete merged._createdDate;
+  delete merged._updatedDate;
+  delete merged._owner;
+  delete merged._slug;
+  delete merged._pageLink_711mv4f;
+  return merged;
+}
+
 module.exports = {
   mapWixItemToJobRecord,
+  mapJobRecordToWixFields,
+  buildRichTextJdHtml,
   parseRichTextJd,
   isSafeApplyUrl,
   extractIsoDate,

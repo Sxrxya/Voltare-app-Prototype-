@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -37,7 +38,12 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
     final nameCtrl = TextEditingController(text: user.fullName);
     final emailCtrl = TextEditingController(text: user.email);
     final phoneCtrl = TextEditingController(text: user.phone);
-    final linkedinCtrl = TextEditingController(text: user.linkedinUrl ?? '');
+    final registrationCtrl = TextEditingController();
+    final collegeCtrl = TextEditingController(text: user.collegeName ?? '');
+    final degreeCtrl = TextEditingController();
+    final role2Ctrl = TextEditingController();
+    final role3Ctrl = TextEditingController();
+    bool disclaimerAccepted = false;
     String? pickedFileName = user.resumeName;
     Uint8List? pickedBytes;
     String pickedMime = 'application/pdf';
@@ -107,6 +113,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
                     const SizedBox(height: 10),
                     TextField(
                       controller: emailCtrl,
+                      readOnly: true,
                       keyboardType: TextInputType.emailAddress,
                       decoration: const InputDecoration(
                         hintText: 'Email Address',
@@ -133,18 +140,17 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    TextField(
-                      controller: linkedinCtrl,
-                      decoration: const InputDecoration(
-                        hintText: 'LinkedIn Profile URL',
-                        prefixIcon: Icon(
-                          Icons.link_rounded,
-                          size: 18,
-                          color: VoltareColors.maroon,
-                        ),
-                        fillColor: Colors.white,
-                      ),
-                    ),
+                    TextField(controller: registrationCtrl, decoration: const InputDecoration(hintText: 'Registration Number', fillColor: Colors.white)),
+                    const SizedBox(height: 10),
+                    TextField(controller: collegeCtrl, decoration: const InputDecoration(hintText: 'College Name', fillColor: Colors.white)),
+                    const SizedBox(height: 10),
+                    TextField(controller: degreeCtrl, decoration: const InputDecoration(hintText: 'Degree', fillColor: Colors.white)),
+                    const SizedBox(height: 10),
+                    Text('Preferred Role 1: ${job.jobTitle} (${job.jobId})'),
+                    const SizedBox(height: 10),
+                    TextField(controller: role2Ctrl, decoration: const InputDecoration(hintText: 'Preferred Role 2 (Job ID, optional)', fillColor: Colors.white)),
+                    const SizedBox(height: 10),
+                    TextField(controller: role3Ctrl, decoration: const InputDecoration(hintText: 'Preferred Role 3 (Job ID, optional)', fillColor: Colors.white)),
                     const SizedBox(height: 14),
                     Text(
                       'Resume (PDF only)',
@@ -231,27 +237,32 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
                       ),
                     ),
                     const SizedBox(height: 18),
+                    CheckboxListTile(value: disclaimerAccepted, onChanged: (value) => setSheetState(() => disclaimerAccepted = value ?? false), title: const Text('I confirm that the information provided is accurate and consent to its use for recruitment.')),
                     ElevatedButton(
                       onPressed: _submitting
                           ? null
                           : () async {
+                              if (nameCtrl.text.trim().isEmpty || registrationCtrl.text.trim().isEmpty ||
+                                  phoneCtrl.text.trim().isEmpty || collegeCtrl.text.trim().isEmpty ||
+                                  degreeCtrl.text.trim().isEmpty || !disclaimerAccepted || pickedBytes == null) {
+                                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Complete all required fields, attach a resume, and accept the disclaimer.')));
+                                return;
+                              }
                               setState(() => _submitting = true);
                               try {
-                                if (pickedBytes != null &&
-                                    pickedFileName != null) {
-                                  await ref
-                                      .read(authProvider.notifier)
-                                      .uploadResume(
-                                        fileName: pickedFileName!,
-                                        mimeType: pickedMime,
-                                        bytes: pickedBytes!,
-                                      );
-                                }
                                 await ref
                                     .read(voltareDataProvider.notifier)
                                     .submitApplication(
                                       job,
                                       submissionSource: 'native',
+                                      form: {
+                                        'name': nameCtrl.text.trim(), 'registrationNumber': registrationCtrl.text.trim(),
+                                        'phone': phoneCtrl.text.trim(), 'collegeName': collegeCtrl.text.trim(),
+                                        'degree': degreeCtrl.text.trim(),
+                                        'preferredRoleJobIds': [job.jobId, role2Ctrl.text.trim(), role3Ctrl.text.trim()].where((id) => id.isNotEmpty).toList(),
+                                        'disclaimerAccepted': disclaimerAccepted,
+                                        'resume': {'fileName': pickedFileName, 'mimeType': pickedMime, 'contentBase64': base64Encode(pickedBytes!)},
+                                      },
                                     );
                                 if (ctx.mounted) Navigator.of(ctx).pop();
                                 if (mounted) {
@@ -285,7 +296,11 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
     nameCtrl.dispose();
     emailCtrl.dispose();
     phoneCtrl.dispose();
-    linkedinCtrl.dispose();
+    registrationCtrl.dispose();
+    collegeCtrl.dispose();
+    degreeCtrl.dispose();
+    role2Ctrl.dispose();
+    role3Ctrl.dispose();
   }
 
   Future<void> _launchFillout(JobRecord job) async {
@@ -327,9 +342,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
     );
     if (confirm == true && mounted) {
       try {
-        await ref
-            .read(voltareDataProvider.notifier)
-            .submitApplication(job, submissionSource: 'fillout_external');
+        await ref.read(voltareDataProvider.notifier).refreshAll();
         if (mounted) {
           setState(() => _showSuccessScreen = true);
         }

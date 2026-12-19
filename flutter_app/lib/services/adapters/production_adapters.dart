@@ -90,6 +90,20 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     }
   }
 
+  Future<AuthUser> _syncProfileWithBackend(AuthUser fallback) async {
+    if (!AppConfig.hasBackendUrl) return fallback;
+    try {
+      final res = await _dioClient.raw.get<Map<String, dynamic>>('/api/profile');
+      final userJson = res.data?['user'] as Map<String, dynamic>?;
+      if (userJson != null) {
+        return AuthUser.fromJson(userJson);
+      }
+    } catch (_) {
+      // Keep Firebase fallback user if backend profile sync is unavailable
+    }
+    return fallback;
+  }
+
   @override
   Future<AuthSessionResult> signInWithEmail({
     required String email,
@@ -103,11 +117,8 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     );
 
     final fbUser = cred.user;
-
     if (fbUser == null) {
-      throw AppSessionException(
-        'Firebase sign-in returned no user.',
-      );
+      throw AppSessionException('Firebase sign-in returned no user.');
     }
 
     return _sessionForFirebaseUser(fbUser);
@@ -614,24 +625,16 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     final idToken = await fbUser.getIdToken() ?? token ?? '';
     if (idToken.isEmpty) return null;
     _dioClient.setToken(idToken);
-    if (AppConfig.hasBackendUrl) {
-      final response = await _dioClient.raw.get<Map<String, dynamic>>(
-        '/api/profile',
-      );
-      final userJson = response.data?['user'] as Map<String, dynamic>?;
-      if (userJson == null) {
-        throw AppSessionException('The backend returned no user profile.');
-      }
-      return AuthUser.fromJson(userJson);
-    }
 
-    return AuthUser(
+    final fallback = AuthUser(
       id: fbUser.uid,
       email: fbUser.email ?? '',
       role: UserRole.candidate,
       fullName: fbUser.displayName ?? 'Candidate',
       phone: fbUser.phoneNumber ?? '',
     );
+
+    return _syncProfileWithBackend(fallback);
   }
 
   @override
@@ -695,20 +698,38 @@ class ProductionWixCmsAdapter implements JobsCmsAdapter {
         'API_BASE_URL is required in Production Mode to fetch live Wix CMS jobs.',
       );
     }
-    final res = await _dioClient.raw.get<Map<String, dynamic>>(
-      '/api/jobs',
-      queryParameters: {
-        'limit': 50,
-        if (includeClosed) 'includeClosed': 'true',
-      },
-    );
+    const pageLimit = 100;
+    var offset = 0;
+    var hasMore = true;
+    final allJobs = <JobRecord>[];
 
-    final rawItems = res.data?['items'] as List<dynamic>? ?? [];
+    while (hasMore) {
+      final res = await _dioClient.raw.get<Map<String, dynamic>>(
+        '/api/jobs',
+        queryParameters: {
+          'limit': pageLimit,
+          'offset': offset,
+          if (includeClosed) 'includeClosed': 'true',
+        },
+      );
+      final data = res.data ?? const <String, dynamic>{};
+      final rawItems = data['items'] as List<dynamic>? ?? const [];
+      final batch = rawItems
+          .whereType<Map<String, dynamic>>()
+          .map(JobRecord.fromJson)
+          .toList();
+      allJobs.addAll(batch);
 
-    return rawItems
-        .whereType<Map<String, dynamic>>()
-        .map(JobRecord.fromJson)
-        .toList();
+      final serverHasMore = data['hasMore'] as bool?;
+      if (serverHasMore != null) {
+        hasMore = serverHasMore && batch.isNotEmpty;
+      } else {
+        hasMore = batch.length >= pageLimit;
+      }
+      offset += batch.length;
+    }
+
+    return allJobs;
   }
 
   @override

@@ -1,0 +1,2696 @@
+{
+  "discoveredAt": "2026-12-18T11:28:02.857Z",
+  "baseUrl": "https://app.teable.ai",
+  "spaces": [],
+  "bases": [
+    {
+      "id": "bse38Z4EtJctTvvPQcl",
+      "name": "APP",
+      "spaceId": "spcuvENXvS7Qsi0JNHZ",
+      "tables": [
+        {
+          "id": "tbljkkKvmd3BdKTuXA0",
+          "name": "app_accounts",
+          "dbTableName": "bse38Z4EtJctTvvPQcl.tbljkkKvmd3BdKTuXA0",
+          "views": [
+            {
+              "id": "viwrStxZ1ZUuF7W9onI",
+              "name": "Grid view",
+              "type": "grid"
+            }
+          ],
+          "fields": [
+            {
+              "id": "fldX7y32q8dr4HPAAfo",
+              "name": "firebase_uid",
+              "type": "singleLineText",
+              "isPrimary": true,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldov2TcVudVnoFQM49",
+              "name": "email",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldmg4aRYhgGGaUWNCO",
+              "name": "role",
+              "type": "singleSelect",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false,
+              "choices": [
+                "candidate",
+                "college",
+                "recruiter",
+                "superAdmin"
+              ]
+            },
+            {
+              "id": "fldfZScWlBkwVCyDqLr",
+              "name": "full_name",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldvBpjc7mJ7PD6QXYp",
+              "name": "phone",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldWu789uNoSREKR6lw",
+              "name": "profile_pic",
+              "type": "attachment",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldf3Wh3FPvKUrzg5dd",
+              "name": "college_name",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldEoZ2DZiwoXNKChGr",
+              "name": "department",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldZLwNxIYXvjHjxn3N",
+              "name": "graduation_year",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldgcsTJaRHcQyWV5Jp",
+              "name": "linkedin_url",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldcOKbkWFSZ2Jt3P2u",
+              "name": "skills",
+              "type": "longText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldbwY9bQ8eNpnpI6yE",
+              "name": "resume",
+              "type": "attachment",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldiOU0MSQDmCRdSTNO",
+              "name": "has_completed_vci",
+              "type": "checkbox",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            }
+          ],
+          "relationships": [],
+          "lookups": [],
+          "formulas": [],
+          "attachments": [
+            {
+              "fieldId": "fldWu789uNoSREKR6lw",
+              "name": "profile_pic"
+            },
+            {
+              "fieldId": "fldbwY9bQ8eNpnpI6yE",
+              "name": "resume"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bsesUY9Q271AsPSQxd9",
+      "name": "Application DataBase",
+      "spaceId": "spcuvENXvS7Qsi0JNHZ",
+      "tables": [
+        {
+          "id": "tblOQzfqKH2JZ30Tbpy",
+          "name": "Applications",
+          "dbTableName": "bsesUY9Q271AsPSQxd9.tblOQzfqKH2JZ30Tbpy",
+          "views": [
+            {
+              "id": "viwh88VTlNh2TzB5Gaj",
+              "name": "Grid view",
+              "type": "grid"
+            },
+            {
+              "id": "viwL0fM0NEU1OnkELDb",
+              "name": "Content Creator",
+              "type": "grid"
+            },
+            {
+              "id": "viwJywohzTE6x09Bml5",
+              "name": "Mechanical Engineering",
+              "type": "grid"
+            },
+            {
+              "id": "viwSYJw4VzgC9I8XyFn",
+              "name": "Maintenance Engineer",
+              "type": "grid"
+            }
+          ],
+          "fields": [
+            {
+              "id": "fldeJ6pPQY011F0kbP9",
+              "name": "Name",
+              "type": "formula",
+              "isPrimary": true,
+              "isLookup": false,
+              "isComputed": true,
+              "notNull": false,
+              "unique": false,
+              "formula": {
+                "expression": "{fldl9TO1q70bMSV2o8k}"
+              }
+            },
+            {
+              "id": "fldTHGnf7WgoimKznDD",
+              "name": "Roles",
+              "type": "link",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false,
+              "link": {
+                "relationship": "manyOne",
+                "foreignTableId": "tblbZoYPRJX9a974Ksn",
+                "symmetricFieldId": "fldsnuw73KZXBlLA3CS",
+                "isOneWay": false
+              }
+            },
+            {
+              "id": "flde5IBtZLaeLfvj3db",
+              "name": "Assigned To Screen",
+              "type": "user",
+              "isPrimary": false,
+              "isLookup": true,
+              "isComputed": true,
+              "notNull": false,
+              "unique": false,
+              "lookup": {
+                "foreignTableId": "tblbUWLPd10UbY025q0",
+                "linkFieldId": "fldl9TO1q70bMSV2o8k",
+                "lookupFieldId": "fld9EIuRJYwdWCMik56"
+              }
+            },
+            {
+              "id": "fldgso6B4Bau7OkCgV0",
+              "name": "Resume",
+              "type": "attachment",
+              "isPrimary": false,
+              "isLookup": true,
+              "isComputed": true,
+              "notNull": false,
+              "unique": false,
+              "lookup": {
+                "foreignTableId": "tblbUWLPd10UbY025q0",
+                "linkFieldId": "fldl9TO1q70bMSV2o8k",
+                "lookupFieldId": "fld7E5bV6im7nC1Iu8i"
+              }
+            },
+            {
+              "id": "fld5k8h2L7Chqv1RvVH",
+              "name": "Resume Flag",
+              "type": "singleSelect",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false,
+              "choices": [
+                "Yes"
+              ]
+            },
+            {
+              "id": "fld6pZElN5DgoTIWAM6",
+              "name": "Screening Decision",
+              "type": "singleSelect",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false,
+              "choices": [
+                "Rejected",
+                "BackUp",
+                "Selected"
+              ]
+            },
+            {
+              "id": "fldA1oorJmXejYa10gK",
+              "name": "Stages",
+              "type": "singleSelect",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false,
+              "choices": [
+                "Screening",
+                "Round 1",
+                "Round 2"
+              ]
+            },
+            {
+              "id": "fldQZWT9T54ue2Sc5o2",
+              "name": "Interviewer 1",
+              "type": "user",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldkJkOoBSLtfF5ErOG",
+              "name": "Interviewer 2",
+              "type": "user",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldGyNBNbOqC7ZIts9c",
+              "name": "Round 1 Result",
+              "type": "singleSelect",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false,
+              "choices": [
+                "Selected",
+                "Rejected"
+              ]
+            },
+            {
+              "id": "fldBj2gdroUrvYLrAza",
+              "name": "Round 2 Result",
+              "type": "singleSelect",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false,
+              "choices": [
+                "Selected",
+                "Rejected"
+              ]
+            },
+            {
+              "id": "fldkzG5CcaMYAGRWGhu",
+              "name": "Remarks On Candidate",
+              "type": "longText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldLGesjWSXcVoAvu2b",
+              "name": "Application Remark",
+              "type": "longText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldmK1cj5kNZN0XuzaE",
+              "name": "Application_ID",
+              "type": "autoNumber",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": true,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldl9TO1q70bMSV2o8k",
+              "name": "Candidate",
+              "type": "link",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false,
+              "link": {
+                "relationship": "manyOne",
+                "foreignTableId": "tblbUWLPd10UbY025q0",
+                "symmetricFieldId": "fldqfXp36f90lZjpj3y",
+                "isOneWay": false
+              }
+            },
+            {
+              "id": "fldKPpecL7TZ7ivFUWF",
+              "name": "Leadership - Screening (Max 2.5)",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldeMPh5FfrUAHhXmrj",
+              "name": "Professionalism - Screening (Max 2)",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fld16yXto626kg89enb",
+              "name": "Skills - Screening (Max 8)",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fld6qQyIl446ztXdPnH",
+              "name": "Role Fit - Screening (Max 4)",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fld9nhrUY96tXgBT4i8",
+              "name": "Academic - Screening (Max 10)",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldXA3BV57BfZH5iYC1",
+              "name": "Experience - Screening (Max 4)",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fld8pwvmn00ur787wFR",
+              "name": "Projects - Screening (Max 3)",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldtabYzexVeyTQ0a6o",
+              "name": "Unique ID",
+              "type": "formula",
+              "isPrimary": false,
+              "isLookup": true,
+              "isComputed": true,
+              "notNull": false,
+              "unique": false,
+              "lookup": {
+                "foreignTableId": "tblbUWLPd10UbY025q0",
+                "linkFieldId": "fldl9TO1q70bMSV2o8k",
+                "lookupFieldId": "fldw9AAsR5vj14fJJDq"
+              },
+              "formula": {
+                "expression": null
+              }
+            },
+            {
+              "id": "fldL93o9Us7adQ6stsX",
+              "name": "Names",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": true,
+              "isComputed": true,
+              "notNull": true,
+              "unique": false,
+              "lookup": {
+                "foreignTableId": "tblbUWLPd10UbY025q0",
+                "linkFieldId": "fldl9TO1q70bMSV2o8k",
+                "lookupFieldId": "fld4fN9oqdDwI0zkRl1"
+              }
+            },
+            {
+              "id": "fldw3QYV88RTG7Ddl3k",
+              "name": "Email",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": true,
+              "isComputed": true,
+              "notNull": false,
+              "unique": false,
+              "lookup": {
+                "foreignTableId": "tblbUWLPd10UbY025q0",
+                "linkFieldId": "fldl9TO1q70bMSV2o8k",
+                "lookupFieldId": "fldYJcE9XsUcYV5nyJQ"
+              }
+            },
+            {
+              "id": "fld0Fcz8LsN3HOHlYXp",
+              "name": "College Name",
+              "type": "singleSelect",
+              "isPrimary": false,
+              "isLookup": true,
+              "isComputed": true,
+              "notNull": false,
+              "unique": false,
+              "choices": [
+                "IITM",
+                "SREC",
+                "ANNU",
+                "SRMC",
+                "VELT",
+                "GJEC",
+                "GSBT",
+                "SRMR",
+                "AVKC",
+                "SSNU",
+                "VITU",
+                "ADEC",
+                "JCOE",
+                "GKMC",
+                "ASET",
+                "NNCT",
+                "RLSB",
+                "SSMU",
+                "ANMU",
+                "IND",
+                "SLMC",
+                "KCGC",
+                "TGIT",
+                "SAEC",
+                "CIET",
+                "KCOT",
+                "RCOE",
+                "KCLAS",
+                "SIET",
+                "AVSE",
+                "NPRC",
+                "ASIM",
+                "RPIT",
+                "TNCO",
+                "RIOT",
+                "SIST",
+                "VTU",
+                "VTMT",
+                "VTHT",
+                "GESR",
+                "VTRSA",
+                "PPGC",
+                "HIST",
+                "EASA"
+              ],
+              "lookup": {
+                "foreignTableId": "tblbUWLPd10UbY025q0",
+                "linkFieldId": "fldl9TO1q70bMSV2o8k",
+                "lookupFieldId": "fldH3OH8JVWagOFTK8y"
+              }
+            },
+            {
+              "id": "fldkU7G124Qo9ang6Pe",
+              "name": "Department",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": true,
+              "isComputed": true,
+              "notNull": false,
+              "unique": false,
+              "lookup": {
+                "foreignTableId": "tblbUWLPd10UbY025q0",
+                "linkFieldId": "fldl9TO1q70bMSV2o8k",
+                "lookupFieldId": "fldlonW3XmI88nxZJlK"
+              }
+            },
+            {
+              "id": "fldMz1eu7F0UKRy7zxD",
+              "name": "Interviewer Lead",
+              "type": "user",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldt1LgflbRcNMb6BWO",
+              "name": "AI Score",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldLTr1rp11S8EjFXsQ",
+              "name": "AI Screening Decision",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldcdkYZEtWwvqZwxLE",
+              "name": "AI Feedback",
+              "type": "longText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fld3cIIEQndZNWrn4BA",
+              "name": "Phone No",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": true,
+              "isComputed": true,
+              "notNull": false,
+              "unique": false,
+              "lookup": {
+                "foreignTableId": "tblbUWLPd10UbY025q0",
+                "linkFieldId": "fldl9TO1q70bMSV2o8k",
+                "lookupFieldId": "fldDbBOnKYVJRzVeIoC"
+              }
+            },
+            {
+              "id": "fldEd69l9ida132x2gE",
+              "name": "AI Review Queue",
+              "type": "singleSelect",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false,
+              "choices": [
+                "Needs Human Review",
+                "Shortlist - Spot Check",
+                "Reviewed"
+              ]
+            },
+            {
+              "id": "fldoJHAVXHj7stkpSps",
+              "name": "AI Flags",
+              "type": "multipleSelect",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false,
+              "choices": [
+                "injection_suspected",
+                "parse_low",
+                "evidence_not_found",
+                "must_have_not_met",
+                "hard_rule_failed",
+                "invalid_ai_output",
+                "no_jd_checklist",
+                "overqualified",
+                "keyword_stuffing",
+                "tenure_pattern",
+                "career_gap",
+                "no_agent_results"
+              ]
+            },
+            {
+              "id": "fldwVQyUNGTqrZZGvvr",
+              "name": "AI Must-Haves",
+              "type": "longText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldxqklvV2WGJLqDv7t",
+              "name": "AI Matrix Evidence",
+              "type": "longText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldpOUxYlaDQ0zcPqUu",
+              "name": "AI Gaps",
+              "type": "longText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldJl5h3VNipihSM9Bu",
+              "name": "AI Profile Used",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldCp2fVe5KPDPuAdHn",
+              "name": "AI Run ID",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldTyFCs5hvs6qklMZB",
+              "name": "AI Versions",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldIGbv3FHzl7JDFeAY",
+              "name": "Fillout Submission ID",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldYkAnjWFhLcdMpTzJ",
+              "name": "Human Override Reason",
+              "type": "longText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldPbYLqAbRyKWBBsf5",
+              "name": "AI L · Skills",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldtGMnF05QeCMTYK4j",
+              "name": "AI L · Experience",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldvJhi5TVfboPFGk3U",
+              "name": "AI L · Role fit",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldMZsJzx58sDf7BCDQ",
+              "name": "AI L · Projects",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldNWL7SY2HaQHapiCu",
+              "name": "AI L · Academic",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldaxQBkpNElIDFQxoh",
+              "name": "AI L · Reasoning",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldOrFrCIc1VjIJ5Mzt",
+              "name": "AI L · Communication",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldQ2n0Hr093ZikQGuJ",
+              "name": "AI L · Professionalism",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldZK61TDRmdwj2huDe",
+              "name": "AI L · Leadership",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fld5O8TVHU0dsElasao",
+              "name": "AI L · Aptitude",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldfRwmHTd9r2CZy5B6",
+              "name": "AI Total (33.5)",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldvT2ISdAkLorfWegr",
+              "name": "AI Mark Reasons",
+              "type": "longText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldi65vhtCvjfcMBc3O",
+              "name": "Screen with AI",
+              "type": "checkbox",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldbxlqY2Lc5Zl98VgR",
+              "name": "Backup Role",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            }
+          ],
+          "relationships": [
+            {
+              "fieldId": "fldTHGnf7WgoimKznDD",
+              "name": "Roles",
+              "relationship": "manyOne",
+              "foreignTableId": "tblbZoYPRJX9a974Ksn",
+              "symmetricFieldId": "fldsnuw73KZXBlLA3CS",
+              "isOneWay": false
+            },
+            {
+              "fieldId": "fldl9TO1q70bMSV2o8k",
+              "name": "Candidate",
+              "relationship": "manyOne",
+              "foreignTableId": "tblbUWLPd10UbY025q0",
+              "symmetricFieldId": "fldqfXp36f90lZjpj3y",
+              "isOneWay": false
+            }
+          ],
+          "lookups": [
+            {
+              "fieldId": "flde5IBtZLaeLfvj3db",
+              "name": "Assigned To Screen",
+              "foreignTableId": "tblbUWLPd10UbY025q0",
+              "linkFieldId": "fldl9TO1q70bMSV2o8k",
+              "lookupFieldId": "fld9EIuRJYwdWCMik56"
+            },
+            {
+              "fieldId": "fldgso6B4Bau7OkCgV0",
+              "name": "Resume",
+              "foreignTableId": "tblbUWLPd10UbY025q0",
+              "linkFieldId": "fldl9TO1q70bMSV2o8k",
+              "lookupFieldId": "fld7E5bV6im7nC1Iu8i"
+            },
+            {
+              "fieldId": "fldtabYzexVeyTQ0a6o",
+              "name": "Unique ID",
+              "foreignTableId": "tblbUWLPd10UbY025q0",
+              "linkFieldId": "fldl9TO1q70bMSV2o8k",
+              "lookupFieldId": "fldw9AAsR5vj14fJJDq"
+            },
+            {
+              "fieldId": "fldL93o9Us7adQ6stsX",
+              "name": "Names",
+              "foreignTableId": "tblbUWLPd10UbY025q0",
+              "linkFieldId": "fldl9TO1q70bMSV2o8k",
+              "lookupFieldId": "fld4fN9oqdDwI0zkRl1"
+            },
+            {
+              "fieldId": "fldw3QYV88RTG7Ddl3k",
+              "name": "Email",
+              "foreignTableId": "tblbUWLPd10UbY025q0",
+              "linkFieldId": "fldl9TO1q70bMSV2o8k",
+              "lookupFieldId": "fldYJcE9XsUcYV5nyJQ"
+            },
+            {
+              "fieldId": "fld0Fcz8LsN3HOHlYXp",
+              "name": "College Name",
+              "foreignTableId": "tblbUWLPd10UbY025q0",
+              "linkFieldId": "fldl9TO1q70bMSV2o8k",
+              "lookupFieldId": "fldH3OH8JVWagOFTK8y"
+            },
+            {
+              "fieldId": "fldkU7G124Qo9ang6Pe",
+              "name": "Department",
+              "foreignTableId": "tblbUWLPd10UbY025q0",
+              "linkFieldId": "fldl9TO1q70bMSV2o8k",
+              "lookupFieldId": "fldlonW3XmI88nxZJlK"
+            },
+            {
+              "fieldId": "fld3cIIEQndZNWrn4BA",
+              "name": "Phone No",
+              "foreignTableId": "tblbUWLPd10UbY025q0",
+              "linkFieldId": "fldl9TO1q70bMSV2o8k",
+              "lookupFieldId": "fldDbBOnKYVJRzVeIoC"
+            }
+          ],
+          "formulas": [
+            {
+              "fieldId": "fldeJ6pPQY011F0kbP9",
+              "name": "Name",
+              "expression": "{fldl9TO1q70bMSV2o8k}"
+            },
+            {
+              "fieldId": "fldtabYzexVeyTQ0a6o",
+              "name": "Unique ID",
+              "expression": null
+            }
+          ],
+          "attachments": [
+            {
+              "fieldId": "fldgso6B4Bau7OkCgV0",
+              "name": "Resume"
+            }
+          ]
+        },
+        {
+          "id": "tblFDlZVwq3TMGQexU8",
+          "name": "Assessment Test",
+          "dbTableName": "bsesUY9Q271AsPSQxd9.tblFDlZVwq3TMGQexU8",
+          "views": [
+            {
+              "id": "viwTpjQTI9BOE7gub48",
+              "name": "Grid view",
+              "type": "grid"
+            }
+          ],
+          "fields": [
+            {
+              "id": "fldzmw7XTuzfbsvSYik",
+              "name": "Unique ID",
+              "type": "singleLineText",
+              "isPrimary": true,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldC8zkOSiDE2sVlXjU",
+              "name": "Professionalism",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldo9spufzvwauSfntg",
+              "name": "Communication",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldXvTBy1KgJqG5Noa3",
+              "name": "Reasoning",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldcvAB6wxuc6TINzux",
+              "name": "Leadership",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldqIyGUD7riqxPkCfI",
+              "name": "Aptitude",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldV9CQLiPPB9si4E02",
+              "name": "Overall Score",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldM4HcEOEQIrmi7lgv",
+              "name": "Assessment Status",
+              "type": "singleSelect",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false,
+              "choices": [
+                "Done",
+                "Not Done",
+                "Complete"
+              ]
+            }
+          ],
+          "relationships": [],
+          "lookups": [],
+          "formulas": [],
+          "attachments": []
+        },
+        {
+          "id": "tblLC31YFuMcP3QkbD9",
+          "name": "Interview Assessment",
+          "dbTableName": "bsesUY9Q271AsPSQxd9.tblLC31YFuMcP3QkbD9",
+          "views": [
+            {
+              "id": "viwt4S1c9iY7nELJnOV",
+              "name": "Grid view",
+              "type": "grid"
+            }
+          ],
+          "fields": [
+            {
+              "id": "fldvtiNZsJ4tqDhTSof",
+              "name": "Unique ID",
+              "type": "singleLineText",
+              "isPrimary": true,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fld7bknl4ZkVLAExTJB",
+              "name": "Leadership - Interview",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldUyUIDz2jSJ3cvi5K",
+              "name": "Professionalism - Interview",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldoty1kM4VJEwtmTF4",
+              "name": "Aptitude - Interview",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldyhrhYUSBB55Ic30a",
+              "name": "Reasoning - Interview",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldJrbLXwJqbqMC53J0",
+              "name": "Communication - Interview",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldJfmUS1nrocPZh1qM",
+              "name": "Skills - Interview",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldQPLVzYa6zdQbJMOu",
+              "name": "Role Fit - Interview",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fld4qoEnGtE0bvGFgPc",
+              "name": "Academic - Interview",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldsLTG8wEf4B6Zyeh8",
+              "name": "Experience - Interview",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldRdGiLHkvIfRDAZA2",
+              "name": "Projects - Interview",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldgktFUyXtgMOlJr1p",
+              "name": "Interview Total",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldsFXaNPle4lJOS317",
+              "name": "Assessment Status",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            }
+          ],
+          "relationships": [],
+          "lookups": [],
+          "formulas": [],
+          "attachments": []
+        },
+        {
+          "id": "tblLTbFYqs8BVfQNwtJ",
+          "name": "VCI_Report",
+          "dbTableName": "bsesUY9Q271AsPSQxd9.tblLTbFYqs8BVfQNwtJ",
+          "views": [
+            {
+              "id": "viwvnSdOzJ5Nrtd3mNB",
+              "name": "Grid view",
+              "type": "grid"
+            }
+          ],
+          "fields": [
+            {
+              "id": "fldUhMjn5z6Qv7M1sLW",
+              "name": "Unique ID",
+              "type": "singleLineText",
+              "isPrimary": true,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldCiISDx3jebG0NSJA",
+              "name": "Leadership",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldPIT8u2FXQFIvlrFF",
+              "name": "Professionalism",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fld6Wybv4YbSh8xIVTp",
+              "name": "Aptitude",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldBxxDY9TztZluOPN2",
+              "name": "Reasoning",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldtnW6bFrtwllr6SVD",
+              "name": "Communication",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldqCYIf5DLDRODeFtx",
+              "name": "Skills",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldLeou5sHITPzrz46q",
+              "name": "Role Fit",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fld4MhruG7yw2UY03aU",
+              "name": "Academic",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldnKG6EafSrKoPwCxn",
+              "name": "Experience",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldbHgI8ihh70s1ClKG",
+              "name": "Projects",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "flduxwliRpGPKcKF6qX",
+              "name": "Final Score",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldmwvfmVngTuxucnz8",
+              "name": "Report Status",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldnw9ODhTxsATfZMXY",
+              "name": "Interview Total",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldxf7tOnAjHh2L1tfi",
+              "name": "Screening Total",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldYyXKBZpSMCccD29i",
+              "name": "Assessment Score (Max 40)",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldnyNkBjdhV3x5hjax",
+              "name": "Data Warnings",
+              "type": "longText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "flddOURWxyRwKCQpY5j",
+              "name": "Overall Score",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            }
+          ],
+          "relationships": [],
+          "lookups": [],
+          "formulas": [],
+          "attachments": []
+        },
+        {
+          "id": "tblzKmqrPoHLFBa44au",
+          "name": "AI Audit Log",
+          "dbTableName": "bsesUY9Q271AsPSQxd9.tblzKmqrPoHLFBa44au",
+          "views": [
+            {
+              "id": "viwz9BJGqL71IVIJzed",
+              "name": "Grid view",
+              "type": "grid"
+            }
+          ],
+          "fields": [
+            {
+              "id": "fldAX2rQktRwL9Me9jp",
+              "name": "log_id",
+              "type": "singleLineText",
+              "isPrimary": true,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldS5ezGKKafGznF5nk",
+              "name": "timestamp",
+              "type": "date",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldharIsyUslpjip0cP",
+              "name": "run_id",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldEIYxNVYsFBmNYKvo",
+              "name": "jd_id",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldwemFiQtfes7m23sc",
+              "name": "candidate_id",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fld5kTmxkClfWBx3EJ6",
+              "name": "step",
+              "type": "singleSelect",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false,
+              "choices": [
+                "jd_checklist",
+                "parse",
+                "extract",
+                "mask",
+                "hard_rules",
+                "score",
+                "calculate",
+                "verdict",
+                "human_review",
+                "shortlist"
+              ]
+            },
+            {
+              "id": "fldvKtwGpgrKyb9FWlH",
+              "name": "actor",
+              "type": "singleSelect",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false,
+              "choices": [
+                "system",
+                "ai",
+                "human"
+              ]
+            },
+            {
+              "id": "fldQNzBlEdtryMHVxNn",
+              "name": "actor_id",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldxkvG4gxmhmknhQa7",
+              "name": "prompt_version",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldLHQYbvkTz0ynklQN",
+              "name": "rubric_version",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldHuli9xiH5ioGzNK0",
+              "name": "weights_version",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fld8dRq0tk1I5zxbkIW",
+              "name": "input_hash",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldR1rETXzjWXfzLoIC",
+              "name": "output",
+              "type": "longText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldeqvHPAlMDLOm5flX",
+              "name": "tokens_in",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldeLXrIPGaq9Cyfr40",
+              "name": "tokens_out",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldWOsKu38ZuawRxec9",
+              "name": "cost_inr",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldverS4tSAt5u7Mol3",
+              "name": "latency_ms",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldsRVC0zwsBjeuUDS6",
+              "name": "status",
+              "type": "singleSelect",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false,
+              "choices": [
+                "ok",
+                "retried",
+                "failed",
+                "flagged"
+              ]
+            },
+            {
+              "id": "fldYpFiav3efX0h4Vat",
+              "name": "flags",
+              "type": "longText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldxa5Px7QVlzpSaNgC",
+              "name": "override",
+              "type": "longText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            }
+          ],
+          "relationships": [],
+          "lookups": [],
+          "formulas": [],
+          "attachments": []
+        },
+        {
+          "id": "tbli3DqUKTJtXbV2juA",
+          "name": "AI Agent Config",
+          "dbTableName": "bsesUY9Q271AsPSQxd9.tbli3DqUKTJtXbV2juA",
+          "views": [
+            {
+              "id": "viwvtzPbLFLPlmK10uf",
+              "name": "Grid view",
+              "type": "grid"
+            }
+          ],
+          "fields": [
+            {
+              "id": "fldL4zARH2hrfryJB2J",
+              "name": "Agent",
+              "type": "singleLineText",
+              "isPrimary": true,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldNM60V6KD0E5XxZfX",
+              "name": "Order",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldgZDJoJ61HPjT5d4W",
+              "name": "Enabled",
+              "type": "checkbox",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldC5rsjBu1fnIg3QXu",
+              "name": "Uses LLM",
+              "type": "checkbox",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldZVrpTTnzaOKM1pd2",
+              "name": "Model",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldMZBOY2Q5Gs7V6o7q",
+              "name": "Max Marks",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldEBOWX7HBvO5kPW9U",
+              "name": "Mark Step",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldbuDXoRDiA4mqQUEO",
+              "name": "Rubric",
+              "type": "longText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fld2N1u2rAZK0GKlJdn",
+              "name": "Extra Instructions",
+              "type": "longText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldX2aoYt3ubOwk2SOz",
+              "name": "Version",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldWe5KWDbftYZqO4qW",
+              "name": "Settings JSON",
+              "type": "longText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldxDhW1F941P25HxNO",
+              "name": "Notes",
+              "type": "longText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            }
+          ],
+          "relationships": [],
+          "lookups": [],
+          "formulas": [],
+          "attachments": []
+        },
+        {
+          "id": "tblVg0qMVui3w8g0Tx7",
+          "name": "AI Screening Tests",
+          "dbTableName": "bsesUY9Q271AsPSQxd9.tblVg0qMVui3w8g0Tx7",
+          "views": [
+            {
+              "id": "viwYoPjFiX1NXtpqA2G",
+              "name": "Grid view",
+              "type": "grid"
+            }
+          ],
+          "fields": [
+            {
+              "id": "fldFEl0RAHWfwPE1V9S",
+              "name": "Run ID",
+              "type": "singleLineText",
+              "isPrimary": true,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fld4Lc9wlo189Roi2zG",
+              "name": "Tested At",
+              "type": "createdTime",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": true,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fld7HhjapRV7oTWjlzG",
+              "name": "Role",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldQJQA0RWOOp75T9Hc",
+              "name": "Scored Against",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldKowuR97oPlHsjmGN",
+              "name": "Resume File",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldGaFh70TFqvbs6n2Z",
+              "name": "AI Verdict",
+              "type": "singleLineText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldTvwf3eR4zrlOceEL",
+              "name": "AI Total (33.5)",
+              "type": "number",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldkwfZF90a0DBnLKTl",
+              "name": "Flags",
+              "type": "longText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldashEU1JuXRxTFlvy",
+              "name": "Marks and Reasons",
+              "type": "longText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            },
+            {
+              "id": "fldlLbh62eHmM21jHKk",
+              "name": "Verdict Rule",
+              "type": "longText",
+              "isPrimary": false,
+              "isLookup": false,
+              "isComputed": false,
+              "notNull": false,
+              "unique": false
+            }
+          ],
+          "relationships": [],
+          "lookups": [],
+          "formulas": [],
+          "attachments": []
+        }
+      ]
+    }
+  ],
+  "linkedExternalTables": [
+    {
+      "id": "tblbZoYPRJX9a974Ksn",
+      "name": "tblbZoYPRJX9a974Ksn",
+      "dbTableName": null,
+      "views": [
+        {
+          "id": "viwQtj42QZMwjHWNWgc",
+          "name": "Grid view",
+          "type": "grid"
+        }
+      ],
+      "fields": [
+        {
+          "id": "fld1acWpTyELOc96HZp",
+          "name": "Role_ID",
+          "type": "formula",
+          "isPrimary": true,
+          "isLookup": false,
+          "isComputed": true,
+          "notNull": false,
+          "unique": false,
+          "formula": {
+            "expression": "CONCATENATE({fld0nFG3OAvOdNBvkiO}, \"_\", LEFT({fldqNjVnafDdl7xcPUp}, 2), \"_\", LEFT({fldnhByP5CIsVJ1Vfoj}, 5), \"_\", AUTO_NUMBER())"
+          }
+        },
+        {
+          "id": "fldXhx1a5kyySX0vPwF",
+          "name": "Status",
+          "type": "singleSelect",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false,
+          "choices": [
+            "Open",
+            "Closed"
+          ]
+        },
+        {
+          "id": "fldnhByP5CIsVJ1Vfoj",
+          "name": "Role_Name",
+          "type": "singleLineText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldqNjVnafDdl7xcPUp",
+          "name": "Company_Name",
+          "type": "singleLineText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldd0bLkNifK2VswD1a",
+          "name": "Location_Of_Company",
+          "type": "singleLineText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldksYSeJ1PwmSaRMzd",
+          "name": "Availability_Status_Of_Role",
+          "type": "singleSelect",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false,
+          "choices": [
+            "Yes",
+            "No"
+          ]
+        },
+        {
+          "id": "fldAxYF4AIKx2F8GoLX",
+          "name": "Number_of _Openings",
+          "type": "number",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldXbrbnE20d1j2zABk",
+          "name": "Shortlisted_Status",
+          "type": "singleLineText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldUCSERQCJOKRv57fp",
+          "name": "Round1_Selection",
+          "type": "singleLineText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldDd4bQM5xjpvE8kCH",
+          "name": "Round1_Rejection",
+          "type": "singleLineText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldrw1x7OP1RURTVaMc",
+          "name": "Round2_Selection",
+          "type": "singleLineText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldPhSa58tyJ7yjw7mi",
+          "name": "Offer_letter_status",
+          "type": "singleLineText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldpZDJsCEqy9ba9uXa",
+          "name": "Number_of_Applications",
+          "type": "number",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldWkMuq7L3eH8tsVXM",
+          "name": "CTC_Bachelors",
+          "type": "singleLineText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldtqL1jPWuwpPchQC8",
+          "name": "CTC_Masters",
+          "type": "singleLineText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldTvVeEUc7GBbnM9a0",
+          "name": "CTC_Ph.D",
+          "type": "singleLineText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldcb0c41kJ5Q74c8w4",
+          "name": "Role_Opening_Date",
+          "type": "date",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldPnbWpZzG79Pt7kRS",
+          "name": "Role_Closing_Date",
+          "type": "singleLineText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldpjNYKioHFNPwFCJB",
+          "name": "JD_Drive_Link",
+          "type": "attachment",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldsnuw73KZXBlLA3CS",
+          "name": "Applications",
+          "type": "link",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false,
+          "link": {
+            "relationship": "oneMany",
+            "foreignTableId": "tblOQzfqKH2JZ30Tbpy",
+            "symmetricFieldId": "fldTHGnf7WgoimKznDD",
+            "isOneWay": false
+          }
+        },
+        {
+          "id": "fld0nFG3OAvOdNBvkiO",
+          "name": "Year",
+          "type": "number",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldRM6tfLbiW5SXSeij",
+          "name": "Department",
+          "type": "singleLineText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldJpB3GAcNfJxA2KIK",
+          "name": "Job ID",
+          "type": "singleLineText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldpErg5Ey1gLWicDlZ",
+          "name": "Role Flag",
+          "type": "checkbox",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldR17zmVLRIfOURCjW",
+          "name": "JD_Text",
+          "type": "longText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldVKXVVb9BrZpuaiOF",
+          "name": "Checklist_Status",
+          "type": "singleSelect",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false,
+          "choices": [
+            "Draft",
+            "Generate Checklist",
+            "Needs Review",
+            "Approved",
+            "Error"
+          ]
+        },
+        {
+          "id": "fld7byNJcuPgfzvq4a1",
+          "name": "JD_Checklist",
+          "type": "longText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldDEYVpfgd0XAiW9CP",
+          "name": "Screening_Profile",
+          "type": "singleSelect",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false,
+          "choices": [
+            "experienced",
+            "fresher"
+          ]
+        },
+        {
+          "id": "fldz9mVW1n9pPhUUtzl",
+          "name": "Weights_Override",
+          "type": "longText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldGVETpFkXSCiVE2lS",
+          "name": "Checklist_Open_Questions",
+          "type": "longText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldvbmAWymQhWppg6pq",
+          "name": "JD_Last_Modified",
+          "type": "lastModifiedTime",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": true,
+          "notNull": false,
+          "unique": false
+        }
+      ],
+      "relationships": [
+        {
+          "fieldId": "fldsnuw73KZXBlLA3CS",
+          "name": "Applications",
+          "relationship": "oneMany",
+          "foreignTableId": "tblOQzfqKH2JZ30Tbpy",
+          "symmetricFieldId": "fldTHGnf7WgoimKznDD",
+          "isOneWay": false
+        }
+      ],
+      "lookups": [],
+      "formulas": [
+        {
+          "fieldId": "fld1acWpTyELOc96HZp",
+          "name": "Role_ID",
+          "expression": "CONCATENATE({fld0nFG3OAvOdNBvkiO}, \"_\", LEFT({fldqNjVnafDdl7xcPUp}, 2), \"_\", LEFT({fldnhByP5CIsVJ1Vfoj}, 5), \"_\", AUTO_NUMBER())"
+        }
+      ],
+      "attachments": [
+        {
+          "fieldId": "fldpjNYKioHFNPwFCJB",
+          "name": "JD_Drive_Link"
+        }
+      ]
+    },
+    {
+      "id": "tblbUWLPd10UbY025q0",
+      "name": "tblbUWLPd10UbY025q0",
+      "dbTableName": null,
+      "views": [
+        {
+          "id": "viwGeqIMjsHIZ2XJPIu",
+          "name": "Grid view",
+          "type": "grid"
+        }
+      ],
+      "fields": [
+        {
+          "id": "fldw9AAsR5vj14fJJDq",
+          "name": "Unique ID",
+          "type": "formula",
+          "isPrimary": true,
+          "isLookup": false,
+          "isComputed": true,
+          "notNull": false,
+          "unique": false,
+          "formula": {
+            "expression": "CONCATENATE(\n  {fldyIOYprlPWL0vcYJV}, \"-\",\n  {fldH3OH8JVWagOFTK8y}, \"-\",\n  IF({fld1Zd9Vh3iLX0r4HRM}, {fld1Zd9Vh3iLX0r4HRM}, \"NA\"), \"-\",\n  IF({fldRvutafUEBAaPEzaP}, {fldRvutafUEBAaPEzaP}, \"NA\"), \"-\",\n  IF({fldmvuj1L5P3zT4KWkX}, {fldmvuj1L5P3zT4KWkX}, \"NA\"), \"-\",\n  RIGHT(\n    UPPER(TRIM({fldh0jMSwso4mdpimm8} & \"\")),\n    4\n  )\n)"
+          }
+        },
+        {
+          "id": "fld4fN9oqdDwI0zkRl1",
+          "name": "Candidate Name",
+          "type": "singleLineText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldGHyLItthaCYXZ886",
+          "name": "Candidate_Status",
+          "type": "singleSelect",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false,
+          "choices": [
+            "To do",
+            "In progress",
+            "Done",
+            "🟡 Active",
+            "🔴 Inactive",
+            "🚫 Blacklisted",
+            "🟢 Selected"
+          ]
+        },
+        {
+          "id": "fldyIOYprlPWL0vcYJV",
+          "name": "Recruitment_Year",
+          "type": "singleSelect",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false,
+          "choices": [
+            "2025",
+            "2026",
+            "2027",
+            "2028"
+          ]
+        },
+        {
+          "id": "fldH3OH8JVWagOFTK8y",
+          "name": "Candidate_Type",
+          "type": "singleSelect",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false,
+          "choices": [
+            "IITM",
+            "SREC",
+            "ANNU",
+            "SRMC",
+            "VELT",
+            "GJEC",
+            "GSBT",
+            "SRMR",
+            "AVKC",
+            "SSNU",
+            "VITU",
+            "ADEC",
+            "JCOE",
+            "GKMC",
+            "ASET",
+            "NNCT",
+            "RLSB",
+            "SSMU",
+            "ANMU",
+            "IND",
+            "SLMC",
+            "KCGC",
+            "TGIT",
+            "SAEC",
+            "CIET",
+            "KCOT",
+            "RCOE",
+            "KCLAS",
+            "SIET",
+            "AVSE",
+            "NPRC",
+            "ASIM",
+            "RPIT",
+            "TNCO",
+            "RIOT",
+            "SIST",
+            "VTU",
+            "VTMT",
+            "VTHT",
+            "GESR",
+            "VTRSA",
+            "PPGC",
+            "HIST",
+            "EASA"
+          ]
+        },
+        {
+          "id": "fldb5RhYbiWnE06XtKd",
+          "name": "Candidate_College",
+          "type": "singleLineText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldh0jMSwso4mdpimm8",
+          "name": "Roll_Number",
+          "type": "singleLineText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldlonW3XmI88nxZJlK",
+          "name": "Department_Name",
+          "type": "singleLineText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldRvutafUEBAaPEzaP",
+          "name": "Degree_Abbreviation",
+          "type": "singleLineText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldmvuj1L5P3zT4KWkX",
+          "name": "Specialization",
+          "type": "singleLineText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fld1Zd9Vh3iLX0r4HRM",
+          "name": "Placement_Cycle",
+          "type": "singleSelect",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false,
+          "choices": [
+            "B1",
+            "B2"
+          ]
+        },
+        {
+          "id": "fldYJcE9XsUcYV5nyJQ",
+          "name": "E-Mail",
+          "type": "singleLineText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldR6JMwpNUICUar2GK",
+          "name": "%SSLC",
+          "type": "number",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldSryYYQnDDxQZeg22",
+          "name": "%HSC",
+          "type": "number",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldVMT55PrLD3ftBWgk",
+          "name": "CGPA",
+          "type": "number",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldpu05DRyIncXg744E",
+          "name": "Gender",
+          "type": "singleSelect",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false,
+          "choices": [
+            "M",
+            "F"
+          ]
+        },
+        {
+          "id": "fldDbBOnKYVJRzVeIoC",
+          "name": "Phone_Number",
+          "type": "number",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fld9EIuRJYwdWCMik56",
+          "name": "Assigned To Screen",
+          "type": "user",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fld7E5bV6im7nC1Iu8i",
+          "name": "Resume",
+          "type": "attachment",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldwyIlOX5qFZYNOH8D",
+          "name": "DOB",
+          "type": "date",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldqfXp36f90lZjpj3y",
+          "name": "Applications (linked)",
+          "type": "link",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false,
+          "link": {
+            "relationship": "oneMany",
+            "foreignTableId": "tblOQzfqKH2JZ30Tbpy",
+            "symmetricFieldId": "fldl9TO1q70bMSV2o8k",
+            "isOneWay": false
+          }
+        },
+        {
+          "id": "fldOmWaol2u6AqdUlCn",
+          "name": "Blacklist/Selection_Status",
+          "type": "multipleSelect",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false,
+          "choices": [
+            "Blacklisted",
+            "Got selected by some other company",
+            "Got placed by Voltare"
+          ]
+        },
+        {
+          "id": "fldttDL6jmXLcUp79cu",
+          "name": "Number Of Arrears",
+          "type": "singleLineText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        },
+        {
+          "id": "fldbXnn9YAQ7pCO1G0f",
+          "name": "Secondary Email",
+          "type": "singleLineText",
+          "isPrimary": false,
+          "isLookup": false,
+          "isComputed": false,
+          "notNull": false,
+          "unique": false
+        }
+      ],
+      "relationships": [
+        {
+          "fieldId": "fldqfXp36f90lZjpj3y",
+          "name": "Applications (linked)",
+          "relationship": "oneMany",
+          "foreignTableId": "tblOQzfqKH2JZ30Tbpy",
+          "symmetricFieldId": "fldl9TO1q70bMSV2o8k",
+          "isOneWay": false
+        }
+      ],
+      "lookups": [],
+      "formulas": [
+        {
+          "fieldId": "fldw9AAsR5vj14fJJDq",
+          "name": "Unique ID",
+          "expression": "CONCATENATE(\n  {fldyIOYprlPWL0vcYJV}, \"-\",\n  {fldH3OH8JVWagOFTK8y}, \"-\",\n  IF({fld1Zd9Vh3iLX0r4HRM}, {fld1Zd9Vh3iLX0r4HRM}, \"NA\"), \"-\",\n  IF({fldRvutafUEBAaPEzaP}, {fldRvutafUEBAaPEzaP}, \"NA\"), \"-\",\n  IF({fldmvuj1L5P3zT4KWkX}, {fldmvuj1L5P3zT4KWkX}, \"NA\"), \"-\",\n  RIGHT(\n    UPPER(TRIM({fldh0jMSwso4mdpimm8} & \"\")),\n    4\n  )\n)"
+        }
+      ],
+      "attachments": [
+        {
+          "fieldId": "fld7E5bV6im7nC1Iu8i",
+          "name": "Resume"
+        }
+      ]
+    }
+  ]
+}

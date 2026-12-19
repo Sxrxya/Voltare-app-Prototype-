@@ -55,6 +55,7 @@ class AuthUser {
     this.department,
     this.graduationYear,
     this.linkedinUrl,
+    this.profilePicUrl,
     this.resumeId,
     this.resumeName,
     this.companyName,
@@ -75,6 +76,7 @@ class AuthUser {
   final String? department;
   final int? graduationYear;
   final String? linkedinUrl;
+  final String? profilePicUrl;
   final String? resumeId;
   final String? resumeName;
   final String? companyName;
@@ -112,6 +114,7 @@ class AuthUser {
     String? department,
     int? graduationYear,
     String? linkedinUrl,
+    String? profilePicUrl,
     String? resumeId,
     String? resumeName,
     bool clearResume = false,
@@ -133,6 +136,7 @@ class AuthUser {
       department: department ?? this.department,
       graduationYear: graduationYear ?? this.graduationYear,
       linkedinUrl: linkedinUrl ?? this.linkedinUrl,
+      profilePicUrl: profilePicUrl ?? this.profilePicUrl,
       resumeId: clearResume ? null : (resumeId ?? this.resumeId),
       resumeName: clearResume ? null : (resumeName ?? this.resumeName),
       companyName: companyName ?? this.companyName,
@@ -155,6 +159,7 @@ class AuthUser {
         'department': department,
         'graduationYear': graduationYear,
         'linkedinUrl': linkedinUrl,
+        'profilePicUrl': profilePicUrl,
         'resumeId': resumeId,
         'resumeName': resumeName,
         'companyName': companyName,
@@ -177,6 +182,7 @@ class AuthUser {
       department: json['department'] as String?,
       graduationYear: (json['graduationYear'] as num?)?.toInt(),
       linkedinUrl: json['linkedinUrl'] as String?,
+      profilePicUrl: json['profilePicUrl'] as String?,
       resumeId: json['resumeId'] as String?,
       resumeName: json['resumeName'] as String?,
       companyName: json['companyName'] as String?,
@@ -918,6 +924,34 @@ class VciReport {
   final String evaluationDate;
   final String evaluationId;
   final String remarks;
+
+  factory VciReport.fromTeable(AuthUser user, Map<String, dynamic> fields) {
+    double score(String key) => (fields[key] as num?)?.toDouble() ?? 0;
+    final name = user.fullName.trim();
+    final parts = name.split(RegExp(r'\s+'));
+    return VciReport(
+      initials: parts.length > 1 ? '${parts.first[0]}${parts.last[0]}'.toUpperCase() : (name.isEmpty ? 'VC' : name[0].toUpperCase()),
+      candidateName: name, targetRole: 'VCI Assessment', college: user.collegeName ?? '',
+      department: user.department ?? '', degree: '',
+      dimensions: [
+        VciDimensionScore(name: 'Skills', weightPercent: 20, score: score('Skills'), maxScore: 20),
+        VciDimensionScore(name: 'Role Fit', weightPercent: 20, score: score('Role Fit'), maxScore: 20),
+        VciDimensionScore(name: 'Academic', weightPercent: 20, score: score('Academic'), maxScore: 20),
+        VciDimensionScore(name: 'Projects', weightPercent: 20, score: score('Projects'), maxScore: 20),
+        VciDimensionScore(name: 'Experience', weightPercent: 20, score: score('Experience'), maxScore: 20),
+      ],
+      compositeScore: score('Final Score'),
+      competencies: [
+        VciCompetencyScore(title: 'Professionalism', score: score('Professionalism'), maxScore: 10),
+        VciCompetencyScore(title: 'Communication', score: score('Communication'), maxScore: 10),
+        VciCompetencyScore(title: 'Reasoning', score: score('Reasoning'), maxScore: 10),
+        VciCompetencyScore(title: 'Aptitude', score: score('Aptitude'), maxScore: 10),
+        VciCompetencyScore(title: 'Leadership', score: score('Leadership'), maxScore: 10, fullWidth: true),
+      ],
+      evaluatorName: '', evaluationDate: '', evaluationId: fields['Unique ID']?.toString() ?? '',
+      remarks: fields['Data Warnings']?.toString() ?? fields['Report Status']?.toString() ?? '',
+    );
+  }
 
   factory VciReport.forUser(AuthUser user) {
     final parts = user.fullName.trim().split(RegExp(r'\s+'));
