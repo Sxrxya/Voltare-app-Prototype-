@@ -31,6 +31,11 @@ class AppConfig {
     defaultValue: 'forms.fillout.com,voltare.in,www.voltare.in',
   );
 
+  static const String collegeAllowedDomainsRaw = String.fromEnvironment(
+    'COLLEGE_ALLOWED_DOMAINS',
+    defaultValue: '',
+  );
+
   static const String firebaseApiKey = String.fromEnvironment(
     'FIREBASE_API_KEY',
     defaultValue: '',
@@ -49,6 +54,10 @@ class AppConfig {
   );
   static const String firebaseStorageBucket = String.fromEnvironment(
     'FIREBASE_STORAGE_BUCKET',
+    defaultValue: '',
+  );
+  static const String firebaseWebVapidKey = String.fromEnvironment(
+    'FIREBASE_WEB_VAPID_KEY',
     defaultValue: '',
   );
 
@@ -73,7 +82,16 @@ class AppConfig {
       firebaseMessagingSenderId.isNotEmpty &&
       firebaseProjectId.isNotEmpty;
 
+  static bool get hasFirebaseWebVapidKey =>
+      firebaseWebVapidKey.trim().isNotEmpty;
+
   static List<String> get allowedApplyDomains => filloutAllowedDomainsRaw
+      .split(',')
+      .map((e) => e.trim().toLowerCase())
+      .where((e) => e.isNotEmpty)
+      .toList();
+
+  static List<String> get collegeAllowedDomains => collegeAllowedDomainsRaw
       .split(',')
       .map((e) => e.trim().toLowerCase())
       .where((e) => e.isNotEmpty)

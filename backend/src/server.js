@@ -6,6 +6,7 @@ const { config, validateEnv } = require('./config/env');
 const jobsRouter = require('./routes/jobs');
 const { adminRouter } = require('./routes/admin');
 const { profilesRouter } = require('./routes/profiles');
+const { deviceTokensRouter } = require('./routes/deviceTokens');
 
 function createApp() {
   const app = express();
@@ -48,6 +49,7 @@ function createApp() {
 
   app.use('/api', jobsRouter);
   app.use('/api', profilesRouter);
+  app.use('/api', deviceTokensRouter);
   app.use('/api', adminRouter);
 
   // Redacted error handler — never expose secrets, tokens, or stack traces in responses

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/config/app_config.dart';
 import '../core/theme/voltare_theme.dart';
 import '../models/voltare_models.dart';
 import '../providers/voltare_providers.dart';
@@ -308,8 +309,10 @@ class _CollegeShellState extends ConsumerState<CollegeShell> {
     final data = ref.watch(voltareDataProvider);
     if (user == null) return const SizedBox.shrink();
 
-    if (!user.collegeVerified) {
-      return _buildPendingApprovalScreen(user);
+    if (!user.isCollegeApproved) {
+      return user.isCollegeRejected
+          ? _buildRejectedScreen(user)
+          : _buildPendingApprovalScreen(user);
     }
 
     final dash = data.collegeDashboard;
@@ -488,6 +491,113 @@ class _CollegeShellState extends ConsumerState<CollegeShell> {
     );
   }
 
+  Widget _buildRejectedScreen(AuthUser user) {
+    return Scaffold(
+      body: VoltareAuthDecor(
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(22, 24, 22, 32),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Column(
+                  children: [
+                    Container(
+                      width: 78,
+                      height: 78,
+                      decoration: BoxDecoration(
+                        color: VoltareColors.dangerBg,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: VoltareColors.danger.withValues(alpha: 0.35),
+                          width: 2,
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.block_rounded,
+                        size: 36,
+                        color: VoltareColors.danger,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Text(
+                      'College Registration Rejected',
+                      textAlign: TextAlign.center,
+                      style: VoltareTheme.bodySans(
+                        fontSize: 21,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Your institutional registration was rejected by the Voltare administrator. College dashboard access remains blocked until an administrator approves your account.',
+                      textAlign: TextAlign.center,
+                      style: VoltareTheme.bodySans(
+                        fontSize: 13,
+                        height: 1.5,
+                        color: VoltareColors.inkSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    VoltareCard(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        children: [
+                          const _PendingMetaRow(
+                            label: 'Status',
+                            trailing: StatusReadout(status: 'Rejected'),
+                          ),
+                          _PendingMetaRow(
+                            label: 'Institution',
+                            value: user.collegeName ?? 'Partner Institution',
+                          ),
+                          _PendingMetaRow(
+                            label: 'Official Email',
+                            value: user.email,
+                          ),
+                          const _PendingMetaRow(
+                            label: 'Next Step',
+                            value: 'Contact Voltare Administrator',
+                            showDivider: false,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    ElevatedButton(
+                      onPressed: () {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Please contact your Voltare administrator with your official college email to request a review.',
+                            ),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      },
+                      child: const Text('Contact Administrator'),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton(
+                      onPressed: () =>
+                          ref.read(authProvider.notifier).refreshUserSession(),
+                      child: const Text('Refresh Approval Status'),
+                    ),
+                    const SizedBox(height: 10),
+                    TextButton(
+                      onPressed: () => ref.read(authProvider.notifier).signOut(),
+                      child: const Text('Back to Login'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildHomeTab(
     CollegeDashboardData? dash,
     List<StudentRecord> students,
@@ -501,8 +611,10 @@ class _CollegeShellState extends ConsumerState<CollegeShell> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
       children: [
-        const DemoModeBanner(compact: true),
-        const SizedBox(height: 14),
+        if (AppConfig.demoMode) ...[
+          const DemoModeBanner(compact: true),
+          const SizedBox(height: 14),
+        ],
         Text(
           'Welcome, College!',
           style: VoltareTheme.bodySans(
@@ -1293,7 +1405,12 @@ class _PendingMetaRow extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           if (trailing != null)
-            trailing!
+            Flexible(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: trailing!,
+              ),
+            )
           else
             Flexible(
               child: Text(

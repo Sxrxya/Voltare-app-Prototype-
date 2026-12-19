@@ -16,6 +16,7 @@ const {
   setCollegeApprovalWithAudit,
   setAccountStatusWithAudit,
 } = require('../services/adminStore');
+const { sendCollegeApprovalNotification } = require('../services/fcmService');
 
 const router = express.Router();
 const adminOnly = [requireFirebaseAuth, requireAdmin, requireBrowserOrigin];
@@ -171,17 +172,47 @@ router.patch(
         });
       }
 
-      await setCollegeApprovalWithAudit(firebaseAdmin, {
-        adminUserId: req.user.uid,
-        targetId: req.params.uid,
-        profileRef,
-        status: parsed.data.status,
-      });
+      const previousStatus = profile.data().collegeApprovalStatus || 'pending';
+      const { statusChanged, eventId } = await setCollegeApprovalWithAudit(
+        firebaseAdmin,
+        {
+          adminUserId: req.user.uid,
+          targetId: req.params.uid,
+          profileRef,
+          status: parsed.data.status,
+          previousStatus,
+        }
+      );
+
+      let notification = {
+        sentCount: 0,
+        failureCount: 0,
+        skipped: true,
+        reason: statusChanged ? 'not_sent' : 'duplicate_status',
+      };
+      if (statusChanged) {
+        try {
+          notification = await sendCollegeApprovalNotification(firebaseAdmin, {
+            uid: req.params.uid,
+            status: parsed.data.status,
+            eventId,
+          });
+        } catch (_notifyErr) {
+          notification = {
+            sentCount: 0,
+            failureCount: 0,
+            skipped: true,
+            reason: 'delivery_failed',
+          };
+        }
+      }
+
       return res.json({
         college: mapManagedUser(
           await firebaseAdmin.auth().getUser(req.params.uid),
           (await profileRef.get()).data()
         ),
+        notification,
       });
     } catch (err) {
       return next(err);

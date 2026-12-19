@@ -107,8 +107,13 @@ async function writeActivity(firebaseAdmin, { adminUserId, action, targetId, res
 
 async function setCollegeApprovalWithAudit(
   firebaseAdmin,
-  { adminUserId, targetId, profileRef, status }
+  { adminUserId, targetId, profileRef, status, previousStatus }
 ) {
+  const normalizedPrev = String(previousStatus || '').trim().toLowerCase();
+  if (normalizedPrev === status) {
+    return { statusChanged: false, eventId: null };
+  }
+
   const db = firebaseAdmin.firestore();
   const activityRef = db.collection(ACTIVITY_COLLECTION).doc();
   const batch = db.batch();
@@ -124,6 +129,7 @@ async function setCollegeApprovalWithAudit(
     createdAt: firebaseAdmin.firestore.FieldValue.serverTimestamp(),
   });
   await batch.commit();
+  return { statusChanged: true, eventId: activityRef.id || null };
 }
 
 async function setAccountStatusWithAudit(

@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/config/app_config.dart';
 import '../data/demo_database.dart';
 import '../models/voltare_models.dart';
 import '../services/fcm_notification_service.dart';
+import '../services/fcm_token_registration_client.dart';
 import '../services/admin_service.dart';
 import '../services/adapters/demo_adapters.dart';
 import '../services/adapters/production_adapters.dart';
@@ -73,6 +75,11 @@ final fcmNotificationServiceProvider = Provider<FcmNotificationService>((ref) {
   return FcmNotificationService.instance;
 });
 
+final fcmTokenRegistrationClientProvider =
+    Provider<FcmTokenRegistrationClient>((ref) {
+  return VoltareFcmTokenRegistrationClient(ref.watch(dioClientProvider));
+});
+
 final fcmNotificationPermissionProvider =
     FutureProvider<FcmPermissionStatus>((ref) {
   if (AppConfig.demoMode || !AppConfig.isAndroid) {
@@ -98,6 +105,7 @@ class AuthSessionState {
   const AuthSessionState({
     this.user,
     this.token,
+    this.pendingCollegeAuth,
     this.splashCompleted = false,
     this.isRestoring = true,
     this.isLoading = false,
@@ -106,6 +114,7 @@ class AuthSessionState {
 
   final AuthUser? user;
   final String? token;
+  final PendingCollegeAuth? pendingCollegeAuth;
   final bool splashCompleted;
   final bool isRestoring;
   final bool isLoading;
@@ -116,6 +125,8 @@ class AuthSessionState {
   AuthSessionState copyWith({
     AuthUser? user,
     String? token,
+    PendingCollegeAuth? pendingCollegeAuth,
+    bool clearPendingCollegeAuth = false,
     bool clearUser = false,
     bool? splashCompleted,
     bool? isRestoring,
@@ -126,6 +137,9 @@ class AuthSessionState {
     return AuthSessionState(
       user: clearUser ? null : (user ?? this.user),
       token: clearUser ? null : (token ?? this.token),
+      pendingCollegeAuth: clearPendingCollegeAuth
+          ? null
+          : (pendingCollegeAuth ?? this.pendingCollegeAuth),
       splashCompleted: splashCompleted ?? this.splashCompleted,
       isRestoring: isRestoring ?? this.isRestoring,
       isLoading: isLoading ?? this.isLoading,
@@ -140,8 +154,66 @@ class AuthController extends StateNotifier<AuthSessionState> {
   }
 
   final Ref _ref;
+  StreamSubscription<String>? _tokenRefreshSub;
 
   VoltareRepository get _repo => _ref.read(voltareRepositoryProvider);
+
+  bool get _canRegisterFcmToken =>
+      !AppConfig.demoMode &&
+      AppConfig.hasBackendUrl &&
+      (AppConfig.isAndroid ||
+          (AppConfig.isWeb && AppConfig.hasFirebaseWebVapidKey));
+
+  String get _currentPlatformName => AppConfig.isWeb ? 'web' : 'android';
+
+  Future<void> _syncDeviceTokenForSession(AuthUser? user) async {
+    if (user == null || !_canRegisterFcmToken) return;
+    try {
+      final fcm = _ref.read(fcmNotificationServiceProvider);
+      final tokenClient = _ref.read(fcmTokenRegistrationClientProvider);
+      _tokenRefreshSub ??= fcm.onTokenRefresh.listen((refreshedToken) {
+        if (!mounted || !state.isAuthenticated) return;
+        unawaited(
+          tokenClient
+              .registerDeviceToken(
+                token: refreshedToken,
+                platform: _currentPlatformName,
+              )
+              .catchError((_) {}),
+        );
+      });
+      final token = await fcm.getDeviceToken();
+      if (token != null && token.isNotEmpty) {
+        await tokenClient.registerDeviceToken(
+          token: token,
+          platform: _currentPlatformName,
+        );
+      }
+    } catch (_) {
+      // Push token sync must never block authentication.
+    }
+  }
+
+  Future<void> _unregisterDeviceTokenOnLogout() async {
+    if (!_canRegisterFcmToken) return;
+    try {
+      final token =
+          _ref.read(fcmNotificationServiceProvider).currentDeviceToken;
+      if (token != null && token.isNotEmpty) {
+        await _ref
+            .read(fcmTokenRegistrationClientProvider)
+            .removeDeviceToken(token: token);
+      }
+    } catch (_) {
+      // Proceed with logout even if backend token cleanup fails.
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_tokenRefreshSub?.cancel());
+    super.dispose();
+  }
 
   Future<void> _restoreSession() async {
     try {
@@ -160,6 +232,7 @@ class AuthController extends StateNotifier<AuthSessionState> {
       );
       if (user != null) {
         await _ref.read(voltareDataProvider.notifier).refreshAll();
+        unawaited(_syncDeviceTokenForSession(user));
       }
     } catch (error) {
       state = state.copyWith(
@@ -273,7 +346,80 @@ class AuthController extends StateNotifier<AuthSessionState> {
     }
   }
 
-  Future<bool> registerCollege({
+  AuthServiceAdapter get _activeCollegeAdapter =>
+      state.pendingCollegeAuth?.provider == 'google'
+          ? _ref.read(googleAuthAdapterProvider)
+          : _repo.authAdapter;
+
+  Future<bool> signInCollegeWithEmail(String email, String password) async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final outcome = await _repo.authAdapter.signInCollegeWithEmail(
+        email: email,
+        password: password,
+      );
+      if (outcome.isAuthenticated) {
+        final session = outcome.session!;
+        state = state.copyWith(
+          user: session.user,
+          token: session.token,
+          clearPendingCollegeAuth: true,
+          isLoading: false,
+        );
+        await _ref.read(voltareDataProvider.notifier).refreshAll();
+        unawaited(_syncDeviceTokenForSession(session.user));
+        return true;
+      }
+      state = state.copyWith(
+        pendingCollegeAuth: outcome.pending,
+        clearUser: true,
+        isLoading: false,
+      );
+      return false;
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        error: e.toString(),
+        clearUser: true,
+      );
+      return false;
+    }
+  }
+
+  Future<bool> signInCollegeWithGoogle() async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final outcome =
+          await _ref.read(googleAuthAdapterProvider).signInCollegeWithGoogle();
+      if (outcome.isAuthenticated) {
+        final session = outcome.session!;
+        state = state.copyWith(
+          user: session.user,
+          token: session.token,
+          clearPendingCollegeAuth: true,
+          isLoading: false,
+        );
+        await _ref.read(voltareDataProvider.notifier).refreshAll();
+        unawaited(_syncDeviceTokenForSession(session.user));
+        return true;
+      }
+      state = state.copyWith(
+        pendingCollegeAuth: outcome.pending,
+        clearUser: true,
+        isLoading: false,
+      );
+      return false;
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        error: e.toString(),
+        clearUser: true,
+      );
+      return false;
+    }
+  }
+
+  Future<bool> startCollegeRegistration({
     required String representativeName,
     required String email,
     required String password,
@@ -284,7 +430,7 @@ class AuthController extends StateNotifier<AuthSessionState> {
   }) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      final res = await _repo.authAdapter.registerCollege(
+      final outcome = await _repo.authAdapter.startCollegeRegistration(
         representativeName: representativeName,
         email: email,
         password: password,
@@ -293,17 +439,111 @@ class AuthController extends StateNotifier<AuthSessionState> {
         designation: designation,
         address: address,
       );
+      if (outcome.isAuthenticated) {
+        final session = outcome.session!;
+        state = state.copyWith(
+          user: session.user,
+          token: session.token,
+          clearPendingCollegeAuth: true,
+          isLoading: false,
+        );
+        await _ref.read(voltareDataProvider.notifier).refreshAll();
+        return true;
+      }
       state = state.copyWith(
-        user: res.user,
-        token: res.token,
+        pendingCollegeAuth: outcome.pending,
+        clearUser: true,
         isLoading: false,
       );
-      await _ref.read(voltareDataProvider.notifier).refreshAll();
+      return false;
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        error: e.toString(),
+      );
+      return false;
+    }
+  }
+
+  Future<bool> resendCollegeVerificationEmail() async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      await _activeCollegeAdapter.resendCollegeVerificationEmail();
+      state = state.copyWith(isLoading: false);
       return true;
     } catch (e) {
       state = state.copyWith(isLoading: false, error: e.toString());
       return false;
     }
+  }
+
+  Future<bool> completeCollegeRegistration({
+    required String representativeName,
+    required String phone,
+    required String institutionName,
+    required String designation,
+    required String address,
+  }) async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final outcome = await _activeCollegeAdapter.completeCollegeRegistration(
+        representativeName: representativeName,
+        phone: phone,
+        institutionName: institutionName,
+        designation: designation,
+        address: address,
+      );
+      if (outcome.isAuthenticated) {
+        final session = outcome.session!;
+        state = state.copyWith(
+          user: session.user,
+          token: session.token,
+          clearPendingCollegeAuth: true,
+          isLoading: false,
+        );
+        await _ref.read(voltareDataProvider.notifier).refreshAll();
+        unawaited(_syncDeviceTokenForSession(session.user));
+        return true;
+      }
+      state = state.copyWith(
+        pendingCollegeAuth: outcome.pending,
+        isLoading: false,
+      );
+      return false;
+    } catch (e) {
+      state = state.copyWith(isLoading: false, error: e.toString());
+      return false;
+    }
+  }
+
+  Future<void> cancelPendingCollegeRegistration() async {
+    final adapter = _activeCollegeAdapter;
+    await adapter.cancelPendingCollegeRegistration();
+    state = state.copyWith(
+      clearPendingCollegeAuth: true,
+      clearError: true,
+      isLoading: false,
+    );
+  }
+
+  Future<bool> registerCollege({
+    required String representativeName,
+    required String email,
+    required String password,
+    required String phone,
+    required String institutionName,
+    required String designation,
+    required String address,
+  }) async {
+    return startCollegeRegistration(
+      representativeName: representativeName,
+      email: email,
+      password: password,
+      phone: phone,
+      institutionName: institutionName,
+      designation: designation,
+      address: address,
+    );
   }
 
   Future<void> refreshUserSession() async {
@@ -357,6 +597,9 @@ class AuthController extends StateNotifier<AuthSessionState> {
   }
 
   Future<void> signOut() async {
+    await _unregisterDeviceTokenOnLogout();
+    await _tokenRefreshSub?.cancel();
+    _tokenRefreshSub = null;
     await _repo.authAdapter.signOut();
     if (AppConfig.demoMode && AppConfig.supportsGoogleSignIn) {
       await _ref.read(googleAuthAdapterProvider).signOut();
@@ -492,6 +735,17 @@ class VoltareDataController extends StateNotifier<VoltareDataState> {
     final user = _ref.read(authProvider).user;
     state = state.copyWith(isLoading: true);
     try {
+      if (user != null &&
+          user.role == UserRole.college &&
+          !user.isCollegeApproved) {
+        final notifs = await _repo.loadNotifications(user.id);
+        state = VoltareDataState(
+          notifications: notifs,
+          isLoading: false,
+        );
+        return;
+      }
+
       final includeClosed = user != null &&
           (user.role == UserRole.superAdmin || user.role == UserRole.recruiter);
 

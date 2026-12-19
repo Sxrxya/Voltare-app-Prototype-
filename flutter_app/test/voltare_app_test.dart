@@ -209,7 +209,7 @@ void main() {
         final colContainer = ProviderContainer();
         addTearDown(colContainer.dispose);
 
-        final registered =
+        final started =
             await colContainer.read(authProvider.notifier).registerCollege(
                   representativeName: 'Dr. Kavitha Rao',
                   email: 'tpo@horizon.edu.example',
@@ -219,6 +219,19 @@ void main() {
                   designation: 'Dean Placements',
                   address: 'Pune, MH',
                 );
+        expect(started, isFalse);
+        expect(colContainer.read(authProvider).pendingCollegeAuth, isNotNull);
+        expect(colContainer.read(authProvider).user, isNull);
+
+        final registered = await colContainer
+            .read(authProvider.notifier)
+            .completeCollegeRegistration(
+              representativeName: 'Dr. Kavitha Rao',
+              phone: '+919988776655',
+              institutionName: 'Horizon Institute of Engineering',
+              designation: 'Dean Placements',
+              address: 'Pune, MH',
+            );
         expect(registered, isTrue);
         expect(colContainer.read(authProvider).user?.collegeVerified, isFalse);
 

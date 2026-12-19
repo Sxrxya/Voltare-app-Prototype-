@@ -25,6 +25,58 @@ class AuthSessionResult {
   final AuthUser user;
 }
 
+class PendingCollegeAuth {
+  const PendingCollegeAuth({
+    required this.email,
+    required this.emailVerified,
+    required this.provider,
+    this.representativeName = '',
+    this.phone = '',
+    this.institutionName = '',
+    this.designation = 'Training & Placement Officer',
+    this.address = '',
+  });
+
+  final String email;
+  final bool emailVerified;
+  final String provider; // 'password' | 'google'
+  final String representativeName;
+  final String phone;
+  final String institutionName;
+  final String designation;
+  final String address;
+
+  PendingCollegeAuth copyWith({
+    bool? emailVerified,
+    String? representativeName,
+    String? phone,
+    String? institutionName,
+    String? designation,
+    String? address,
+  }) {
+    return PendingCollegeAuth(
+      email: email,
+      emailVerified: emailVerified ?? this.emailVerified,
+      provider: provider,
+      representativeName: representativeName ?? this.representativeName,
+      phone: phone ?? this.phone,
+      institutionName: institutionName ?? this.institutionName,
+      designation: designation ?? this.designation,
+      address: address ?? this.address,
+    );
+  }
+}
+
+class CollegeAuthOutcome {
+  const CollegeAuthOutcome.authenticated(this.session) : pending = null;
+  const CollegeAuthOutcome.pending(this.pending) : session = null;
+
+  final AuthSessionResult? session;
+  final PendingCollegeAuth? pending;
+
+  bool get isAuthenticated => session != null;
+}
+
 /// Authentication contract shared by Demo and Production adapters.
 abstract class AuthServiceAdapter {
   bool get isSimulated;
@@ -71,6 +123,35 @@ abstract class AuthServiceAdapter {
     required String designation,
     required String address,
   });
+
+  Future<CollegeAuthOutcome> signInCollegeWithEmail({
+    required String email,
+    required String password,
+  });
+
+  Future<CollegeAuthOutcome> signInCollegeWithGoogle();
+
+  Future<CollegeAuthOutcome> startCollegeRegistration({
+    required String representativeName,
+    required String email,
+    required String password,
+    required String phone,
+    required String institutionName,
+    required String designation,
+    required String address,
+  });
+
+  Future<void> resendCollegeVerificationEmail();
+
+  Future<CollegeAuthOutcome> completeCollegeRegistration({
+    required String representativeName,
+    required String phone,
+    required String institutionName,
+    required String designation,
+    required String address,
+  });
+
+  Future<void> cancelPendingCollegeRegistration();
 
   Future<void> requestPasswordReset(String email);
   Future<AuthUser?> restoreCurrentUser(String? token);

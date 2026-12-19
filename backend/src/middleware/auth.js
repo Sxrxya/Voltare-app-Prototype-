@@ -195,6 +195,7 @@ async function requireFirebaseAuth(req, res, next) {
     req.user = {
       uid: decoded.uid,
       email,
+      emailVerified: decoded.email_verified === true,
       role: resolveServerRole(decoded),
       fullName: decoded.name || '',
     };
@@ -264,10 +265,50 @@ function requireBrowserOrigin(req, res, next) {
   return next();
 }
 
+async function requireApprovedCollege(req, res, next) {
+  if (!req.user?.uid) {
+    return res.status(401).json({
+      error: 'UNAUTHORIZED',
+      message: 'Authentication required.',
+    });
+  }
+
+  try {
+    const doc = await getFirebaseAdmin()
+      .firestore()
+      .collection(config.profileCollection)
+      .doc(req.user.uid)
+      .get();
+    const profile = doc.exists ? doc.data() : null;
+    if (!profile || profile.role !== 'college') {
+      return res.status(403).json({
+        error: 'FORBIDDEN',
+        message: 'Approved college role required.',
+      });
+    }
+    const status = String(profile.collegeApprovalStatus || 'pending').toLowerCase();
+    if (status !== 'approved') {
+      return res.status(403).json({
+        error: status === 'rejected' ? 'COLLEGE_REJECTED' : 'COLLEGE_APPROVAL_PENDING',
+        message:
+          status === 'rejected'
+            ? 'Your college registration was rejected. Contact the Voltare administrator.'
+            : 'Your college registration is awaiting administrator approval.',
+      });
+    }
+    req.user.role = 'college';
+    req.user.collegeApprovalStatus = 'approved';
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+}
+
 module.exports = {
   requireFirebaseAuth,
   requireAdminOrRecruiter,
   requireAdmin,
+  requireApprovedCollege,
   requireBrowserOrigin,
   getFirebaseAdmin,
   verifyFirebaseIdToken,

@@ -51,6 +51,7 @@ class AuthUser {
     this.collegeId,
     this.collegeName,
     this.collegeVerified = true,
+    this.collegeApprovalStatus,
     this.department,
     this.graduationYear,
     this.linkedinUrl,
@@ -70,6 +71,7 @@ class AuthUser {
   final String? collegeId;
   final String? collegeName;
   final bool collegeVerified;
+  final String? collegeApprovalStatus;
   final String? department;
   final int? graduationYear;
   final String? linkedinUrl;
@@ -80,12 +82,33 @@ class AuthUser {
   final bool hasCompletedVci;
   final bool isDemoAccount;
 
+  String get effectiveCollegeApprovalStatus {
+    if (role != UserRole.college) return 'approved';
+    final raw = collegeApprovalStatus?.trim().toLowerCase();
+    if (raw == 'verified' || raw == 'approved') return 'approved';
+    if (raw == 'rejected') return 'rejected';
+    if (raw == 'pending') return 'pending';
+    return collegeVerified ? 'approved' : 'pending';
+  }
+
+  bool get isCollegeApproved =>
+      role != UserRole.college || effectiveCollegeApprovalStatus == 'approved';
+
+  bool get isCollegeRejected =>
+      role == UserRole.college && effectiveCollegeApprovalStatus == 'rejected';
+
+  bool get isCollegePending =>
+      role == UserRole.college &&
+      !isCollegeApproved &&
+      !isCollegeRejected;
+
   AuthUser copyWith({
     String? fullName,
     String? phone,
     String? collegeId,
     String? collegeName,
     bool? collegeVerified,
+    String? collegeApprovalStatus,
     String? department,
     int? graduationYear,
     String? linkedinUrl,
@@ -105,6 +128,8 @@ class AuthUser {
       collegeId: collegeId ?? this.collegeId,
       collegeName: collegeName ?? this.collegeName,
       collegeVerified: collegeVerified ?? this.collegeVerified,
+      collegeApprovalStatus:
+          collegeApprovalStatus ?? this.collegeApprovalStatus,
       department: department ?? this.department,
       graduationYear: graduationYear ?? this.graduationYear,
       linkedinUrl: linkedinUrl ?? this.linkedinUrl,
@@ -126,6 +151,7 @@ class AuthUser {
         'collegeId': collegeId,
         'collegeName': collegeName,
         'collegeVerified': collegeVerified,
+        'collegeApprovalStatus': collegeApprovalStatus,
         'department': department,
         'graduationYear': graduationYear,
         'linkedinUrl': linkedinUrl,
@@ -147,6 +173,7 @@ class AuthUser {
       collegeId: json['collegeId'] as String?,
       collegeName: json['collegeName'] as String?,
       collegeVerified: json['collegeVerified'] as bool? ?? false,
+      collegeApprovalStatus: json['collegeApprovalStatus'] as String?,
       department: json['department'] as String?,
       graduationYear: (json['graduationYear'] as num?)?.toInt(),
       linkedinUrl: json['linkedinUrl'] as String?,

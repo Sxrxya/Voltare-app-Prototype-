@@ -9,12 +9,14 @@ import 'package:flutter/foundation.dart'
         FlutterErrorDetails,
         ErrorDescription,
         debugPrint,
-        kDebugMode;
+        kDebugMode,
+        kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/config/app_config.dart';
 import '../firebase_options.dart';
 
 const AndroidNotificationChannel voltareNotificationChannel =
@@ -109,6 +111,7 @@ class FcmNotificationService {
   Stream<String> get onTokenRefresh => _tokenRefreshController.stream;
   Stream<FcmNotificationTap> get notificationTaps =>
       _notificationTapController.stream;
+  String? get currentDeviceToken => _deviceToken;
 
   Future<void> initialize() {
     return _initialization ??= _initialize();
@@ -117,6 +120,11 @@ class FcmNotificationService {
   Future<void> _initialize() async {
     if (Firebase.apps.isEmpty) {
       throw StateError('Firebase must be initialized before FCM.');
+    }
+
+    if (kIsWeb) {
+      await _initializeWeb();
+      return;
     }
 
     FirebaseMessaging.onBackgroundMessage(
@@ -188,8 +196,45 @@ class FcmNotificationService {
     }
   }
 
+  Future<void> _initializeWeb() async {
+    if (!AppConfig.hasFirebaseWebVapidKey) return;
+
+    FirebaseMessaging.onMessageOpenedApp.listen(
+      _handleRemoteNotificationTap,
+      onError: _reportStreamError,
+    );
+    _messaging.onTokenRefresh.listen(
+      (token) {
+        _deviceToken = token;
+        _tokenRefreshController.add(token);
+      },
+      onError: _reportStreamError,
+    );
+
+    final initialMessage = await _messaging.getInitialMessage();
+    if (initialMessage != null) {
+      _handleRemoteNotificationTap(initialMessage);
+    }
+
+    final permissionStatus = await requestPermissionIfNeeded();
+    if (permissionStatus == FcmPermissionStatus.authorized ||
+        permissionStatus == FcmPermissionStatus.provisional) {
+      _deviceToken = await _messaging.getToken(
+        vapidKey: AppConfig.firebaseWebVapidKey,
+      );
+    }
+  }
+
   Future<String?> getDeviceToken() async {
     await initialize();
+    if (_deviceToken != null) return _deviceToken;
+    if (kIsWeb) {
+      if (!AppConfig.hasFirebaseWebVapidKey) return null;
+      _deviceToken = await _messaging.getToken(
+        vapidKey: AppConfig.firebaseWebVapidKey,
+      );
+      return _deviceToken;
+    }
     return _deviceToken ?? await _messaging.getToken();
   }
 

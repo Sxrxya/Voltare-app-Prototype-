@@ -75,6 +75,16 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       if (loc.startsWith('/college') && auth.user!.role != UserRole.college) {
         return targetHome;
       }
+      if (loc.startsWith('/college/') &&
+          auth.user!.role == UserRole.college &&
+          !auth.user!.isCollegeApproved) {
+        return '/college';
+      }
+      if (loc.startsWith('/jobs/') &&
+          auth.user!.role == UserRole.college &&
+          !auth.user!.isCollegeApproved) {
+        return '/college';
+      }
       if (loc.startsWith('/recruiter') &&
           auth.user!.role != UserRole.recruiter) {
         return targetHome;

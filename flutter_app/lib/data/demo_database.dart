@@ -240,6 +240,7 @@ class DemoDatabase {
       collegeId: collegeId,
       collegeName: org.institutionName,
       collegeVerified: false,
+      collegeApprovalStatus: 'pending',
       isDemoAccount: true,
     );
     _accounts.add(
@@ -579,9 +580,16 @@ class DemoDatabase {
       final acct = _accounts[i];
       if (acct.user.collegeId == collegeId &&
           acct.user.role == UserRole.college) {
+        final normalizedStatus = verificationStatus.trim().toLowerCase() == 'verified' ||
+                verificationStatus.trim().toLowerCase() == 'approved'
+            ? 'approved'
+            : (verificationStatus.trim().toLowerCase() == 'rejected'
+                ? 'rejected'
+                : 'pending');
         _accounts[i] = DemoAccountCredential(
           user: acct.user.copyWith(
-            collegeVerified: verificationStatus == 'verified',
+            collegeVerified: normalizedStatus == 'approved',
+            collegeApprovalStatus: normalizedStatus,
           ),
           password: acct.password,
           subtitle: acct.subtitle,
@@ -712,7 +720,14 @@ class DemoDatabase {
     if (u.role == UserRole.college && u.collegeId != null) {
       for (final org in _colleges) {
         if (org.collegeId == u.collegeId) {
-          return u.copyWith(collegeVerified: org.verificationStatus == 'verified');
+          final raw = org.verificationStatus.trim().toLowerCase();
+          final normalized = (raw == 'verified' || raw == 'approved')
+              ? 'approved'
+              : (raw == 'rejected' ? 'rejected' : 'pending');
+          return u.copyWith(
+            collegeVerified: normalized == 'approved',
+            collegeApprovalStatus: normalized,
+          );
         }
       }
     }

@@ -22,12 +22,16 @@ const config = {
     .filter(Boolean),
   adminEmails: parseCsvList(process.env.ADMIN_EMAILS),
   recruiterEmails: parseCsvList(process.env.RECRUITER_EMAILS),
+  collegeAllowedDomains: parseCsvList(process.env.COLLEGE_ALLOWED_DOMAINS),
   profileCollection:
     (process.env.FIREBASE_PROFILE_COLLECTION || 'userProfiles').trim() ||
     'userProfiles',
   adminActivityCollection:
     (process.env.ADMIN_ACTIVITY_COLLECTION || 'adminActivityLogs').trim() ||
     'adminActivityLogs',
+  deviceTokensCollection:
+    (process.env.DEVICE_TOKENS_COLLECTION || 'deviceTokens').trim() ||
+    'deviceTokens',
   cacheTtlMs: Number(process.env.JOBS_CACHE_TTL_MS || 60000),
   wixTimeoutMs: Number(process.env.WIX_TIMEOUT_MS || 10000),
 };

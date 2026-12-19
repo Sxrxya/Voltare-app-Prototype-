@@ -6,12 +6,15 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/config/app_config.dart';
 import '../../data/demo_database.dart';
 import '../../models/voltare_models.dart';
+import '../college_email_validator.dart';
 import 'service_interfaces.dart';
 
 class DemoAuthAdapter implements AuthServiceAdapter {
   DemoAuthAdapter(this._db);
 
   final DemoDatabase _db;
+  PendingCollegeAuth? _pendingCollege;
+  String? _pendingCollegePassword;
 
   @override
   bool get isSimulated => true;
@@ -142,6 +145,14 @@ class DemoAuthAdapter implements AuthServiceAdapter {
     required String designation,
     required String address,
   }) async {
+    final check = validateCollegeEmail(email);
+    if (!check.isValid) {
+      throw AppSessionException(
+        check.message ?? kInvalidCollegeEmailMessage,
+        code: check.errorCode ?? 'INVALID_COLLEGE_EMAIL',
+      );
+    }
+
     final user = await _db.registerCollege(
       representativeName: representativeName,
       email: email,
@@ -158,6 +169,102 @@ class DemoAuthAdapter implements AuthServiceAdapter {
       token: 'demo:${user.id}',
       user: user,
     );
+  }
+
+  @override
+  Future<CollegeAuthOutcome> signInCollegeWithEmail({
+    required String email,
+    required String password,
+  }) async {
+    final result = await signInWithEmail(email: email, password: password);
+    if (result.user.role != UserRole.college) {
+      await signOut();
+      throw AppSessionException(
+        'This account is not registered as a College account.',
+        code: 'ROLE_MISMATCH',
+      );
+    }
+    return CollegeAuthOutcome.authenticated(result);
+  }
+
+  @override
+  Future<CollegeAuthOutcome> signInCollegeWithGoogle() async {
+    throw AppSessionException(
+      'College Google Sign-In is available only in Production Mode.',
+      code: 'GOOGLE_SIGNIN_DISABLED_IN_DEMO',
+    );
+  }
+
+  @override
+  Future<CollegeAuthOutcome> startCollegeRegistration({
+    required String representativeName,
+    required String email,
+    required String password,
+    required String phone,
+    required String institutionName,
+    required String designation,
+    required String address,
+  }) async {
+    final check = validateCollegeEmail(email);
+    if (!check.isValid) {
+      throw AppSessionException(
+        check.message ?? kInvalidCollegeEmailMessage,
+        code: check.errorCode ?? 'INVALID_COLLEGE_EMAIL',
+      );
+    }
+    final pending = PendingCollegeAuth(
+      email: email.trim(),
+      emailVerified: false,
+      provider: 'password',
+      representativeName: representativeName.trim(),
+      phone: phone.trim(),
+      institutionName: institutionName.trim(),
+      designation: designation.trim(),
+      address: address.trim(),
+    );
+    _pendingCollege = pending;
+    _pendingCollegePassword = password;
+    return CollegeAuthOutcome.pending(pending);
+  }
+
+  @override
+  Future<void> resendCollegeVerificationEmail() async {
+    if (_pendingCollege == null) {
+      throw AppSessionException('No pending college registration found.');
+    }
+  }
+
+  @override
+  Future<CollegeAuthOutcome> completeCollegeRegistration({
+    required String representativeName,
+    required String phone,
+    required String institutionName,
+    required String designation,
+    required String address,
+  }) async {
+    final pending = _pendingCollege;
+    final password = _pendingCollegePassword;
+    if (pending == null || password == null) {
+      throw AppSessionException('No pending college registration found.');
+    }
+    final result = await registerCollege(
+      representativeName: representativeName,
+      email: pending.email,
+      password: password,
+      phone: phone,
+      institutionName: institutionName,
+      designation: designation,
+      address: address,
+    );
+    _pendingCollege = null;
+    _pendingCollegePassword = null;
+    return CollegeAuthOutcome.authenticated(result);
+  }
+
+  @override
+  Future<void> cancelPendingCollegeRegistration() async {
+    _pendingCollege = null;
+    _pendingCollegePassword = null;
   }
 
   @override

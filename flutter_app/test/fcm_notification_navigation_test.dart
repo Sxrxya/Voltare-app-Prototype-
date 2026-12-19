@@ -47,5 +47,62 @@ void main() {
         isNull,
       );
     });
+
+    test('routes college approval and rejection notifications only to colleges',
+        () {
+      expect(
+        notificationRouteFor(
+          const {
+            'type': 'COLLEGE_APPROVED',
+            'route': '/college',
+            'audience': 'college',
+          },
+          UserRole.college,
+        ),
+        '/college',
+      );
+      expect(
+        notificationRouteFor(
+          const {
+            'type': 'COLLEGE_REJECTED',
+            'audience': 'college',
+          },
+          UserRole.college,
+        ),
+        '/college',
+      );
+      expect(
+        notificationRouteFor(
+          const {
+            'type': 'COLLEGE_APPROVED',
+            'route': '/college',
+            'audience': 'college',
+          },
+          UserRole.candidate,
+        ),
+        isNull,
+      );
+    });
+
+    test('blocks candidate job notifications for college accounts', () {
+      expect(
+        notificationRouteFor(
+          const {
+            'type': 'NEW_JOB',
+            'recordId': 'VLT-101',
+            'audience': 'candidate',
+          },
+          UserRole.college,
+        ),
+        isNull,
+      );
+      expect(
+        notificationRouteFor(
+          const {'type': 'NEW_JOB', 'recordId': 'VLT-101'},
+          UserRole.college,
+        ),
+        isNull,
+      );
+    });
   });
 }

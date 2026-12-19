@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/config/app_config.dart';
 import 'core/theme/voltare_theme.dart';
+import 'models/voltare_models.dart';
 import 'providers/voltare_providers.dart';
 import 'router/app_router.dart';
 import 'services/fcm_notification_service.dart';
@@ -32,7 +33,11 @@ Future<void> main() async {
     }
   }
 
-  if (firebaseInitialized && !AppConfig.demoMode && AppConfig.isAndroid) {
+  final shouldInitFcm = firebaseInitialized &&
+      !AppConfig.demoMode &&
+      (AppConfig.isAndroid ||
+          (AppConfig.isWeb && AppConfig.hasFirebaseWebVapidKey));
+  if (shouldInitFcm) {
     try {
       await FcmNotificationService.instance.initialize();
     } on Exception catch (error, stackTrace) {
@@ -99,7 +104,13 @@ class _VoltareAppState extends ConsumerState<VoltareApp> {
     if (tap == null) return;
 
     _pendingNotificationTap = null;
-    final route = notificationRouteFor(tap.data, auth.user!.role);
+    final user = auth.user!;
+    final type = tap.data['type']?.toUpperCase();
+    if (user.role == UserRole.college &&
+        (type == 'COLLEGE_APPROVED' || type == 'COLLEGE_REJECTED')) {
+      unawaited(ref.read(authProvider.notifier).refreshUserSession());
+    }
+    final route = notificationRouteFor(tap.data, user.role);
     if (route == null) {
       if (kDebugMode) {
         debugPrint('Ignored invalid or unauthorized notification route.');

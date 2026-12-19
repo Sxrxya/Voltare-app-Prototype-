@@ -1,9 +1,20 @@
 const express = require('express');
 const { z } = require('zod');
+const { config } = require('../config/env');
 const { requireFirebaseAuth, getFirebaseAdmin } = require('../middleware/auth');
 const { PROFILE_COLLECTION } = require('../services/adminStore');
+const {
+  EMAIL_NOT_VERIFIED_MESSAGE,
+  validateCollegeEmail,
+} = require('../services/collegeEmailPolicy');
 
 const router = express.Router();
+
+const collegeEmailSchema = z
+  .object({
+    email: z.string().trim().min(3).max(254),
+  })
+  .strict();
 
 const profileSchema = z
   .object({
@@ -31,6 +42,9 @@ function serializeProfile(uid, email, profile, role) {
     collegeId: isCollege ? profile.collegeId || uid : null,
     collegeName: profile.collegeName || profile.institutionName || null,
     collegeVerified: !isCollege || profile.collegeApprovalStatus === 'approved',
+    collegeApprovalStatus: isCollege
+      ? profile.collegeApprovalStatus || 'pending'
+      : null,
     department: profile.department || null,
     graduationYear: profile.graduationYear || null,
     linkedinUrl: profile.linkedinUrl || null,
@@ -65,11 +79,34 @@ router.get(['/profile', '/auth/me'], requireFirebaseAuth, async (req, res, next)
       : { fullName: req.user.fullName || 'Voltare User' };
     const role = roleForRequest(req, profile);
     return res.json({
+      profileExists: doc.exists,
       user: serializeProfile(req.user.uid, req.user.email, profile, role),
     });
   } catch (err) {
     return next(err);
   }
+});
+
+router.post('/college/validate-email', (req, res) => {
+  const parsed = collegeEmailSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      allowed: false,
+      error: 'INVALID_COLLEGE_EMAIL',
+      message: 'Enter a valid official organisation email address.',
+    });
+  }
+
+  const check = validateCollegeEmail(parsed.data.email, config.collegeAllowedDomains);
+  if (!check.allowed) {
+    return res.status(check.code === 'INVALID_COLLEGE_EMAIL' ? 400 : 403).json({
+      allowed: false,
+      error: check.code,
+      message: check.message,
+    });
+  }
+
+  return res.json({ allowed: true });
 });
 
 router.post('/profile/bootstrap', requireFirebaseAuth, async (req, res, next) => {
@@ -87,6 +124,7 @@ router.post('/profile/bootstrap', requireFirebaseAuth, async (req, res, next) =>
     const reference = db.collection(PROFILE_COLLECTION).doc(req.user.uid);
     const requestedRole = parsed.data.accountType;
     let savedProfile;
+    let validationError = null;
 
     await db.runTransaction(async (transaction) => {
       const existing = await transaction.get(reference);
@@ -98,6 +136,30 @@ router.post('/profile/bootstrap', requireFirebaseAuth, async (req, res, next) =>
       const role = req.user.role === 'recruiter'
         ? 'recruiter'
         : requestedRole;
+
+      if (role === 'college') {
+        const emailCheck = validateCollegeEmail(
+          req.user.email,
+          config.collegeAllowedDomains
+        );
+        if (!emailCheck.allowed) {
+          validationError = {
+            status: emailCheck.code === 'INVALID_COLLEGE_EMAIL' ? 400 : 403,
+            error: emailCheck.code,
+            message: emailCheck.message,
+          };
+          return;
+        }
+        if (req.user.emailVerified !== true) {
+          validationError = {
+            status: 403,
+            error: 'COLLEGE_EMAIL_NOT_VERIFIED',
+            message: EMAIL_NOT_VERIFIED_MESSAGE,
+          };
+          return;
+        }
+      }
+
       savedProfile = {
         role,
         status: 'active',
@@ -117,6 +179,13 @@ router.post('/profile/bootstrap', requireFirebaseAuth, async (req, res, next) =>
       };
       transaction.create(reference, savedProfile);
     });
+
+    if (validationError) {
+      return res.status(validationError.status).json({
+        error: validationError.error,
+        message: validationError.message,
+      });
+    }
 
     const role = roleForRequest(req, savedProfile);
     return res.status(200).json({

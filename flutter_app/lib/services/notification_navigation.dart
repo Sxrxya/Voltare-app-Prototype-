@@ -4,6 +4,10 @@ String? notificationRouteFor(
   Map<String, String> data,
   UserRole role,
 ) {
+  final audience = data['audience']?.trim().toLowerCase();
+  if (audience == 'college' && role != UserRole.college) return null;
+  if (audience == 'candidate' && role != UserRole.candidate) return null;
+
   var route = data['route'] ?? data['relatedRoute'];
   if (route == null) {
     final type = data['type']?.toUpperCase();
@@ -20,6 +24,10 @@ String? notificationRouteFor(
       case 'INTERVIEW_REMINDER':
       case 'PLACEMENT_ANNOUNCEMENT':
         route = '/candidate';
+        break;
+      case 'COLLEGE_APPROVED':
+      case 'COLLEGE_REJECTED':
+        route = role == UserRole.college ? '/college' : null;
         break;
       case 'ADMIN_ANNOUNCEMENT':
         route = _homeRouteForRole(role);
