@@ -79,10 +79,22 @@ class CandidateProfileScreen extends ConsumerWidget {
                       ),
                     ],
                   ),
-                  child: const Icon(
-                    Icons.person_rounded,
-                    size: 42,
-                    color: Color(0xFF9E7E84),
+                  child: ClipOval(
+                    child: (user.profilePicUrl ?? '').isNotEmpty
+                        ? Image.network(
+                            user.profilePicUrl!,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => const Icon(
+                              Icons.person_rounded,
+                              size: 42,
+                              color: Color(0xFF9E7E84),
+                            ),
+                          )
+                        : const Icon(
+                            Icons.person_rounded,
+                            size: 42,
+                            color: Color(0xFF9E7E84),
+                          ),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -305,17 +317,53 @@ class _CandidateEditProfileScreenState
                           color: VoltareColors.maroonSoft,
                           border: Border.all(color: Colors.white, width: 3),
                         ),
-                        child: const Icon(
-                          Icons.person_rounded,
-                          size: 38,
-                          color: Color(0xFF9E7E84),
+                        child: ClipOval(
+                          child: (user.profilePicUrl ?? '').isNotEmpty
+                              ? Image.network(
+                                  user.profilePicUrl!,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => const Icon(
+                                    Icons.person_rounded,
+                                    size: 38,
+                                    color: Color(0xFF9E7E84),
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.person_rounded,
+                                  size: 38,
+                                  color: Color(0xFF9E7E84),
+                                ),
                         ),
                       ),
                       TextButton(
-                        onPressed: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Photo updated.')),
+                        onPressed: () async {
+                          final picked = await FilePicker.platform.pickFiles(
+                            type: FileType.custom,
+                            allowedExtensions: const ['png', 'jpg', 'jpeg', 'webp'],
+                            withData: true,
                           );
+                          if (picked == null || picked.files.isEmpty) return;
+                          final f = picked.files.first;
+                          final bytes = f.bytes;
+                          if (bytes == null) return;
+                          final ext = (f.extension ?? 'jpg').toLowerCase();
+                          final mime = ext == 'png'
+                              ? 'image/png'
+                              : ext == 'webp'
+                                  ? 'image/webp'
+                                  : 'image/jpeg';
+                          await ref.read(authProvider.notifier).uploadProfilePicture(
+                                fileName: f.name,
+                                mimeType: mime,
+                                bytes: bytes,
+                              );
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Profile photo ${f.name} updated.'),
+                              ),
+                            );
+                          }
                         },
                         child: Text(
                           'Change Photo',

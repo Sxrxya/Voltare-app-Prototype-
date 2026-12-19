@@ -109,6 +109,7 @@ async function verifyFirebaseIdToken(token) {
   return {
     uid: payload.sub,
     email: payload.email || '',
+    name: payload.name || '',
     role: payload.role,
   };
 }
@@ -152,6 +153,7 @@ async function requireFirebaseAuth(req, res, next) {
     req.user = {
       uid: decoded.uid,
       email,
+      name: decoded.name || '',
       role: resolveServerRole(decoded),
     };
     return next();

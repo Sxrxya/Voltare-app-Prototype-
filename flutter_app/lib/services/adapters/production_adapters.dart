@@ -43,6 +43,20 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     }
   }
 
+  Future<AuthUser> _syncProfileWithBackend(AuthUser fallback) async {
+    if (!AppConfig.hasBackendUrl) return fallback;
+    try {
+      final res = await _dioClient.raw.get<Map<String, dynamic>>('/api/profile');
+      final userJson = res.data?['user'] as Map<String, dynamic>?;
+      if (userJson != null) {
+        return AuthUser.fromJson(userJson);
+      }
+    } catch (_) {
+      // Keep Firebase fallback user if backend profile sync is unavailable
+    }
+    return fallback;
+  }
+
   @override
   Future<AuthSessionResult> signInWithEmail({
     required String email,
@@ -50,54 +64,30 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
   }) async {
     _rejectDemoCredentials(email);
 
-    if (AppConfig.hasBackendUrl) {
-      final res = await _dioClient.raw.post<Map<String, dynamic>>(
-        '/api/auth/login',
-        data: {
-          'email': email.trim(),
-          'password': password,
-        },
-      );
-
-      final data = res.data ?? {};
-      final token = data['token'] as String? ?? '';
-
-      _dioClient.setToken(token);
-
-      return AuthSessionResult(
-        token: token,
-        user: AuthUser.fromJson(
-          data['user'] as Map<String, dynamic>,
-        ),
-      );
-    }
-
     final cred = await fb_auth.FirebaseAuth.instance.signInWithEmailAndPassword(
       email: email.trim(),
       password: password,
     );
 
     final fbUser = cred.user;
-
     if (fbUser == null) {
-      throw AppSessionException(
-        'Firebase sign-in returned no user.',
-      );
+      throw AppSessionException('Firebase sign-in returned no user.');
     }
 
     final idToken = await fbUser.getIdToken() ?? '';
-
     _dioClient.setToken(idToken);
+
+    final fallback = AuthUser(
+      id: fbUser.uid,
+      email: fbUser.email ?? email.trim(),
+      role: UserRole.candidate,
+      fullName: fbUser.displayName ?? 'Voltare Member',
+      phone: fbUser.phoneNumber ?? '',
+    );
 
     return AuthSessionResult(
       token: idToken,
-      user: AuthUser(
-        id: fbUser.uid,
-        email: fbUser.email ?? email.trim(),
-        role: UserRole.candidate,
-        fullName: fbUser.displayName ?? 'Voltare Member',
-        phone: fbUser.phoneNumber ?? '',
-      ),
+      user: await _syncProfileWithBackend(fallback),
     );
   }
 
@@ -158,15 +148,17 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
 
     _dioClient.setToken(firebaseToken);
 
+    final fallback = AuthUser(
+      id: fbUser.uid,
+      email: fbUser.email ?? '',
+      fullName: fbUser.displayName ?? 'Candidate',
+      phone: fbUser.phoneNumber ?? '',
+      role: UserRole.candidate,
+    );
+
     return AuthSessionResult(
       token: firebaseToken,
-      user: AuthUser(
-        id: fbUser.uid,
-        email: fbUser.email ?? '',
-        fullName: fbUser.displayName ?? 'Candidate',
-        phone: fbUser.phoneNumber ?? '',
-        role: UserRole.candidate,
-      ),
+      user: await _syncProfileWithBackend(fallback),
     );
   }
 
@@ -182,56 +174,52 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
   }) async {
     _rejectDemoCredentials(email);
 
-    if (!AppConfig.hasBackendUrl) {
-      final cred =
-          await fb_auth.FirebaseAuth.instance.createUserWithEmailAndPassword(
-        email: email.trim(),
-        password: password,
-      );
-
-      await cred.user?.updateDisplayName(fullName.trim());
-
-      final idToken = await cred.user?.getIdToken() ?? '';
-
-      return AuthSessionResult(
-        token: idToken,
-        user: AuthUser(
-          id: cred.user?.uid ?? '',
-          email: email.trim(),
-          phone: phone.trim(),
-          role: UserRole.candidate,
-          fullName: fullName.trim(),
-          collegeName: collegeName.trim(),
-          department: department.trim(),
-          graduationYear: graduationYear,
-        ),
-      );
-    }
-
-    final res = await _dioClient.raw.post<Map<String, dynamic>>(
-      '/api/auth/register',
-      data: {
-        'accountType': 'candidate',
-        'fullName': fullName,
-        'email': email,
-        'password': password,
-        'phone': phone,
-        'collegeName': collegeName,
-        'department': department,
-        'graduationYear': graduationYear,
-      },
+    final cred =
+        await fb_auth.FirebaseAuth.instance.createUserWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
     );
 
-    final data = res.data ?? {};
-    final token = data['token'] as String? ?? '';
+    await cred.user?.updateDisplayName(fullName.trim());
 
-    _dioClient.setToken(token);
+    final idToken = await cred.user?.getIdToken() ?? '';
+    _dioClient.setToken(idToken);
+
+    var user = AuthUser(
+      id: cred.user?.uid ?? '',
+      email: email.trim(),
+      phone: phone.trim(),
+      role: UserRole.candidate,
+      fullName: fullName.trim(),
+      collegeName: collegeName.trim(),
+      department: department.trim(),
+      graduationYear: graduationYear,
+    );
+
+    if (AppConfig.hasBackendUrl) {
+      try {
+        final res = await _dioClient.raw.patch<Map<String, dynamic>>(
+          '/api/profile',
+          data: {
+            'fullName': user.fullName,
+            'phone': user.phone,
+            'collegeName': user.collegeName,
+            'department': user.department,
+            'graduationYear': user.graduationYear,
+          },
+        );
+        final userJson = res.data?['user'] as Map<String, dynamic>?;
+        if (userJson != null) {
+          user = AuthUser.fromJson(userJson);
+        }
+      } catch (_) {
+        // Keep Firebase user if backend profile sync is unavailable
+      }
+    }
 
     return AuthSessionResult(
-      token: token,
-      user: AuthUser.fromJson(
-        data['user'] as Map<String, dynamic>,
-      ),
+      token: idToken,
+      user: user,
     );
   }
 
@@ -283,29 +271,22 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
 
   @override
   Future<AuthUser?> restoreCurrentUser(String? token) async {
-    if (AppConfig.hasBackendUrl && token != null && token.isNotEmpty) {
-      _dioClient.setToken(token);
-
-      final res = await _dioClient.raw.get<Map<String, dynamic>>(
-        '/api/auth/me',
-      );
-
-      return AuthUser.fromJson(
-        res.data?['user'] as Map<String, dynamic>,
-      );
-    }
-
     if (fb_core.Firebase.apps.isEmpty) return null;
     final fbUser = fb_auth.FirebaseAuth.instance.currentUser;
     if (fbUser == null) return null;
 
-    return AuthUser(
+    final freshToken = await fbUser.getIdToken();
+    _dioClient.setToken(freshToken ?? token);
+
+    final fallback = AuthUser(
       id: fbUser.uid,
       email: fbUser.email ?? '',
       role: UserRole.candidate,
       fullName: fbUser.displayName ?? 'Candidate',
       phone: fbUser.phoneNumber ?? '',
     );
+
+    return _syncProfileWithBackend(fallback);
   }
 
   @override
@@ -369,20 +350,38 @@ class ProductionWixCmsAdapter implements JobsCmsAdapter {
         'API_BASE_URL is required in Production Mode to fetch live Wix CMS jobs.',
       );
     }
-    final res = await _dioClient.raw.get<Map<String, dynamic>>(
-      '/api/jobs',
-      queryParameters: {
-        'limit': 50,
-        if (includeClosed) 'includeClosed': 'true',
-      },
-    );
+    const pageLimit = 100;
+    var offset = 0;
+    var hasMore = true;
+    final allJobs = <JobRecord>[];
 
-    final rawItems = res.data?['items'] as List<dynamic>? ?? [];
+    while (hasMore) {
+      final res = await _dioClient.raw.get<Map<String, dynamic>>(
+        '/api/jobs',
+        queryParameters: {
+          'limit': pageLimit,
+          'offset': offset,
+          if (includeClosed) 'includeClosed': 'true',
+        },
+      );
+      final data = res.data ?? const <String, dynamic>{};
+      final rawItems = data['items'] as List<dynamic>? ?? const [];
+      final batch = rawItems
+          .whereType<Map<String, dynamic>>()
+          .map(JobRecord.fromJson)
+          .toList();
+      allJobs.addAll(batch);
 
-    return rawItems
-        .whereType<Map<String, dynamic>>()
-        .map(JobRecord.fromJson)
-        .toList();
+      final serverHasMore = data['hasMore'] as bool?;
+      if (serverHasMore != null) {
+        hasMore = serverHasMore && batch.isNotEmpty;
+      } else {
+        hasMore = batch.length >= pageLimit;
+      }
+      offset += batch.length;
+    }
+
+    return allJobs;
   }
 
   @override

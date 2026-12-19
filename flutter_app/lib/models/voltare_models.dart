@@ -54,6 +54,7 @@ class AuthUser {
     this.department,
     this.graduationYear,
     this.linkedinUrl,
+    this.profilePicUrl,
     this.resumeId,
     this.resumeName,
     this.companyName,
@@ -73,6 +74,7 @@ class AuthUser {
   final String? department;
   final int? graduationYear;
   final String? linkedinUrl;
+  final String? profilePicUrl;
   final String? resumeId;
   final String? resumeName;
   final String? companyName;
@@ -89,6 +91,7 @@ class AuthUser {
     String? department,
     int? graduationYear,
     String? linkedinUrl,
+    String? profilePicUrl,
     String? resumeId,
     String? resumeName,
     bool clearResume = false,
@@ -108,6 +111,7 @@ class AuthUser {
       department: department ?? this.department,
       graduationYear: graduationYear ?? this.graduationYear,
       linkedinUrl: linkedinUrl ?? this.linkedinUrl,
+      profilePicUrl: profilePicUrl ?? this.profilePicUrl,
       resumeId: clearResume ? null : (resumeId ?? this.resumeId),
       resumeName: clearResume ? null : (resumeName ?? this.resumeName),
       companyName: companyName ?? this.companyName,
@@ -129,6 +133,7 @@ class AuthUser {
         'department': department,
         'graduationYear': graduationYear,
         'linkedinUrl': linkedinUrl,
+        'profilePicUrl': profilePicUrl,
         'resumeId': resumeId,
         'resumeName': resumeName,
         'companyName': companyName,
@@ -150,6 +155,7 @@ class AuthUser {
       department: json['department'] as String?,
       graduationYear: (json['graduationYear'] as num?)?.toInt(),
       linkedinUrl: json['linkedinUrl'] as String?,
+      profilePicUrl: json['profilePicUrl'] as String?,
       resumeId: json['resumeId'] as String?,
       resumeName: json['resumeName'] as String?,
       companyName: json['companyName'] as String?,

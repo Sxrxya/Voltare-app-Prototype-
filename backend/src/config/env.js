@@ -24,6 +24,17 @@ const config = {
   recruiterEmails: parseCsvList(process.env.RECRUITER_EMAILS),
   cacheTtlMs: Number(process.env.JOBS_CACHE_TTL_MS || 60000),
   wixTimeoutMs: Number(process.env.WIX_TIMEOUT_MS || 10000),
+  teableBaseUrl: (process.env.TEABLE_BASE_URL || 'https://app.teable.ai')
+    .trim()
+    .replace(/\/$/, ''),
+  teableBaseId: (process.env.TEABLE_BASE_ID || '').trim(),
+  teableTableAppAccounts: (process.env.TEABLE_TABLE_APP_ACCOUNTS || '').trim(),
+  teableApiToken: (process.env.TEABLE_API_TOKEN || '').trim(),
+  teableApplicationsBaseId: (process.env.TEABLE_APPLICATIONS_BASE_ID || '').trim(),
+  teableTableApplications: (process.env.TEABLE_TABLE_APPLICATIONS || '').trim(),
+  teableApplicationsApiToken: (process.env.TEABLE_APPLICATIONS_API_TOKEN || '').trim(),
+  teableReadApiToken: (process.env.TEABLE_READ_API_TOKEN || '').trim(),
+  teableWriteApiToken: (process.env.TEABLE_WRITE_API_TOKEN || '').trim(),
 };
 
 function validateEnv() {

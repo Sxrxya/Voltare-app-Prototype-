@@ -4,6 +4,8 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const { config, validateEnv } = require('./config/env');
 const jobsRouter = require('./routes/jobs');
+const profileRouter = require('./routes/profile');
+const teableAdminRouter = require('./routes/teableAdmin');
 
 function createApp() {
   const app = express();
@@ -32,18 +34,21 @@ function createApp() {
     })
   );
 
-  app.use(express.json({ limit: '256kb' }));
+  app.use(express.json({ limit: '8mb' }));
 
   app.get('/health', (_req, res) => {
     res.json({
       status: 'ok',
-      mode: 'read_only',
+      mode: 'read_write',
       collection: config.wixCollection,
       firebaseProjectId: config.firebaseProjectId,
+      teableConfigured: Boolean(config.teableApiToken && config.teableTableAppAccounts),
     });
   });
 
   app.use('/api', jobsRouter);
+  app.use('/api', profileRouter);
+  app.use('/api', teableAdminRouter);
 
   // Redacted error handler — never expose secrets, tokens, or stack traces in responses
   app.use((err, _req, res, _next) => {

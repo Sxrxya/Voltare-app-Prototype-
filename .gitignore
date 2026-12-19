@@ -25,3 +25,5 @@ flutter_app/.flutter-plugins*
 flutter_app/build/
 flutter_app/android/.gradle/
 flutter_app/android/local.properties
+backend/backups/
+backend/logs/

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/config/app_config.dart';
@@ -333,6 +334,29 @@ class AuthController extends StateNotifier<AuthSessionState> {
     if (current == null || current.resumeId == null) return;
     await _repo.deleteResume(current.resumeId!, current.id);
     state = state.copyWith(user: current.copyWith(clearResume: true));
+  }
+
+  Future<void> uploadProfilePicture({
+    required String fileName,
+    required String mimeType,
+    required Uint8List bytes,
+  }) async {
+    final current = state.user;
+    if (current == null) return;
+    if (!AppConfig.demoMode && AppConfig.hasBackendUrl) {
+      final res = await _repo.dioClient.raw.post<Map<String, dynamic>>(
+        '/api/profile/avatar',
+        data: {
+          'fileName': fileName,
+          'mimeType': mimeType,
+          'contentBase64': base64Encode(bytes),
+        },
+      );
+      final userJson = res.data?['user'] as Map<String, dynamic>?;
+      if (userJson != null) {
+        state = state.copyWith(user: AuthUser.fromJson(userJson));
+      }
+    }
   }
 
   Future<void> signOut() async {

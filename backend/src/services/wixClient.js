@@ -98,8 +98,65 @@ async function queryAllJobs({ forceRefresh = false } = {}) {
   return allItems;
 }
 
+async function getJobItemById(wixRecordId) {
+  const url = `${WIX_API_BASE}/items/${encodeURIComponent(wixRecordId)}?dataCollectionId=${encodeURIComponent(config.wixCollection)}`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: wixHeaders(),
+    signal: AbortSignal.timeout(config.wixTimeoutMs),
+  });
+  if (!res.ok) {
+    throw new Error(`Wix get item failed with status ${res.status}`);
+  }
+  const body = await res.json();
+  const item = body.dataItem || body;
+  return item.data || item;
+}
+
+async function insertJobItem(fields) {
+  const res = await fetch(`${WIX_API_BASE}/items`, {
+    method: 'POST',
+    headers: wixHeaders(),
+    body: JSON.stringify({
+      dataCollectionId: config.wixCollection,
+      dataItem: { data: fields },
+    }),
+    signal: AbortSignal.timeout(config.wixTimeoutMs),
+  });
+  if (!res.ok) {
+    throw new Error(`Wix insert item failed with status ${res.status}`);
+  }
+  invalidateJobsCache();
+  const body = await res.json();
+  const item = body.dataItem || body;
+  return item.data || item;
+}
+
+async function updateJobItem(wixRecordId, fields) {
+  const url = `${WIX_API_BASE}/items/${encodeURIComponent(wixRecordId)}`;
+  const res = await fetch(url, {
+    method: 'PUT',
+    headers: wixHeaders(),
+    body: JSON.stringify({
+      dataCollectionId: config.wixCollection,
+      dataItem: { id: wixRecordId, data: fields },
+    }),
+    signal: AbortSignal.timeout(config.wixTimeoutMs),
+  });
+  if (!res.ok) {
+    throw new Error(`Wix update item failed with status ${res.status}`);
+  }
+  invalidateJobsCache();
+  const body = await res.json();
+  const item = body.dataItem || body;
+  return item.data || item;
+}
+
 module.exports = {
   getCollectionSchema,
   queryAllJobs,
+  getJobItemById,
+  insertJobItem,
+  updateJobItem,
   invalidateJobsCache,
 };
