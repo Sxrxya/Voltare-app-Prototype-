@@ -90,18 +90,44 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     }
   }
 
-  Future<AuthUser> _syncProfileWithBackend(AuthUser fallback) async {
-    if (!AppConfig.hasBackendUrl) return fallback;
+  AppSessionException _emailAuthError(fb_auth.FirebaseAuthException error) {
+    final message = switch (error.code) {
+      'user-not-found' => 'No account was found for that email.',
+      'wrong-password' || 'invalid-credential' =>
+        'The email or password is incorrect.',
+      'email-already-in-use' => 'An account already exists for that email. Sign in instead.',
+      'invalid-email' => 'Enter a valid email address.',
+      'operation-not-allowed' => 'Email and password sign-in is disabled for this app.',
+      'network-request-failed' => 'Could not reach Firebase. Check your internet connection and try again.',
+      'too-many-requests' => 'Too many attempts. Wait a moment and try again.',
+      _ => 'Firebase authentication failed. Please try again.',
+    };
+    return AppSessionException(message, code: error.code);
+  }
+
+  Future<AuthSessionResult> _candidateEmailSession(
+    fb_auth.User user, {
+    Map<String, dynamic> profile = const {},
+  }) async {
     try {
-      final res = await _dioClient.raw.get<Map<String, dynamic>>('/api/profile');
-      final userJson = res.data?['user'] as Map<String, dynamic>?;
-      if (userJson != null) {
-        return AuthUser.fromJson(userJson);
-      }
-    } catch (_) {
-      // Keep Firebase fallback user if backend profile sync is unavailable
+      return await _sessionForFirebaseUser(user, profile: profile);
+    } on DioException catch (error) {
+      final status = error.response?.statusCode;
+      final detail = error.response?.data;
+      final safeMessage = status == null
+          ? 'Could not reach the Voltare profile service. Check your connection and try again.'
+          : (detail is Map<String, dynamic> && detail['error'] == 'INVALID_PROFILE'
+              ? 'Your Candidate account was created, but its profile details could not be saved. Please try again or contact support.'
+              : 'Firebase authentication succeeded, but your Candidate profile could not be loaded. Please try again.');
+      throw AppSessionException(safeMessage, code: 'CANDIDATE_PROFILE_BOOTSTRAP_FAILED');
+    } on AppSessionException catch (error) {
+      throw AppSessionException(
+        'Firebase authentication succeeded, but your Candidate profile could not be loaded. Please try again.',
+        code: error.code == 'CANDIDATE_PROFILE_BOOTSTRAP_FAILED'
+            ? error.code
+            : 'CANDIDATE_PROFILE_BOOTSTRAP_FAILED',
+      );
     }
-    return fallback;
   }
 
   @override
@@ -111,17 +137,22 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
   }) async {
     _rejectDemoCredentials(email);
 
-    final cred = await fb_auth.FirebaseAuth.instance.signInWithEmailAndPassword(
-      email: email.trim(),
-      password: password,
-    );
+    late final fb_auth.UserCredential cred;
+    try {
+      cred = await fb_auth.FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: email.trim(),
+        password: password,
+      );
+    } on fb_auth.FirebaseAuthException catch (error) {
+      throw _emailAuthError(error);
+    }
 
     final fbUser = cred.user;
     if (fbUser == null) {
       throw AppSessionException('Firebase sign-in returned no user.');
     }
 
-    return _sessionForFirebaseUser(fbUser);
+    return _candidateEmailSession(fbUser);
   }
 
   @override
@@ -244,18 +275,22 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
   }) async {
     _rejectDemoCredentials(email);
 
-    final credential =
-        await fb_auth.FirebaseAuth.instance.createUserWithEmailAndPassword(
-      email: email.trim(),
-      password: password,
-    );
+    late final fb_auth.UserCredential credential;
+    try {
+      credential = await fb_auth.FirebaseAuth.instance.createUserWithEmailAndPassword(
+        email: email.trim(),
+        password: password,
+      );
+    } on fb_auth.FirebaseAuthException catch (error) {
+      throw _emailAuthError(error);
+    }
     final fbUser = credential.user;
     if (fbUser == null) {
       throw AppSessionException('Firebase registration returned no user.');
     }
     await fbUser.updateDisplayName(fullName.trim());
 
-    return _sessionForFirebaseUser(
+    return _candidateEmailSession(
       fbUser,
       profile: {
         'fullName': fullName.trim(),
@@ -634,7 +669,10 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
       phone: fbUser.phoneNumber ?? '',
     );
 
-    return _syncProfileWithBackend(fallback);
+    // Bootstrap is idempotent by Firebase UID: existing profiles are returned
+    // untouched, while interrupted registrations can recover a missing profile.
+    final session = await _candidateEmailSession(fbUser);
+    return session.user;
   }
 
   @override
