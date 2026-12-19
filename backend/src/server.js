@@ -5,6 +5,8 @@ const rateLimit = require('express-rate-limit');
 const { config, validateEnv } = require('./config/env');
 const jobsRouter = require('./routes/jobs');
 const profileRouter = require('./routes/profile');
+const applicationsRouter = require('./routes/applications');
+const vciRouter = require('./routes/vci');
 const teableAdminRouter = require('./routes/teableAdmin');
 const { adminRouter } = require('./routes/admin');
 const { profilesRouter } = require('./routes/profiles');
@@ -54,6 +56,8 @@ function createApp() {
 
   app.use('/api', jobsRouter);
   app.use('/api', profileRouter);
+  app.use('/api', applicationsRouter);
+  app.use('/api', vciRouter);
   app.use('/api', teableAdminRouter);
   app.use('/api', profilesRouter);
   app.use('/api', adminRouter);

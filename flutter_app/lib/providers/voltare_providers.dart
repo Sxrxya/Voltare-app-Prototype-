@@ -582,6 +582,7 @@ class VoltareDataController extends StateNotifier<VoltareDataState> {
   Future<ApplicationRecord> submitApplication(
     JobRecord job, {
     String submissionSource = 'native',
+    Map<String, dynamic>? form,
   }) async {
     final user = _ref.read(authProvider).user;
     if (user == null) {
@@ -591,6 +592,7 @@ class VoltareDataController extends StateNotifier<VoltareDataState> {
       candidate: user,
       job: job,
       submissionSource: submissionSource,
+      form: form,
     );
     await refreshAll();
     return rec;

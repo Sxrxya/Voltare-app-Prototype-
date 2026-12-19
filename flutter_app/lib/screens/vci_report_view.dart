@@ -69,7 +69,20 @@ class VciReportView extends ConsumerWidget {
       );
     }
 
-    final report = VciReport.forUser(user);
+    if (!AppConfig.demoMode) {
+      return FutureBuilder<Map<String, dynamic>>(
+        future: ref.read(dioClientProvider).raw.get<Map<String, dynamic>>('/api/vci').then((response) => response.data?['report'] as Map<String, dynamic>),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) return const Center(child: Text('VCI report is unavailable.'));
+          if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+          return _buildReport(VciReport.fromTeable(user, snapshot.data!));
+        },
+      );
+    }
+    return _buildReport(VciReport.forUser(user));
+  }
+
+  Widget _buildReport(VciReport report) {
     final gridCompetencies =
         report.competencies.where((c) => !c.fullWidth).toList();
     final wideCompetencies =

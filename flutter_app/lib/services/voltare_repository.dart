@@ -76,7 +76,7 @@ class VoltareRepository {
 
     if (!AppConfig.hasBackendUrl) return [];
     final endpoint = (forUser?.role == UserRole.candidate)
-        ? '/api/applications/me'
+        ? '/api/applications'
         : '/api/admin/overview';
     final res = await dioClient.raw.get<Map<String, dynamic>>(endpoint);
     final raw = (res.data?['items'] ?? res.data?['applications']) as List<dynamic>? ?? [];
@@ -90,6 +90,7 @@ class VoltareRepository {
     required AuthUser candidate,
     required JobRecord job,
     String submissionSource = 'native',
+    Map<String, dynamic>? form,
   }) async {
     if (AppConfig.demoMode) {
       return demoDb.submitApplication(
@@ -101,16 +102,18 @@ class VoltareRepository {
 
     final res = await dioClient.raw.post<Map<String, dynamic>>(
       '/api/applications',
-      data: {
-        'wixJobRecordId': job.wixRecordId,
-        'resumeId': candidate.resumeId,
-        'resumeName': candidate.resumeName,
-        'submissionSource': submissionSource,
-      },
+      data: form,
     );
-    return ApplicationRecord.fromJson(
-      res.data?['application'] as Map<String, dynamic>,
-    );
+    final rows = res.data?['applications'] as List<dynamic>? ?? [];
+    if (rows.isEmpty) throw StateError('Application was not created.');
+    final row = rows.first as Map<String, dynamic>;
+    final now = DateTime.now().toIso8601String();
+    return ApplicationRecord(applicationId: row['id'] as String? ?? '', candidateId: candidate.id,
+      candidateName: candidate.fullName, candidateEmail: candidate.email,
+      wixJobRecordId: job.wixRecordId, jobId: job.jobId, jobTitleSnapshot: job.jobTitle,
+      companyNameSnapshot: job.companyName, resumeName: candidate.resumeName ?? '',
+      applicationStatus: ApplicationStatus.submitted, submissionSource: submissionSource,
+      submittedAt: now, updatedAt: now);
   }
 
   Future<ApplicationRecord> updateApplicationStatus(
