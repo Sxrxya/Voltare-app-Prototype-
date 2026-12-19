@@ -129,6 +129,7 @@ function resolveServerRole(decoded) {
   if (
     decoded.admin === true ||
     ['admin', 'superadmin', 'super_admin'].includes(claimedRole) ||
+    config.adminUids.includes(decoded.uid || decoded.sub) ||
     isAllowlistedAdmin
   ) {
     return 'superAdmin';

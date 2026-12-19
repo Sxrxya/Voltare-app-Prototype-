@@ -81,7 +81,7 @@ async function teableRequest(
         await sleep(300 * (attempt + 1));
         continue;
       }
-      throw new Error(redactSecret(err.message));
+      throw Object.assign(new Error(redactSecret(err.message)), { status: err.status });
     }
   }
   throw lastErr;

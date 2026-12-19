@@ -1,4 +1,6 @@
 import 'package:dio/dio.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import '../core/config/app_config.dart';
 
 class VoltareDioClient {
@@ -12,7 +14,23 @@ class VoltareDioClient {
             receiveTimeout: const Duration(seconds: 15),
             headers: const {'Content-Type': 'application/json'},
           ),
-        );
+        ) {
+    _dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) async {
+      try {
+        if (_bearerToken != null && Firebase.apps.isNotEmpty) {
+          final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+          if (token == null || _bearerToken == null) {
+            options.headers.remove('Authorization');
+          } else {
+            options.headers['Authorization'] = 'Bearer $token';
+          }
+        }
+        handler.next(options);
+      } catch (error) {
+        handler.reject(DioException(requestOptions: options, error: error));
+      }
+    }));
+  }
 
   final Dio _dio;
   String? _bearerToken;

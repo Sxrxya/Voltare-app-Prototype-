@@ -1,4 +1,6 @@
 const { config } = require('../config/env');
+const { getFirebaseAdmin } = require('../middleware/auth');
+const { documentKey, guardedCreate, workflowError } = require('./operationGuard');
 const {
   queryRecords,
   getRecord,
@@ -26,11 +28,14 @@ async function findAccountByFirebaseUid(firebaseUid) {
     ],
   };
   const page = await queryRecords(config.teableTableAppAccounts, {
-    take: 1,
+    take: 2,
     filter,
     fieldKeyType: 'name',
     forceRefresh: true,
   });
+  if (page.records.length > 1) {
+    throw workflowError(409, 'ACCOUNT_CONFLICT', 'Recruitment must review multiple profiles for this account.');
+  }
   return page.records[0] || null;
 }
 
@@ -65,7 +70,27 @@ async function uploadAttachmentToAccount(recordId, fieldId, { fileName, mimeType
   });
 }
 
+async function ensureTeableAccount(user, profile = {}) {
+  const existing = await findAccountByFirebaseUid(user.uid);
+  if (existing) return existing;
+  return guardedCreate(getFirebaseAdmin().firestore(), documentKey('app-account', user.uid), {
+    findExisting: () => findAccountByFirebaseUid(user.uid),
+    create: () => createAccount({
+      firebase_uid: user.uid,
+      email: user.email,
+      role: 'candidate',
+      full_name: profile.fullName || user.fullName || user.name || 'Voltare Candidate',
+      phone: profile.phone || '',
+      college_name: profile.collegeName || null,
+      department: profile.department || null,
+      graduation_year: profile.graduationYear ?? null,
+      has_completed_vci: false,
+    }),
+  });
+}
+
 module.exports = {
+  ensureTeableAccount,
   APP_ACCOUNTS_FIELDS: {
     firebaseUid: 'fldX7y32q8dr4HPAAfo',
     email: 'fldov2TcVudVnoFQM49',

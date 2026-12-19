@@ -1,4 +1,6 @@
 import 'package:file_picker/file_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../core/config/app_config.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -152,7 +154,7 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
     final data = ref.watch(voltareDataProvider);
     if (user == null) return const SizedBox.shrink();
 
-    final hasVci = user.hasCompletedVci;
+    final hasVci = !AppConfig.demoMode || user.hasCompletedVci;
     final openJobs = data.openJobs;
     final myApps =
         data.applications.where((a) => a.candidateId == user.id).toList();
@@ -208,7 +210,7 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
       onOpenProfile: () async {
         final res = await context.push<String>('/candidate/profile');
         if (res == 'go_applications' && mounted) {
-          setState(() => _tabIndex = user.hasCompletedVci ? 3 : 2);
+          setState(() => _tabIndex = hasVci ? 3 : 2);
         }
       },
       onNavigateRoute: (route) {
@@ -219,7 +221,10 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
         }
       },
       body: RefreshIndicator(
-        onRefresh: () => ref.read(voltareDataProvider.notifier).refreshAll(),
+        onRefresh: () async {
+          if (!AppConfig.demoMode) ref.invalidate(liveVciProvider(user.id));
+          await ref.read(voltareDataProvider.notifier).refreshAll();
+        },
         child: IndexedStack(
           index: safeIdx,
           children: pages,
@@ -270,10 +275,23 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
         ),
         const SizedBox(height: 16),
 
-        // Hero Banner: Draft your last resume (Voltare Vitae)
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            onPressed: () => _openVoltareVitaeSheet(user),
+            child: const Text('Manage saved resume'),
+          ),
+        ),
         InkWell(
           borderRadius: BorderRadius.circular(18),
-          onTap: () => _openVoltareVitaeSheet(user),
+          onTap: () async {
+            final opened = await launchUrl(Uri.parse('https://voltare-resume-builder.vercel.app/'));
+            if (!opened && mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Could not open the resume builder.')),
+              );
+            }
+          },
           child: Container(
             height: 150,
             padding: const EdgeInsets.all(18),
@@ -509,7 +527,9 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
             (app) => Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: VoltareCard(
-                onTap: () => context.push('/jobs/${app.wixJobRecordId}'),
+                onTap: app.wixJobRecordId.isEmpty
+                    ? null
+                    : () => context.push('/jobs/${app.wixJobRecordId}'),
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -529,6 +549,10 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
                         color: VoltareColors.inkSecondary,
                       ),
                     ),
+                    if (app.applicationNumber != null)
+                      Text('Application #${app.applicationNumber}'),
+                    if (app.stage.isNotEmpty) Text('Stage: ${app.stage}'),
+                    if (app.decision.isNotEmpty) Text('Decision: ${app.decision}'),
                     const SizedBox(height: 12),
                     const Divider(),
                     const SizedBox(height: 10),

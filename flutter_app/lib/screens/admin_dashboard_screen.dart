@@ -8,6 +8,8 @@ import '../models/voltare_models.dart';
 import '../providers/voltare_providers.dart';
 import '../services/admin_service.dart';
 import '../widgets/voltare_logo.dart';
+import '../widgets/job_editor_sheet.dart';
+import 'recruitment_admin_panel.dart';
 
 enum _AdminSection {
   dashboard('Dashboard', Icons.dashboard_outlined),
@@ -15,6 +17,7 @@ enum _AdminSection {
   recruiters('Recruiters', Icons.business_center_outlined),
   colleges('College Approvals', Icons.account_balance_outlined),
   jobs('Manage Jobs', Icons.work_outline_rounded),
+  recruitment('Recruitment', Icons.assignment_outlined),
   settings('Admin Settings', Icons.settings_outlined);
 
   const _AdminSection(this.label, this.icon);
@@ -360,6 +363,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
         return _collegeContent();
       case _AdminSection.jobs:
         return _jobsContent();
+      case _AdminSection.recruitment:
+        return const RecruitmentAdminPanel();
       case _AdminSection.settings:
         return _settingsContent(user);
     }
@@ -621,9 +626,15 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
           return ListView(
             padding: const EdgeInsets.all(22),
             children: [
-              const _InfoBanner(
-                message:
-                    'Wix CMS is the current job source. Jobs are shown read-only; create, edit, publish, and delete are disabled until the actual Jobswebsite schema is available.',
+              Align(
+                alignment: Alignment.centerRight,
+                child: ElevatedButton(
+                  onPressed: () async {
+                    await showJobEditorSheet(context, ref);
+                    if (mounted) _refreshAll();
+                  },
+                  child: const Text('Create Wix job'),
+                ),
               ),
               const SizedBox(height: 16),
               ...jobs.map(
@@ -637,7 +648,14 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                         job.jobType,
                       ].where((part) => part.isNotEmpty).join(' · '),
                     ),
-                    trailing: const _StatusBadge(status: 'read-only'),
+                    trailing: IconButton(
+                      tooltip: 'Edit Wix job',
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: () async {
+                        await showJobEditorSheet(context, ref, existing: job);
+                        if (mounted) _refreshAll();
+                      },
+                    ),
                   ),
                 ),
               ),
@@ -680,7 +698,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
           const SizedBox(height: 12),
           const _InfoBanner(
             message:
-                'Wix writes remain disabled until the Jobswebsite field schema is confirmed.',
+                'Wix listing visibility is managed in Wix. Recruitment availability is managed under Role mappings.',
           ),
           const SizedBox(height: 24),
           const _SectionHeading(title: 'Administrator activity log'),

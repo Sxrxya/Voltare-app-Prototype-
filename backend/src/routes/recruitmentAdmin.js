@@ -1,0 +1,160 @@
+const express = require('express');
+const { z } = require('zod');
+const { requireFirebaseAuth, requireAdmin, requireBrowserOrigin, getFirebaseAdmin } = require('../middleware/auth');
+const { writeActivity } = require('../services/adminStore');
+const { getRecord, queryRecords, updateRecord } = require('../services/teable/teableService');
+const { findAccountByFirebaseUid, updateAccount } = require('../services/teableClient');
+const { queryAllJobs } = require('../services/wixClient');
+const { readAttachment } = require('../services/recruitmentFiles');
+const { documentKey, workflowError } = require('../services/operationGuard');
+const {
+  table, roleField, candidateField, appField, fieldIds, linkIds, loadRoles,
+  mapPrimary, toRole, applicationResponse, getCandidateApplications, getCandidateReport,
+} = require('../services/recruitment');
+const { publishNotification } = require('../services/recruitmentNotifications');
+
+const router = express.Router();
+const adminOnly = [requireFirebaseAuth, requireAdmin, requireBrowserOrigin];
+const stages = ['Screening', 'Round 1', 'Round 2'];
+const recordId = z.string().regex(/^rec[a-zA-Z0-9]{10,30}$/);
+const stageSchema = z.object({ stage: z.enum(stages) }).strict();
+const roleStatusSchema = z.object({ status: z.enum(['Open', 'Closed']) }).strict();
+
+function handle(action) {
+  return async (req, res, next) => {
+    try {
+      res.set('Cache-Control', 'private, no-store');
+      return await action(req, res);
+    } catch (error) {
+      if (error instanceof z.ZodError) return res.status(400).json({ error: 'VALIDATION_ERROR', message: 'Check the request fields.' });
+      return next(error);
+    }
+  };
+}
+
+function audit(req, action, targetId) {
+  return writeActivity(getFirebaseAdmin(), { adminUserId: req.user.uid, action, targetId, result: 'success' });
+}
+
+router.get('/admin/role-mappings', ...adminOnly, handle(async (_req, res) => {
+  const [roles, jobs] = await Promise.all([loadRoles({ openOnly: false }), queryAllJobs({ forceRefresh: true })]);
+  return res.json({ roles, wix: jobs.map((job) => ({
+    wixRecordId: job._id, title: job.job_title, ...mapPrimary(job._id, jobs, roles),
+  })) });
+}));
+
+router.patch('/admin/roles/:id/status', ...adminOnly, handle(async (req, res) => {
+  const id = recordId.parse(req.params.id);
+  const { status } = roleStatusSchema.parse(req.body);
+  const role = toRole(await getRecord(table.roles, id, fieldIds));
+  if (role.status !== status) {
+    await updateRecord(table.roles, id, { [roleField.status]: status }, { ...fieldIds, typecast: false, actor: req.user });
+    await audit(req, status === 'Open' ? 'role_reopened' : 'role_closed', id);
+  }
+  return res.json({ role: { ...role, status } });
+}));
+
+router.get('/admin/applications', ...adminOnly, handle(async (req, res) => {
+  const query = z.object({ offset: z.coerce.number().int().min(0).default(0) }).parse(req.query);
+  const [{ records }, roles] = await Promise.all([
+    queryRecords(table.applications, { ...fieldIds, take: 25, skip: query.offset, forceRefresh: true }),
+    loadRoles({ openOnly: false }),
+  ]);
+  const byId = new Map(roles.map((role) => [role.id, role]));
+  return res.json({ items: records.map((row) => {
+    const role = byId.get(linkIds(row.fields[appField.role])[0]);
+    return {
+      ...applicationResponse(row, role),
+      candidateName: row.fields.fldL93o9Us7adQ6stsX || row.fields[appField.candidate]?.title || '',
+      candidateEmail: row.fields.fldw3QYV88RTG7Ddl3k || '',
+    };
+  }), nextOffset: records.length === 25 ? query.offset + 25 : null, stages });
+}));
+
+router.patch('/admin/applications/:id/stage', ...adminOnly, handle(async (req, res) => {
+  const id = recordId.parse(req.params.id);
+  const { stage } = stageSchema.parse(req.body);
+  const app = await getRecord(table.applications, id, fieldIds);
+  if (stage === app.fields[appField.stage]) return res.json({ stage, changed: false });
+  const updated = await updateRecord(table.applications, id, { [appField.stage]: stage }, {
+    ...fieldIds, typecast: false, actor: req.user,
+  });
+  const eventId = await audit(req, 'application_stage_updated', id);
+  const candidateId = linkIds(app.fields[appField.candidate])[0];
+  if (candidateId) {
+    const db = getFirebaseAdmin().firestore();
+    const uid = (await db.collection('voltareCandidateOwners').doc(candidateId).get()).data()?.uid;
+    if (uid) await publishNotification({ uid, eventId, title: 'Application updated',
+      body: 'Your application is now at ' + stage + '.', type: 'APPLICATION_STAGE' });
+  }
+  return res.json({ stage: updated.fields[appField.stage], changed: true });
+}));
+
+router.post('/admin/applications/:id/reapplication', ...adminOnly, handle(async (req, res) => {
+  const id = recordId.parse(req.params.id);
+  const app = await getRecord(table.applications, id, fieldIds);
+  const candidateId = linkIds(app.fields[appField.candidate])[0];
+  const roleId = linkIds(app.fields[appField.role])[0];
+  if (!candidateId || !roleId) throw workflowError(409, 'APPLICATION_LINKS_MISSING', 'This application has no candidate or role link.');
+  const candidate = await getRecord(table.candidates, candidateId, fieldIds);
+  const existingIds = (await getCandidateApplications(candidate)).filter((row) =>
+    linkIds(row.fields[appField.role]).includes(roleId)).map((row) => row.id);
+  if (!existingIds.includes(id)) throw workflowError(409, 'APPLICATION_LINKS_CHANGED', 'Refresh this application and try again.');
+  await getFirebaseAdmin().firestore().collection('voltareReapplications').doc(documentKey(candidateId, roleId))
+    .set({ afterApplicationId: id, existingIds, grantedBy: req.user.uid, grantedAt: new Date().toISOString() });
+  await audit(req, 'reapplication_allowed', id);
+  return res.json({ granted: true });
+}));
+
+router.get('/admin/applications/:id/resume', ...adminOnly, handle(async (req, res) => {
+  const id = recordId.parse(req.params.id);
+  const app = await getRecord(table.applications, id, fieldIds);
+  const attachment = app.fields[appField.resume]?.[0];
+  const buffer = await readAttachment(attachment);
+  await audit(req, 'application_resume_downloaded', id);
+  return res.attachment(attachment.name || 'resume.pdf').type('application/octet-stream').send(buffer);
+}));
+
+async function getUserReport(uid) {
+  const admin = getFirebaseAdmin();
+  const account = await findAccountByFirebaseUid(uid);
+  if (!account) throw workflowError(404, 'ACCOUNT_NOT_FOUND', 'The candidate does not have an app profile.');
+  const owner = await admin.auth().getUser(uid);
+  const bound = (await admin.firestore().collection('voltareCandidateLinks').doc(documentKey(uid)).get()).data();
+  const candidate = bound ? await getRecord(table.candidates, bound.candidateId, fieldIds) : null;
+  const matches = candidate && owner.emailVerified && owner.email &&
+    String(candidate.fields[candidateField.email] || '').trim().toLowerCase() === owner.email.trim().toLowerCase();
+  return { account, report: matches ? await getCandidateReport(candidate) : null };
+}
+
+router.get('/admin/candidates/:uid/vci', ...adminOnly, handle(async (req, res) => {
+  const uid = z.string().min(1).max(128).parse(req.params.uid);
+  const { account, report } = await getUserReport(uid);
+  return res.json({ released: account.fields.has_completed_vci === true, report: report?.fields || null });
+}));
+
+router.patch('/admin/candidates/:uid/vci', ...adminOnly, handle(async (req, res) => {
+  const uid = z.string().min(1).max(128).parse(req.params.uid);
+  const { released } = z.object({ released: z.boolean() }).strict().parse(req.body);
+  const { account, report } = await getUserReport(uid);
+  if (released && !report) throw workflowError(409, 'VCI_NOT_FOUND', 'A unique report and verified candidate link are required.');
+  if ((account.fields.has_completed_vci === true) === released) return res.json({ released });
+  await updateAccount(account.id, { has_completed_vci: released });
+  const eventId = await audit(req, released ? 'vci_released' : 'vci_withdrawn', uid);
+  if (released) await publishNotification({ uid, eventId, title: 'VCI report available',
+    body: 'Your Voltare Competency Index report is ready.', type: 'VCI_AVAILABLE' });
+  return res.json({ released });
+}));
+
+router.post('/admin/announcements', ...adminOnly, handle(async (req, res) => {
+  const data = z.object({
+    announcementId: z.string().uuid(), uid: z.string().min(1).max(128),
+    title: z.string().trim().min(1).max(100), body: z.string().trim().min(1).max(300),
+  }).strict().parse(req.body);
+  await getFirebaseAdmin().auth().getUser(data.uid);
+  const result = await publishNotification({ ...data, eventId: data.announcementId, type: 'ANNOUNCEMENT' });
+  if (result.created) await audit(req, 'candidate_announcement', data.uid);
+  return res.status(result.created ? 201 : 200).json(result);
+}));
+
+module.exports = router;

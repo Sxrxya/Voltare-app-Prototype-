@@ -141,6 +141,7 @@ async function createRecords(
   const body = await teableRequest(`/table/${encodeURIComponent(tableId)}/record`, {
     method: 'POST',
     mode: 'write',
+    retries: 0,
     body: {
       fieldKeyType,
       typecast,
@@ -204,6 +205,7 @@ async function uploadAttachment(
       method: 'POST',
       mode: 'write',
       body: form,
+      retries: 0,
       timeoutMs: 20000,
     }
   );
@@ -213,7 +215,7 @@ async function uploadAttachment(
     action: 'UPLOAD_ATTACHMENT',
     tableId,
     recordId,
-    detail: { fieldId, fileName, sizeBytes: buffer.length },
+    detail: { fieldId, sizeBytes: buffer.length },
   });
   return result;
 }

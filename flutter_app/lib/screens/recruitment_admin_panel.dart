@@ -1,0 +1,202 @@
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../providers/voltare_providers.dart';
+import '../services/admin_service.dart';
+
+class RecruitmentAdminPanel extends ConsumerStatefulWidget {
+  const RecruitmentAdminPanel({super.key});
+
+  @override
+  ConsumerState<RecruitmentAdminPanel> createState() => _RecruitmentAdminPanelState();
+}
+
+class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
+  Dio get _api => ref.read(dioClientProvider).raw;
+  late Future<Map<String, dynamic>> _future;
+  String _section = 'Applications';
+  int _offset = 0;
+  bool _working = false;
+  final _uid = TextEditingController();
+  Map<String, dynamic>? _vci;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _load();
+  }
+
+  @override
+  void dispose() {
+    _uid.dispose();
+    super.dispose();
+  }
+
+  Future<Map<String, dynamic>> _load() async {
+    if (_section == 'VCI') return {};
+    final result = await _api.get<Map<String, dynamic>>(
+      _section == 'Applications' ? '/api/admin/applications' : '/api/admin/role-mappings',
+      queryParameters: _section == 'Applications' ? {'offset': _offset} : null,
+    );
+    return result.data ?? {};
+  }
+
+  void _reload() => setState(() => _future = _load());
+
+  Future<void> _action(Future<void> Function() perform, {bool reload = true}) async {
+    if (_working) return;
+    setState(() => _working = true);
+    try {
+      await perform();
+      if (mounted && reload) _reload();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(adminApiError(error))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Widget _applications(Map<String, dynamic> data) {
+    final rows = (data['items'] as List? ?? []).whereType<Map<String, dynamic>>();
+    return Column(children: [
+      for (final row in rows)
+        Card(child: ListTile(
+          title: Text('${row['jobTitleSnapshot']} · ${row['candidateName']}'),
+          subtitle: Text('${row['candidateEmail']}\n${row['stage']}  ${row['decision']}'),
+          isThreeLine: true,
+          trailing: PopupMenuButton<String>(
+            enabled: !_working,
+            onSelected: (option) => _action(() async {
+              final id = Uri.encodeComponent(row['applicationId'] as String);
+              if (option == 'Allow reapplication') {
+                await _api.post('/api/admin/applications/$id/reapplication');
+              } else if (option == 'Download resume') {
+                final response = await _api.get<List<int>>('/api/admin/applications/$id/resume',
+                  options: Options(responseType: ResponseType.bytes));
+                final bytes = response.data;
+                if (bytes != null) {
+                  await FilePicker.platform.saveFile(
+                    fileName: (row['resumeName'] as String?)?.isNotEmpty == true
+                        ? row['resumeName'] as String : 'resume.pdf',
+                    bytes: Uint8List.fromList(bytes),
+                  );
+                }
+              } else {
+                await _api.patch('/api/admin/applications/$id/stage', data: {'stage': option});
+              }
+            }),
+            itemBuilder: (_) => [
+              for (final stage in (data['stages'] as List? ?? []).whereType<String>())
+                PopupMenuItem(value: stage, child: Text('Move to $stage')),
+              const PopupMenuItem(value: 'Allow reapplication', child: Text('Allow one reapplication')),
+              const PopupMenuItem(value: 'Download resume', child: Text('Download current resume')),
+            ],
+          ),
+        )),
+      if (rows.isEmpty) const Text('No applications on this page.'),
+      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        TextButton(onPressed: _offset == 0 ? null : () => setState(() {
+          _offset -= 25;
+          _future = _load();
+        }), child: const Text('Previous')),
+        TextButton(onPressed: data['nextOffset'] == null ? null : () => setState(() {
+          _offset = data['nextOffset'] as int;
+          _future = _load();
+        }), child: const Text('Next')),
+      ]),
+    ]);
+  }
+
+  Widget _mappings(Map<String, dynamic> data) {
+    final wix = (data['wix'] as List? ?? []).whereType<Map<String, dynamic>>();
+    final roles = (data['roles'] as List? ?? []).whereType<Map<String, dynamic>>();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Wix jobs that need mapping review'),
+      for (final row in wix.where((row) => row['status'] != 'matched'))
+        ListTile(title: Text('${row['title']}'), subtitle: Text('${row['jobId'] ?? ''} · ${row['status']}')),
+      const Divider(),
+      const Text('Teable roles'),
+      for (final role in roles.where((role) => role['title'] != ''))
+        ListTile(
+          title: Text('${role['title']}'),
+          subtitle: Text('${role['company']} · ${role['jobId']} · ${role['status']}'),
+          trailing: TextButton(
+            onPressed: _working ? null : () => _action(() async {
+              final status = role['status'] == 'Open' ? 'Closed' : 'Open';
+              await _api.patch('/api/admin/roles/${role['id']}/status', data: {'status': status});
+            }),
+            child: Text(role['status'] == 'Open' ? 'Close applications' : 'Open applications'),
+          ),
+        ),
+    ]);
+  }
+
+  Future<void> _readVci() async {
+    final uid = _uid.text.trim();
+    if (uid.isEmpty) return;
+    final response = await _api.get<Map<String, dynamic>>('/api/admin/candidates/${Uri.encodeComponent(uid)}/vci');
+    if (mounted && _uid.text.trim() == uid) setState(() => _vci = response.data);
+  }
+
+  Widget _vciPanel() {
+    final report = _vci?['report'] as Map<String, dynamic>?;
+    final released = _vci?['released'] == true;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      TextField(controller: _uid, enabled: !_working,
+        decoration: const InputDecoration(labelText: 'Candidate Firebase UID'),
+        onChanged: (_) => setState(() => _vci = null)),
+      TextButton(onPressed: _working ? null : () => _action(_readVci, reload: false),
+        child: const Text('Look up report')),
+      if (_vci != null) ...[
+        Text(released ? 'Released to candidate' : 'Pending release'),
+        if (report == null) const Text('No report could be matched to the candidate.'),
+        if (report != null)
+          for (final field in report.entries)
+            if (field.value != null) Text('${field.key}: ${field.value}'),
+        if (report != null || released)
+          OutlinedButton(onPressed: _working ? null : () => _action(() async {
+            await _api.patch('/api/admin/candidates/${Uri.encodeComponent(_uid.text.trim())}/vci',
+              data: {'released': !released});
+            await _readVci();
+          }, reload: false), child: Text(released ? 'Withdraw report' : 'Release report')),
+      ],
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(padding: const EdgeInsets.all(20), children: [
+      Wrap(spacing: 8, children: [
+        for (final section in ['Applications', 'Role mappings', 'VCI'])
+          ChoiceChip(label: Text(section), selected: _section == section,
+            onSelected: _working ? null : (_) => setState(() {
+              _section = section;
+              _future = _load();
+            })),
+        IconButton(tooltip: 'Refresh', onPressed: _working ? null : _reload,
+          icon: const Icon(Icons.refresh)),
+      ]),
+      if (_working) const LinearProgressIndicator(),
+      if (_section == 'VCI') _vciPanel()
+      else FutureBuilder<Map<String, dynamic>>(
+        future: _future,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) return Text(adminApiError(snapshot.error!));
+          final data = snapshot.data ?? {};
+          return _section == 'Applications' ? _applications(data) : _mappings(data);
+        },
+      ),
+    ]);
+  }
+}

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:firebase_auth/firebase_auth.dart' as firebase;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/config/app_config.dart';
 import '../data/demo_database.dart';
@@ -547,6 +548,24 @@ class AuthController extends StateNotifier<AuthSessionState> {
     );
   }
 
+  Future<String> sendCandidateVerification() async {
+    final user = firebase.FirebaseAuth.instance.currentUser;
+    if (user == null) return 'Sign in to verify your email.';
+    try {
+      await user.reload();
+      final refreshed = firebase.FirebaseAuth.instance.currentUser;
+      if (refreshed?.emailVerified == true) {
+        final token = await refreshed?.getIdToken(true);
+        _ref.read(dioClientProvider).setToken(token);
+        return 'Email verified. You can submit your application now.';
+      }
+      await refreshed?.sendEmailVerification();
+      return 'Check your inbox. After verification, return and tap this button again.';
+    } on firebase.FirebaseAuthException {
+      return 'Verification could not be completed. Please try again shortly.';
+    }
+  }
+
   Future<void> refreshUserSession() async {
     final user = await _repo.authAdapter.restoreCurrentUser(state.token);
     if (user != null) {
@@ -774,12 +793,18 @@ class VoltareDataController extends StateNotifier<VoltareDataState> {
           (user.role == UserRole.superAdmin || user.role == UserRole.recruiter);
 
       final jobs = await _repo.loadJobs(includeClosed: includeClosed);
+      if (_ref.read(authProvider).user?.id != user?.id) return;
+      state = state.copyWith(jobs: jobs);
       if (user == null) {
         state = state.copyWith(jobs: jobs, isLoading: false);
         return;
       }
 
-      final apps = await _repo.loadApplications(forUser: user);
+      final apps = await _repo.loadApplications(forUser: user).then<List<ApplicationRecord>?>(
+        (items) => items, onError: (_, __) => null,
+      );
+      if (_ref.read(authProvider).user?.id != user.id) return;
+      if (apps != null) state = state.copyWith(applications: apps);
       final notifs = await _repo.loadNotifications(user.id);
       final drives = await _repo.loadDrives(
         collegeId: user.role == UserRole.college ? user.collegeId : null,
@@ -802,7 +827,7 @@ class VoltareDataController extends StateNotifier<VoltareDataState> {
 
       state = state.copyWith(
         jobs: jobs,
-        applications: apps,
+        applications: apps ?? state.applications,
         notifications: notifs,
         drives: drives,
         collegeDashboard: collegeDash,

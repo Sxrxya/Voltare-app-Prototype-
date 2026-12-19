@@ -1,5 +1,5 @@
 const express = require('express');
-const { requireFirebaseAuth, requireAdminOrRecruiter } = require('../middleware/auth');
+const { requireFirebaseAuth, requireAdmin, requireBrowserOrigin } = require('../middleware/auth');
 const {
   discoverAndSaveSchema,
   loadSchemaRegistry,
@@ -10,7 +10,8 @@ const router = express.Router();
 router.get(
   '/admin/teable/schema',
   requireFirebaseAuth,
-  requireAdminOrRecruiter,
+  requireAdmin,
+  requireBrowserOrigin,
   async (req, res, next) => {
     try {
       const refresh = req.query.refresh === 'true';

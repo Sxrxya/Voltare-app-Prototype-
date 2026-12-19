@@ -5,6 +5,11 @@ import '../core/theme/voltare_theme.dart';
 import '../models/voltare_models.dart';
 import '../providers/voltare_providers.dart';
 
+final liveVciProvider = FutureProvider.autoDispose.family<Map<String, dynamic>, String>((ref, uid) async {
+  final response = await ref.watch(dioClientProvider).raw.get<Map<String, dynamic>>('/api/vci');
+  return response.data ?? const {};
+});
+
 /// Voltare Competency Index (VCI) Evaluation Report matching the updated HTML sheet.
 class VciReportView extends ConsumerWidget {
   const VciReportView({super.key, required this.user});
@@ -13,6 +18,44 @@ class VciReportView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (!AppConfig.demoMode) {
+      return ref.watch(liveVciProvider(user.id)).when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (_, __) => Center(child: TextButton(
+          onPressed: () => ref.invalidate(liveVciProvider(user.id)),
+          child: const Text('Could not open VCI report. Retry'),
+        )),
+        data: (value) {
+          final report = value['report'];
+          if (value['status'] != 'available' || report is! Map<String, dynamic>) {
+            return ListView(
+              padding: const EdgeInsets.all(24),
+              children: [Text(value['status'] == 'pending'
+                  ? 'Your report is pending release.'
+                  : 'Your report is currently unavailable.')],
+            );
+          }
+          const scores = [
+            'Final Score', 'Overall Score', 'Interview Total', 'Screening Total',
+            'Assessment Score (Max 40)', 'Leadership', 'Professionalism',
+            'Aptitude', 'Reasoning', 'Communication', 'Skills', 'Role Fit',
+            'Academic', 'Experience', 'Projects',
+          ];
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              _VciCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const _VciSectionHeader('VCI REPORT'),
+                Text(user.fullName),
+                if (report['Report Status'] is String) Text(report['Report Status'] as String),
+                for (final label in scores)
+                  if (report[label] is num) _VciMetaRow(label, '${report[label]}'),
+              ])),
+            ],
+          );
+        },
+      );
+    }
     if (!user.hasCompletedVci) {
       return Center(
         child: Padding(
@@ -69,16 +112,6 @@ class VciReportView extends ConsumerWidget {
       );
     }
 
-    if (!AppConfig.demoMode) {
-      return FutureBuilder<Map<String, dynamic>>(
-        future: ref.read(dioClientProvider).raw.get<Map<String, dynamic>>('/api/vci').then((response) => response.data?['report'] as Map<String, dynamic>),
-        builder: (context, snapshot) {
-          if (snapshot.hasError) return const Center(child: Text('VCI report is unavailable.'));
-          if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-          return _buildReport(VciReport.fromTeable(user, snapshot.data!));
-        },
-      );
-    }
     return _buildReport(VciReport.forUser(user));
   }
 

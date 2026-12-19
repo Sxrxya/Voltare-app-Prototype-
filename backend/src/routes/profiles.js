@@ -2,6 +2,8 @@ const express = require('express');
 const { z } = require('zod');
 const { config } = require('../config/env');
 const { requireFirebaseAuth, getFirebaseAdmin } = require('../middleware/auth');
+const { ensureTeableAccount } = require('../services/teableClient');
+const { mapTeableAccountToAuthUser } = require('../services/accountMapper');
 const { PROFILE_COLLECTION } = require('../services/adminStore');
 const {
   EMAIL_NOT_VERIFIED_MESSAGE,
@@ -188,6 +190,10 @@ router.post('/profile/bootstrap', requireFirebaseAuth, async (req, res, next) =>
     }
 
     const role = roleForRequest(req, savedProfile);
+    if (role === 'candidate') {
+      const account = await ensureTeableAccount(req.user, savedProfile);
+      return res.json({ user: mapTeableAccountToAuthUser(account, req.user) });
+    }
     return res.status(200).json({
       user: serializeProfile(req.user.uid, req.user.email, savedProfile, role),
     });

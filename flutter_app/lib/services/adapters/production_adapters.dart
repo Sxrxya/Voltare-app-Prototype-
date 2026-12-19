@@ -661,14 +661,6 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     if (idToken.isEmpty) return null;
     _dioClient.setToken(idToken);
 
-    final fallback = AuthUser(
-      id: fbUser.uid,
-      email: fbUser.email ?? '',
-      role: UserRole.candidate,
-      fullName: fbUser.displayName ?? 'Candidate',
-      phone: fbUser.phoneNumber ?? '',
-    );
-
     // Bootstrap is idempotent by Firebase UID: existing profiles are returned
     // untouched, while interrupted registrations can recover a missing profile.
     final session = await _candidateEmailSession(fbUser);

@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const { z } = require('zod');
-const { requireFirebaseAuth, requireAdminOrRecruiter } = require('../middleware/auth');
+const { requireFirebaseAuth, requireAdminOrRecruiter, requireAdmin, requireBrowserOrigin } = require('../middleware/auth');
 const {
   getCollectionSchema,
   queryAllJobs,
@@ -124,7 +124,8 @@ router.get(
 router.post(
   '/admin/jobs',
   requireFirebaseAuth,
-  requireAdminOrRecruiter,
+  requireAdmin,
+  requireBrowserOrigin,
   async (req, res, next) => {
     try {
       const parsed = createJobSchema.safeParse(req.body);
@@ -163,7 +164,8 @@ router.post(
 router.patch(
   '/admin/jobs/:wixRecordId',
   requireFirebaseAuth,
-  requireAdminOrRecruiter,
+  requireAdmin,
+  requireBrowserOrigin,
   async (req, res, next) => {
     try {
       const wixRecordId = String(req.params.wixRecordId || '').trim();
@@ -182,6 +184,12 @@ router.patch(
         });
       }
 
+      if (parsed.data.isOpen === false) {
+        return res.status(409).json({
+          error: 'WIX_VISIBILITY_MANAGED_EXTERNALLY',
+          message: 'Manage listing visibility in Wix and close applications in Teable Roles.',
+        });
+      }
       const existing = await getJobItemById(wixRecordId);
       const wixFields = mapJobRecordToWixFields(parsed.data, existing);
       const updated = await updateJobItem(wixRecordId, wixFields);

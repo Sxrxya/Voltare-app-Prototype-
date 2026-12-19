@@ -367,6 +367,10 @@ class ApplicationRecord {
     required this.submissionSource,
     required this.submittedAt,
     required this.updatedAt,
+    this.stage = '',
+    this.decision = '',
+    this.canReapply = false,
+    this.applicationNumber,
   });
 
   final String applicationId;
@@ -384,6 +388,10 @@ class ApplicationRecord {
   final String submissionSource; // 'native' | 'fillout_external'
   final String submittedAt;
   final String updatedAt;
+  final String stage;
+  final String decision;
+  final bool canReapply;
+  final String? applicationNumber;
 
   ApplicationRecord copyWith({
     ApplicationStatus? applicationStatus,
@@ -405,6 +413,10 @@ class ApplicationRecord {
       submissionSource: submissionSource,
       submittedAt: submittedAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      stage: stage,
+      decision: decision,
+      canReapply: canReapply,
+      applicationNumber: applicationNumber,
     );
   }
 
@@ -424,6 +436,10 @@ class ApplicationRecord {
         'submissionSource': submissionSource,
         'submittedAt': submittedAt,
         'updatedAt': updatedAt,
+        'stage': stage,
+        'decision': decision,
+        'canReapply': canReapply,
+        'applicationNumber': applicationNumber,
       };
 
   factory ApplicationRecord.fromJson(Map<String, dynamic> json) {
@@ -444,6 +460,10 @@ class ApplicationRecord {
       submissionSource: json['submissionSource'] as String? ?? 'native',
       submittedAt: json['submittedAt'] as String? ?? '',
       updatedAt: json['updatedAt'] as String? ?? '',
+      stage: json['stage'] as String? ?? '',
+      decision: json['decision'] as String? ?? '',
+      canReapply: json['canReapply'] == true,
+      applicationNumber: json['applicationNumber']?.toString(),
     );
   }
 }

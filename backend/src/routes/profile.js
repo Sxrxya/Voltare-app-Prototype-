@@ -1,13 +1,14 @@
 const express = require('express');
 const { z } = require('zod');
 const { requireFirebaseAuth } = require('../middleware/auth');
+const { config } = require('../config/env');
+const { getRecord } = require('../services/teable/teableService');
+const { pdf, readAttachment, replaceAttachment } = require('../services/recruitmentFiles');
 const {
   APP_ACCOUNTS_FIELDS,
-  findAccountByFirebaseUid,
+  ensureTeableAccount,
   getAccountByRecordId,
-  createAccount,
   updateAccount,
-  uploadAttachmentToAccount,
 } = require('../services/teableClient');
 const {
   mapTeableAccountToAuthUser,
@@ -31,36 +32,6 @@ const uploadFileSchema = z.object({
   mimeType: z.string().trim().min(3).max(120),
   contentBase64: z.string().min(1),
 });
-
-const pendingAccountCreations = new Map();
-
-async function ensureTeableAccount(reqUser) {
-  const existing = await findAccountByFirebaseUid(reqUser.uid);
-  if (existing) return existing;
-
-  if (pendingAccountCreations.has(reqUser.uid)) {
-    return pendingAccountCreations.get(reqUser.uid);
-  }
-
-  const creationPromise = (async () => {
-    const recheck = await findAccountByFirebaseUid(reqUser.uid);
-    if (recheck) return recheck;
-    return createAccount({
-      firebase_uid: reqUser.uid,
-      email: reqUser.email,
-      role: reqUser.role || 'candidate',
-      full_name: reqUser.name || (reqUser.email ? reqUser.email.split('@')[0] : 'Candidate'),
-      has_completed_vci: false,
-    });
-  })();
-
-  pendingAccountCreations.set(reqUser.uid, creationPromise);
-  try {
-    return await creationPromise;
-  } finally {
-    pendingAccountCreations.delete(reqUser.uid);
-  }
-}
 
 router.get('/profile', requireFirebaseAuth, async (req, res, next) => {
   try {
@@ -125,16 +96,10 @@ router.post('/profile/avatar', requireFirebaseAuth, async (req, res, next) => {
     }
 
     const record = await ensureTeableAccount(req.user);
-    await updateAccount(
-      record.id,
-      { [APP_ACCOUNTS_FIELDS.profilePic]: [] },
-      { fieldKeyType: 'id' }
-    );
-    await uploadAttachmentToAccount(record.id, APP_ACCOUNTS_FIELDS.profilePic, {
-      fileName,
-      mimeType,
-      buffer,
-    });
+    const current = await getRecord(config.teableTableAppAccounts, record.id, { fieldKeyType: 'id' });
+    await replaceAttachment(config.teableTableAppAccounts, current, APP_ACCOUNTS_FIELDS.profilePic, {
+      fileName, mimeType, buffer,
+    }, req.user);
     const refreshed = await getAccountByRecordId(record.id);
 
     return res.json({
@@ -165,16 +130,8 @@ router.post('/resumes/upload', requireFirebaseAuth, async (req, res, next) => {
     }
 
     const record = await ensureTeableAccount(req.user);
-    await updateAccount(
-      record.id,
-      { [APP_ACCOUNTS_FIELDS.resume]: [] },
-      { fieldKeyType: 'id' }
-    );
-    await uploadAttachmentToAccount(record.id, APP_ACCOUNTS_FIELDS.resume, {
-      fileName,
-      mimeType,
-      buffer,
-    });
+    const current = await getRecord(config.teableTableAppAccounts, record.id, { fieldKeyType: 'id' });
+    await replaceAttachment(config.teableTableAppAccounts, current, APP_ACCOUNTS_FIELDS.resume, pdf(fileName, buffer), req.user);
     const refreshed = await getAccountByRecordId(record.id);
     const user = mapTeableAccountToAuthUser(refreshed, req.user);
 
@@ -195,12 +152,29 @@ router.post('/resumes/upload', requireFirebaseAuth, async (req, res, next) => {
   }
 });
 
+router.get('/resumes/:resumeId/download', requireFirebaseAuth, async (req, res, next) => {
+  try {
+    const record = await ensureTeableAccount(req.user);
+    const attachment = record.fields.resume?.find((item) => item.id === req.params.resumeId);
+    const buffer = await readAttachment(attachment);
+    res.set('Cache-Control', 'private, no-store');
+    return res.attachment(attachment.name || 'resume.pdf').type('application/octet-stream').send(buffer);
+  } catch (error) {
+    return next(error);
+  }
+});
+
 router.delete('/resumes/:resumeId', requireFirebaseAuth, async (req, res, next) => {
   try {
     const record = await ensureTeableAccount(req.user);
+    const attachments = record.fields.resume || [];
+    if (!attachments.some((item) => item.id === req.params.resumeId)) {
+      return res.status(404).json({ error: 'RESUME_NOT_FOUND' });
+    }
     const updated = await updateAccount(
       record.id,
-      { [APP_ACCOUNTS_FIELDS.resume]: [] },
+      { [APP_ACCOUNTS_FIELDS.resume]: attachments.filter((item) => item.id !== req.params.resumeId)
+        .map(({ id, name, token }) => ({ id, name, token })) },
       { fieldKeyType: 'id' }
     );
     return res.json({

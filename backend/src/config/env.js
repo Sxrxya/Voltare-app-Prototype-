@@ -21,6 +21,7 @@ const config = {
     .map((s) => s.trim())
     .filter(Boolean),
   adminEmails: parseCsvList(process.env.ADMIN_EMAILS),
+  adminUids: (process.env.ADMIN_UIDS || '').split(',').map((uid) => uid.trim()).filter(Boolean),
   recruiterEmails: parseCsvList(process.env.RECRUITER_EMAILS),
   collegeAllowedDomains: parseCsvList(process.env.COLLEGE_ALLOWED_DOMAINS),
   profileCollection:
@@ -45,6 +46,12 @@ const config = {
   teableApplicationsApiToken: (process.env.TEABLE_APPLICATIONS_API_TOKEN || '').trim(),
   teableReadApiToken: (process.env.TEABLE_READ_API_TOKEN || '').trim(),
   teableWriteApiToken: (process.env.TEABLE_WRITE_API_TOKEN || '').trim(),
+  teableTableRoles: process.env.TEABLE_TABLE_ROLES?.trim() || 'tblbZoYPRJX9a974Ksn',
+  teableRolesViewId: process.env.TEABLE_ROLES_VIEW_ID?.trim() || 'viwQtj42QZMwjHWNWgc',
+  teableRoleTitleFieldId: process.env.TEABLE_ROLE_TITLE_FIELD_ID?.trim() || 'fldnhByP5CIsVJ1Vfoj',
+  teableRoleJobIdFieldId: process.env.TEABLE_ROLE_JOB_ID_FIELD_ID?.trim() || 'fldJpB3GAcNfJxA2KIK',
+  teableRoleStatusFieldId: process.env.TEABLE_ROLE_STATUS_FIELD_ID?.trim() || 'fldXhx1a5kyySX0vPwF',
+  teableAttachmentHosts: parseCsvList(process.env.TEABLE_ATTACHMENT_HOSTS || 's3.us-west-2.amazonaws.com'),
 };
 
 function validateEnv() {

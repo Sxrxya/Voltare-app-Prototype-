@@ -7,6 +7,8 @@ const jobsRouter = require('./routes/jobs');
 const profileRouter = require('./routes/profile');
 const applicationsRouter = require('./routes/applications');
 const vciRouter = require('./routes/vci');
+const recruitmentAdminRouter = require('./routes/recruitmentAdmin');
+const recruitmentNotificationsRouter = require('./routes/recruitmentNotifications');
 const teableAdminRouter = require('./routes/teableAdmin');
 const { adminRouter } = require('./routes/admin');
 const { profilesRouter } = require('./routes/profiles');
@@ -25,7 +27,7 @@ function createApp() {
         }
         return callback(new Error('Origin not allowed by CORS'));
       },
-      methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
       allowedHeaders: ['Content-Type', 'Authorization', 'Cache-Control'],
     })
   );
@@ -59,6 +61,8 @@ function createApp() {
   app.use('/api', profileRouter);
   app.use('/api', applicationsRouter);
   app.use('/api', vciRouter);
+  app.use('/api', recruitmentAdminRouter);
+  app.use('/api', recruitmentNotificationsRouter);
   app.use('/api', teableAdminRouter);
   app.use('/api', profilesRouter);
   app.use('/api', deviceTokensRouter);
@@ -80,9 +84,9 @@ function createApp() {
     res.status(statusCode).json({
       error: errorCode,
       message:
-        statusCode === 503
+        err?.publicMessage || (statusCode === 503
           ? 'Server-side Firebase Admin access is not configured.'
-          : 'Unable to complete request.',
+          : 'Unable to complete request.'),
     });
   });
 

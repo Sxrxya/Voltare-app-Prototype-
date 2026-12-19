@@ -13,7 +13,7 @@ function mapTeableAccountToAuthUser(record, fallbackUser = {}) {
   const serverRole = fallbackUser.role;
   const teableRole = typeof fields.role === 'string' ? fields.role : 'candidate';
   const effectiveRole =
-    serverRole && serverRole !== 'candidate' ? serverRole : teableRole;
+    serverRole || teableRole;
 
   return {
     id: String(fields.firebase_uid || fallbackUser.uid || ''),

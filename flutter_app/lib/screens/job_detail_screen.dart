@@ -1,5 +1,3 @@
-import 'dart:convert';
-import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +8,7 @@ import '../providers/voltare_providers.dart';
 import '../widgets/job_editor_sheet.dart';
 import '../widgets/voltare_decor.dart';
 import '../widgets/voltare_ui.dart';
+import 'native_application_sheet.dart';
 
 class JobDetailScreen extends ConsumerStatefulWidget {
   const JobDetailScreen({super.key, required this.jobIdOrRecordId});
@@ -21,7 +20,6 @@ class JobDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
-  bool _submitting = false;
   bool _showSuccessScreen = false;
 
   JobRecord? _findJob(List<JobRecord> jobs) {
@@ -35,272 +33,18 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
   }
 
   Future<void> _openApplicationFormSheet(JobRecord job, AuthUser user) async {
-    final nameCtrl = TextEditingController(text: user.fullName);
-    final emailCtrl = TextEditingController(text: user.email);
-    final phoneCtrl = TextEditingController(text: user.phone);
-    final registrationCtrl = TextEditingController();
-    final collegeCtrl = TextEditingController(text: user.collegeName ?? '');
-    final degreeCtrl = TextEditingController();
-    final role2Ctrl = TextEditingController();
-    final role3Ctrl = TextEditingController();
-    bool disclaimerAccepted = false;
-    String? pickedFileName = user.resumeName;
-    Uint8List? pickedBytes;
-    String pickedMime = 'application/pdf';
-
-    await showModalBottomSheet<void>(
+    final submitted = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: VoltareColors.cream,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) {
-            final hasResume = (pickedFileName ?? '').isNotEmpty;
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                16,
-                20,
-                24 + MediaQuery.of(ctx).viewInsets.bottom,
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: VoltareColors.border,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      'Application Form',
-                      style: VoltareTheme.bodySans(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      'Applying to ${job.jobTitle} • ${job.companyName}',
-                      style: VoltareTheme.bodySans(
-                        fontSize: 13,
-                        color: VoltareColors.inkSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    TextField(
-                      controller: nameCtrl,
-                      decoration: const InputDecoration(
-                        hintText: 'Full Name',
-                        prefixIcon: Icon(
-                          Icons.person_rounded,
-                          size: 18,
-                          color: VoltareColors.maroon,
-                        ),
-                        fillColor: Colors.white,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: emailCtrl,
-                      readOnly: true,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: const InputDecoration(
-                        hintText: 'Email Address',
-                        prefixIcon: Icon(
-                          Icons.mail_rounded,
-                          size: 18,
-                          color: VoltareColors.maroon,
-                        ),
-                        fillColor: Colors.white,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: phoneCtrl,
-                      keyboardType: TextInputType.phone,
-                      decoration: const InputDecoration(
-                        hintText: 'Phone Number',
-                        prefixIcon: Icon(
-                          Icons.phone_rounded,
-                          size: 18,
-                          color: VoltareColors.maroon,
-                        ),
-                        fillColor: Colors.white,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(controller: registrationCtrl, decoration: const InputDecoration(hintText: 'Registration Number', fillColor: Colors.white)),
-                    const SizedBox(height: 10),
-                    TextField(controller: collegeCtrl, decoration: const InputDecoration(hintText: 'College Name', fillColor: Colors.white)),
-                    const SizedBox(height: 10),
-                    TextField(controller: degreeCtrl, decoration: const InputDecoration(hintText: 'Degree', fillColor: Colors.white)),
-                    const SizedBox(height: 10),
-                    Text('Preferred Role 1: ${job.jobTitle} (${job.jobId})'),
-                    const SizedBox(height: 10),
-                    TextField(controller: role2Ctrl, decoration: const InputDecoration(hintText: 'Preferred Role 2 (Job ID, optional)', fillColor: Colors.white)),
-                    const SizedBox(height: 10),
-                    TextField(controller: role3Ctrl, decoration: const InputDecoration(hintText: 'Preferred Role 3 (Job ID, optional)', fillColor: Colors.white)),
-                    const SizedBox(height: 14),
-                    Text(
-                      'Resume (PDF only)',
-                      style: VoltareTheme.bodySans(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(15),
-                      onTap: () async {
-                        final picked = await FilePicker.platform.pickFiles(
-                          type: FileType.custom,
-                          allowedExtensions: const ['pdf', 'doc', 'docx'],
-                          withData: true,
-                        );
-                        if (picked != null && picked.files.isNotEmpty) {
-                          final f = picked.files.first;
-                          if (f.bytes != null) {
-                            setSheetState(() {
-                              pickedFileName = f.name;
-                              pickedBytes = f.bytes;
-                              pickedMime = f.extension == 'pdf'
-                                  ? 'application/pdf'
-                                  : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-                            });
-                          }
-                        }
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 20,
-                        ),
-                        decoration: BoxDecoration(
-                          color: hasResume
-                              ? const Color(0xFFEEF8F2)
-                              : Colors.white,
-                          borderRadius: BorderRadius.circular(15),
-                          border: Border.all(
-                            color: hasResume
-                                ? const Color(0xFF2B7A4B)
-                                : const Color(0xFFC7A4AC),
-                            width: 1.5,
-                          ),
-                        ),
-                        child: Column(
-                          children: [
-                            Icon(
-                              hasResume
-                                  ? Icons.check_circle_outline_rounded
-                                  : Icons.upload_file_rounded,
-                              size: 28,
-                              color: hasResume
-                                  ? VoltareColors.success
-                                  : VoltareColors.maroon,
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              hasResume
-                                  ? pickedFileName!
-                                  : 'Upload Resume',
-                              style: VoltareTheme.bodySans(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: hasResume
-                                    ? VoltareColors.success
-                                    : VoltareColors.maroon,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              hasResume
-                                  ? 'Attached • Tap to replace'
-                                  : 'Tap to attach PDF (Max 5 MB)',
-                              style: VoltareTheme.bodySans(
-                                fontSize: 11.5,
-                                color: VoltareColors.inkMuted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    CheckboxListTile(value: disclaimerAccepted, onChanged: (value) => setSheetState(() => disclaimerAccepted = value ?? false), title: const Text('I confirm that the information provided is accurate and consent to its use for recruitment.')),
-                    ElevatedButton(
-                      onPressed: _submitting
-                          ? null
-                          : () async {
-                              if (nameCtrl.text.trim().isEmpty || registrationCtrl.text.trim().isEmpty ||
-                                  phoneCtrl.text.trim().isEmpty || collegeCtrl.text.trim().isEmpty ||
-                                  degreeCtrl.text.trim().isEmpty || !disclaimerAccepted || pickedBytes == null) {
-                                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Complete all required fields, attach a resume, and accept the disclaimer.')));
-                                return;
-                              }
-                              setState(() => _submitting = true);
-                              try {
-                                await ref
-                                    .read(voltareDataProvider.notifier)
-                                    .submitApplication(
-                                      job,
-                                      submissionSource: 'native',
-                                      form: {
-                                        'name': nameCtrl.text.trim(), 'registrationNumber': registrationCtrl.text.trim(),
-                                        'phone': phoneCtrl.text.trim(), 'collegeName': collegeCtrl.text.trim(),
-                                        'degree': degreeCtrl.text.trim(),
-                                        'preferredRoleJobIds': [job.jobId, role2Ctrl.text.trim(), role3Ctrl.text.trim()].where((id) => id.isNotEmpty).toList(),
-                                        'disclaimerAccepted': disclaimerAccepted,
-                                        'resume': {'fileName': pickedFileName, 'mimeType': pickedMime, 'contentBase64': base64Encode(pickedBytes!)},
-                                      },
-                                    );
-                                if (ctx.mounted) Navigator.of(ctx).pop();
-                                if (mounted) {
-                                  setState(() => _showSuccessScreen = true);
-                                }
-                              } catch (e) {
-                                if (mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text(e.toString())),
-                                  );
-                                }
-                              } finally {
-                                if (mounted) {
-                                  setState(() => _submitting = false);
-                                }
-                              }
-                            },
-                      child: Text(
-                        _submitting ? 'Submitting...' : 'Submit Application',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
+      builder: (_) => NativeApplicationSheet(job: job, user: user),
     );
-
-    nameCtrl.dispose();
-    emailCtrl.dispose();
-    phoneCtrl.dispose();
-    registrationCtrl.dispose();
-    collegeCtrl.dispose();
-    degreeCtrl.dispose();
-    role2Ctrl.dispose();
-    role3Ctrl.dispose();
+    if (submitted == true && mounted) {
+      setState(() => _showSuccessScreen = true);
+    }
   }
 
   Future<void> _launchFillout(JobRecord job) async {
@@ -729,7 +473,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
   ) {
     final existing = applications.where(
       (a) =>
-          a.candidateId == user.id &&
+          a.candidateId == user.id && !a.canReapply &&
           (a.wixJobRecordId == job.wixRecordId || a.jobId == job.jobId),
     );
 
