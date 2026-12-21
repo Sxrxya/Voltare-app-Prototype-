@@ -710,9 +710,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
         Column(
           children: [
-            const VoltareWingedLogo(
-              width: 68,
-              height: 62,
+            Image.asset(
+              'assets/images/voltare_app_icon.png',
+              height: 68,
             ),
             const SizedBox(height: 4),
             Text(
@@ -725,7 +725,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             ),
             const SizedBox(height: 2),
             Text(
-              'Your Career. Our Priority.',
+              'Talent Elevated',
               style: VoltareTheme.brandSerif(
                 fontSize: 15.5,
                 fontWeight: FontWeight.w600,
