@@ -70,23 +70,52 @@ async function uploadAttachmentToAccount(recordId, fieldId, { fileName, mimeType
   });
 }
 
+const pendingAccountCreations = new Map();
+
 async function ensureTeableAccount(user, profile = {}) {
   const existing = await findAccountByFirebaseUid(user.uid);
   if (existing) return existing;
-  return guardedCreate(getFirebaseAdmin().firestore(), documentKey('app-account', user.uid), {
-    findExisting: () => findAccountByFirebaseUid(user.uid),
-    create: () => createAccount({
-      firebase_uid: user.uid,
-      email: user.email,
-      role: 'candidate',
-      full_name: profile.fullName || user.fullName || user.name || 'Voltare Candidate',
-      phone: profile.phone || '',
-      college_name: profile.collegeName || null,
-      department: profile.department || null,
-      graduation_year: profile.graduationYear ?? null,
-      has_completed_vci: false,
-    }),
-  });
+
+  const createPayload = {
+    firebase_uid: user.uid,
+    email: user.email,
+    role: 'candidate',
+    full_name: profile.fullName || user.fullName || user.name || 'Voltare Candidate',
+    phone: profile.phone || '',
+    college_name: profile.collegeName || null,
+    department: profile.department || null,
+    graduation_year: profile.graduationYear ?? null,
+    has_completed_vci: false,
+  };
+
+  let firestoreDb = null;
+  try {
+    firestoreDb = getFirebaseAdmin().firestore();
+  } catch (err) {
+    if (err?.publicCode !== 'FIREBASE_ADMIN_UNAVAILABLE') throw err;
+  }
+
+  if (firestoreDb) {
+    return guardedCreate(firestoreDb, documentKey('app-account', user.uid), {
+      findExisting: () => findAccountByFirebaseUid(user.uid),
+      create: () => createAccount(createPayload),
+    });
+  }
+
+  if (pendingAccountCreations.has(user.uid)) {
+    return pendingAccountCreations.get(user.uid);
+  }
+  const creation = (async () => {
+    const recheck = await findAccountByFirebaseUid(user.uid);
+    if (recheck) return recheck;
+    return createAccount(createPayload);
+  })();
+  pendingAccountCreations.set(user.uid, creation);
+  try {
+    return await creation;
+  } finally {
+    pendingAccountCreations.delete(user.uid);
+  }
 }
 
 module.exports = {
