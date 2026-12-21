@@ -70,7 +70,23 @@ function roleForRequest(req, profile) {
 
 router.get(['/profile', '/auth/me'], requireFirebaseAuth, async (req, res, next) => {
   try {
-    const firebaseAdmin = getFirebaseAdmin();
+    let firebaseAdmin;
+    try {
+      firebaseAdmin = getFirebaseAdmin();
+    } catch (adminErr) {
+      if (
+        adminErr?.publicCode === 'FIREBASE_ADMIN_UNAVAILABLE' &&
+        req.user.role !== 'superAdmin' &&
+        req.user.role !== 'recruiter'
+      ) {
+        const account = await ensureTeableAccount(req.user);
+        return res.json({
+          profileExists: true,
+          user: mapTeableAccountToAuthUser(account, req.user),
+        });
+      }
+      throw adminErr;
+    }
     const doc = await firebaseAdmin
       .firestore()
       .collection(PROFILE_COLLECTION)
@@ -121,7 +137,21 @@ router.post('/profile/bootstrap', requireFirebaseAuth, async (req, res, next) =>
       });
     }
 
-    const firebaseAdmin = getFirebaseAdmin();
+    let firebaseAdmin;
+    try {
+      firebaseAdmin = getFirebaseAdmin();
+    } catch (adminErr) {
+      if (
+        adminErr?.publicCode === 'FIREBASE_ADMIN_UNAVAILABLE' &&
+        parsed.data.accountType === 'candidate' &&
+        req.user.role !== 'superAdmin' &&
+        req.user.role !== 'recruiter'
+      ) {
+        const account = await ensureTeableAccount(req.user, parsed.data);
+        return res.json({ user: mapTeableAccountToAuthUser(account, req.user) });
+      }
+      throw adminErr;
+    }
     const db = firebaseAdmin.firestore();
     const reference = db.collection(PROFILE_COLLECTION).doc(req.user.uid);
     const requestedRole = parsed.data.accountType;
