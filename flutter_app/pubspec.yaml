@@ -39,6 +39,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/video/voltare_splash.mp4
+    - assets/images/voltare_app_icon.png
+    - assets/images/voltare_brand_logo.png
     - assets/images/voltare_error_404.png
 
 flutter_launcher_icons:

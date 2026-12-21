@@ -708,33 +708,38 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           const SizedBox(height: 14),
         ],
 
-        Column(
-          children: [
-            const VoltareWingedLogo(
-              width: 68,
-              height: 62,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'VOLTARE',
-              style: VoltareTheme.brandSerif(
-                fontSize: 28,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 3.0,
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          decoration: BoxDecoration(
+            color: VoltareColors.cream,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            children: [
+              Center(
+                child: Image.asset(
+                  'assets/images/voltare_brand_logo.png',
+                  height: 92,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => const VoltareWingedLogo(
+                    width: 68,
+                    height: 62,
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              'Your Career. Our Priority.',
-              style: VoltareTheme.brandSerif(
-                fontSize: 15.5,
-                fontWeight: FontWeight.w600,
-                fontStyle: FontStyle.italic,
-                color: VoltareColors.inkSecondary,
-                letterSpacing: 0.4,
+              const SizedBox(height: 4),
+              Text(
+                'Your Career. Our Priority.',
+                style: VoltareTheme.brandSerif(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  fontStyle: FontStyle.italic,
+                  color: VoltareColors.inkSecondary,
+                  letterSpacing: 0.4,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
 
         const SizedBox(height: 20),
