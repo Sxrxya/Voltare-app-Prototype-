@@ -160,8 +160,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                     child: VideoPlayer(controller),
                   ),
                 ),
-              )
-            else
+              ),
+            if (_videoFailed)
               SafeArea(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
