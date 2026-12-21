@@ -14,6 +14,7 @@ import '../../models/voltare_models.dart';
 import '../college_email_validator.dart';
 import '../dio_client.dart';
 import '../fcm_notification_service.dart';
+import '../secure_session_storage.dart';
 import 'service_interfaces.dart';
 
 /// Production Firebase Auth + Backend Session adapter.
@@ -49,6 +50,7 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
       if (userJson == null) {
         throw AppSessionException('The backend returned no user profile.');
       }
+      await _establishDurableSession();
       return AuthSessionResult(
         token: idToken,
         user: AuthUser.fromJson(userJson),
@@ -130,6 +132,26 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     }
   }
 
+  Future<void> _establishDurableSession() async {
+    try {
+      final deviceId = await SecureSessionStorage.instance.getOrCreateDeviceId();
+      final res = await _dioClient.raw.post<Map<String, dynamic>>(
+        '/api/auth/session',
+        data: {
+          'deviceId': deviceId,
+          'platform': kIsWeb ? 'web' : 'android',
+          'forceReplace': true,
+        },
+      );
+      final sessionId = res.data?['sessionId'] as String?;
+      if (sessionId != null && sessionId.isNotEmpty) {
+        await SecureSessionStorage.instance.writeSessionId(sessionId);
+      }
+    } catch (_) {
+      // Session registration is best-effort if endpoint is rolling out
+    }
+  }
+
   @override
   Future<AuthSessionResult> signInWithEmail({
     required String email,
@@ -196,9 +218,15 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
           code: 'ADMIN_ACCESS_DENIED',
         );
       }
+      await _establishDurableSession();
       return AuthSessionResult(
         token: idToken,
         user: AuthUser.fromJson(userJson),
+      );
+    } on fb_auth.FirebaseAuthMultiFactorException {
+      throw AppSessionException(
+        'Multi-factor authentication is required. Enter your authenticator code to continue.',
+        code: 'MFA_REQUIRED',
       );
     } catch (error) {
       _dioClient.setToken(null);

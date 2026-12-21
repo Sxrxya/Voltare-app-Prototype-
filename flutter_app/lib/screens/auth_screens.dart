@@ -45,6 +45,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
   bool _obscureLoginPw = true;
   bool _obscureSignupPw = true;
+  bool _obscureConfirmPw = true;
+  bool _acceptedPrivacyPolicy = false;
 
   // OTP inputs
   final _phoneCtrl = TextEditingController(text: '+91 98401 23456');
@@ -73,6 +75,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   final _candDeptCtrl = TextEditingController(text: 'B.E • CSE');
   final _candGradCtrl = TextEditingController(text: '2026');
   final _candPasswordCtrl = TextEditingController();
+  final _candConfirmPwCtrl = TextEditingController();
 
   // College partnership
   final _colInstCtrl = TextEditingController();
@@ -117,6 +120,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     _candDeptCtrl.dispose();
     _candGradCtrl.dispose();
     _candPasswordCtrl.dispose();
+    _candConfirmPwCtrl.dispose();
 
     _colInstCtrl.dispose();
     _colRepCtrl.dispose();
@@ -226,32 +230,19 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   }
 
   // ---------------------------------------------------------
-  // GOOGLE LOGIN - CANDIDATE & COLLEGE
+  // GOOGLE LOGIN - CANDIDATE ONLY
   // ---------------------------------------------------------
 
   Future<void> _submitGoogleLogin() async {
     if (!_supportsGoogleSignIn) return;
-
-    ref.read(authProvider.notifier).clearError();
-
     if (_roleTab == _LoginRoleTab.college) {
-      final ok = await ref.read(authProvider.notifier).signInCollegeWithGoogle();
-      if (!mounted || ok) return;
-      final auth = ref.read(authProvider);
-      if (auth.pendingCollegeAuth != null) {
-        _applyPendingCollegeToForm(auth.pendingCollegeAuth!);
-        setState(() {
-          _subScreen = _AuthSubScreen.collegePartnerSignup;
-        });
-        return;
-      }
-      if (auth.error != null && auth.error!.isNotEmpty) {
-        _showToast(auth.error!);
-      } else {
-        _showToast('Google sign-in failed. Please try again.');
-      }
+      _showToast(
+        'College accounts must sign in with official institutional email and password.',
+      );
       return;
     }
+
+    ref.read(authProvider.notifier).clearError();
 
     final success = await ref.read(authProvider.notifier).signInWithGoogle();
 
@@ -341,19 +332,31 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   // ---------------------------------------------------------
 
   Future<void> _submitCandidateSignup() async {
-    if (_candNameCtrl.text.trim().isEmpty ||
-        _candEmailCtrl.text.trim().isEmpty ||
-        _candPasswordCtrl.text.length < 6) {
-      _showToast(
-        'Fill full name, email, and a 6+ character password.',
-      );
+    final fullName = _candNameCtrl.text.trim();
+    final email = _candEmailCtrl.text.trim();
+    final password = _candPasswordCtrl.text;
+    final confirmPassword = _candConfirmPwCtrl.text;
+    if (fullName.isEmpty || email.isEmpty || !email.contains('@')) {
+      _showToast('Enter a valid full name and email address.');
+      return;
+    }
+    if (password.length < 8) {
+      _showToast('Password must be at least 8 characters long.');
+      return;
+    }
+    if (password != confirmPassword) {
+      _showToast('Passwords do not match.');
+      return;
+    }
+    if (!_acceptedPrivacyPolicy) {
+      _showToast('Please accept the Terms & Privacy Policy to continue.');
       return;
     }
 
     await ref.read(authProvider.notifier).registerCandidate(
-          fullName: _candNameCtrl.text.trim(),
-          email: _candEmailCtrl.text.trim(),
-          password: _candPasswordCtrl.text,
+          fullName: fullName,
+          email: email,
+          password: password,
           phone: _candPhoneCtrl.text.trim(),
           collegeName: _candCollegeCtrl.text.trim(),
           department: _candDeptCtrl.text.trim(),
@@ -444,12 +447,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           designation: _colDesigCtrl.text.trim(),
           address: address,
         );
-  }
-
-  Future<void> _submitCollegeGoogleSignup() async {
-    if (!_supportsGoogleSignIn) return;
-    _roleTab = _LoginRoleTab.college;
-    await _submitGoogleLogin();
   }
 
   // ---------------------------------------------------------
@@ -921,8 +918,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           ),
         ],
 
-        // Google sign-in is available for Android and web candidates and colleges.
-        if (_supportsGoogleSignIn) ...[
+        // Google sign-in is available for Candidate accounts only (Android and Web).
+        if (_supportsGoogleSignIn && _roleTab == _LoginRoleTab.candidate) ...[
           const SizedBox(height: 14),
           Row(
             children: [
@@ -948,9 +945,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           const SizedBox(height: 14),
           _buildGoogleSignInButton(
             auth,
-            label: _roleTab == _LoginRoleTab.college
-                ? 'Continue with Organisation Google'
-                : 'Continue with Google',
+            label: 'Continue with Google',
           ),
         ],
 
@@ -1310,8 +1305,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         TextField(
           controller: _candPasswordCtrl,
           obscureText: _obscureSignupPw,
+          onChanged: (_) => setState(() {}),
           decoration: InputDecoration(
-            hintText: 'Create Password (min 6 chars)',
+            hintText: 'Create Password (min 8 chars, 15+ recommended)',
             prefixIcon: const Icon(
               Icons.lock_rounded,
               size: 18,
@@ -1333,7 +1329,73 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 16),
+        if (_candPasswordCtrl.text.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            _candPasswordCtrl.text.length >= 15
+                ? 'Password strength: Strong'
+                : _candPasswordCtrl.text.length >= 8
+                    ? 'Password strength: Fair (15+ chars recommended)'
+                    : 'Password strength: Too short (min 8 chars)',
+            style: VoltareTheme.bodySans(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: _candPasswordCtrl.text.length >= 15
+                  ? VoltareColors.success
+                  : _candPasswordCtrl.text.length >= 8
+                      ? VoltareColors.warning
+                      : VoltareColors.maroon,
+            ),
+          ),
+        ],
+        const SizedBox(height: 10),
+        TextField(
+          controller: _candConfirmPwCtrl,
+          obscureText: _obscureConfirmPw,
+          decoration: InputDecoration(
+            hintText: 'Confirm Password',
+            prefixIcon: const Icon(
+              Icons.lock_outline_rounded,
+              size: 18,
+              color: VoltareColors.maroon,
+            ),
+            fillColor: Colors.white,
+            suffixIcon: IconButton(
+              onPressed: () {
+                setState(() {
+                  _obscureConfirmPw = !_obscureConfirmPw;
+                });
+              },
+              icon: Icon(
+                _obscureConfirmPw
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+                size: 18,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        CheckboxListTile(
+          value: _acceptedPrivacyPolicy,
+          onChanged: (val) {
+            setState(() {
+              _acceptedPrivacyPolicy = val ?? false;
+            });
+          },
+          controlAffinity: ListTileControlAffinity.leading,
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          activeColor: VoltareColors.maroon,
+          title: Text(
+            'I accept the Voltare Terms of Service and Privacy Policy.',
+            style: VoltareTheme.bodySans(
+              fontSize: 12,
+              color: VoltareColors.inkSecondary,
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
         ElevatedButton(
           onPressed: auth.isLoading ? null : _submitCandidateSignup,
           child: const Text('Create Account & Verify'),
@@ -1431,32 +1493,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         ),
         const SizedBox(height: 14),
         _buildErrorBanner(auth),
-        if (!hasVerifiedEmail && _supportsGoogleSignIn) ...[
-          _buildGoogleSignInButton(
-            auth,
-            label: 'Verify with Organisation Google',
-            onPressed: _submitCollegeGoogleSignup,
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              const Expanded(child: Divider()),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Text(
-                  'OR REGISTER WITH EMAIL',
-                  style: VoltareTheme.bodySans(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    color: VoltareColors.inkMuted,
-                  ),
-                ),
-              ),
-              const Expanded(child: Divider()),
-            ],
-          ),
-          const SizedBox(height: 12),
-        ],
         if (hasVerifiedEmail) ...[
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),

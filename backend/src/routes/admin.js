@@ -1,7 +1,9 @@
+const crypto = require('node:crypto');
 const express = require('express');
 const { z } = require('zod');
 const {
   requireFirebaseAuth,
+  requirePermission,
   requireAdmin,
   requireBrowserOrigin,
   getFirebaseAdmin,
@@ -16,13 +18,17 @@ const {
   setCollegeApprovalWithAudit,
   setAccountStatusWithAudit,
 } = require('../services/adminStore');
+const { AUDIT_COLLECTION, recordSecurityEvent } = require('../services/auditService');
 const { sendCollegeApprovalNotification } = require('../services/fcmService');
 
 const router = express.Router();
 const adminOnly = [requireFirebaseAuth, requireAdmin, requireBrowserOrigin];
-const approvalSchema = z.object({
-  status: z.enum(['approved', 'rejected']),
-}).strict();
+const approvalSchema = z
+  .object({
+    status: z.enum(['approved', 'rejected', 'suspended', 'needs_info', 'pending']),
+    reason: z.string().trim().max(500).optional(),
+  })
+  .strict();
 const accountStatusSchema = z.object({
   status: z.enum(['active', 'inactive']),
 }).strict();
@@ -151,6 +157,7 @@ router.get('/admin/colleges', ...adminOnly, async (_req, res, next) => {
 router.patch(
   '/admin/colleges/:uid/approval',
   ...adminOnly,
+  requirePermission('colleges.approve'),
   async (req, res, next) => {
     try {
       const parsed = approvalSchema.safeParse(req.body);
@@ -158,6 +165,15 @@ router.patch(
         return res.status(400).json({
           error: 'INVALID_APPROVAL',
           message: 'Approval request is invalid.',
+        });
+      }
+      if (
+        (parsed.data.status === 'rejected' || parsed.data.status === 'suspended') &&
+        !String(parsed.data.reason || '').trim()
+      ) {
+        return res.status(400).json({
+          error: 'REASON_REQUIRED',
+          message: 'A reason is required when rejecting or suspending a college.',
         });
       }
 
@@ -172,7 +188,9 @@ router.patch(
         });
       }
 
-      const previousStatus = profile.data().collegeApprovalStatus || 'pending';
+      const profileData = profile.data();
+      const previousStatus = profileData.collegeApprovalStatus || 'pending';
+      const institutionId = profileData.institutionId || crypto.randomUUID();
       const { statusChanged, eventId } = await setCollegeApprovalWithAudit(
         firebaseAdmin,
         {
@@ -181,8 +199,27 @@ router.patch(
           profileRef,
           status: parsed.data.status,
           previousStatus,
+          reason: parsed.data.reason || '',
+          institutionId,
         }
       );
+
+      if (statusChanged && parsed.data.status === 'suspended') {
+        await firebaseAdmin.auth().revokeRefreshTokens(req.params.uid).catch(() => {});
+      }
+
+      if (statusChanged) {
+        await recordSecurityEvent(firebaseAdmin, {
+          actorUid: req.user.uid,
+          eventType: `college_${parsed.data.status}`,
+          targetResourceId: req.params.uid,
+          previousStatus,
+          newStatus: parsed.data.status,
+          reason: parsed.data.reason || '',
+          requestId: req.requestId || '',
+          result: 'success',
+        });
+      }
 
       let notification = {
         sentCount: 0,
@@ -190,7 +227,7 @@ router.patch(
         skipped: true,
         reason: statusChanged ? 'not_sent' : 'duplicate_status',
       };
-      if (statusChanged) {
+      if (statusChanged && ['approved', 'rejected', 'suspended'].includes(parsed.data.status)) {
         try {
           notification = await sendCollegeApprovalNotification(firebaseAdmin, {
             uid: req.params.uid,
@@ -315,9 +352,31 @@ router.delete('/admin/users/:uid', ...adminOnly, async (req, res, next) => {
   }
 });
 
-router.get('/admin/activity', ...adminOnly, async (_req, res, next) => {
+router.get('/admin/activity', ...adminOnly, requirePermission('audit.read'), async (_req, res, next) => {
   try {
     return res.json({ items: await readActivity(getFirebaseAdmin()) });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get('/admin/audit-logs', ...adminOnly, requirePermission('audit.read'), async (_req, res, next) => {
+  try {
+    const snapshot = await getFirebaseAdmin()
+      .firestore()
+      .collection(AUDIT_COLLECTION)
+      .orderBy('timestamp', 'desc')
+      .limit(50)
+      .get();
+    return res.json({
+      items: snapshot.docs.map((doc) => {
+        const data = doc.data();
+        return {
+          ...data,
+          timestamp: isoDate(data.timestamp),
+        };
+      }),
+    });
   } catch (err) {
     return next(err);
   }

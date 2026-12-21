@@ -60,6 +60,10 @@ class AppConfig {
     'FIREBASE_WEB_VAPID_KEY',
     defaultValue: '',
   );
+  static const String appCheckRecaptchaSiteKey = String.fromEnvironment(
+    'APP_CHECK_RECAPTCHA_SITE_KEY',
+    defaultValue: '',
+  );
 
   static const String teableBaseUrl = String.fromEnvironment(
     'TEABLE_BASE_URL',

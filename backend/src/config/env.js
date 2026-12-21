@@ -30,9 +30,17 @@ const config = {
   adminActivityCollection:
     (process.env.ADMIN_ACTIVITY_COLLECTION || 'adminActivityLogs').trim() ||
     'adminActivityLogs',
+  sessionCollection:
+    (process.env.SESSION_COLLECTION || 'userSessions').trim() || 'userSessions',
+  auditCollection:
+    (process.env.SECURITY_AUDIT_COLLECTION || 'securityAuditLogs').trim() ||
+    'securityAuditLogs',
   deviceTokensCollection:
     (process.env.DEVICE_TOKENS_COLLECTION || 'deviceTokens').trim() ||
     'deviceTokens',
+  requireMfaForPrivileged:
+    String(process.env.REQUIRE_MFA_FOR_PRIVILEGED || 'false').toLowerCase() === 'true',
+  nodeEnv: (process.env.NODE_ENV || 'development').trim(),
   cacheTtlMs: Number(process.env.JOBS_CACHE_TTL_MS || 60000),
   wixTimeoutMs: Number(process.env.WIX_TIMEOUT_MS || 10000),
   teableBaseUrl: (process.env.TEABLE_BASE_URL || 'https://app.teable.ai')

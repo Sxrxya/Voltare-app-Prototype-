@@ -1,6 +1,6 @@
 const express = require('express');
 const { z } = require('zod');
-const { requireFirebaseAuth, getFirebaseAdmin } = require('../middleware/auth');
+const { requireFirebaseAuth, requirePermission, getFirebaseAdmin } = require('../middleware/auth');
 const { findAccountByFirebaseUid } = require('../services/teableClient');
 const { createRecords, getRecord, updateRecord } = require('../services/teable/teableService');
 const { documentKey, guardedCreate, workflowError, definiteRejection } = require('../services/operationGuard');

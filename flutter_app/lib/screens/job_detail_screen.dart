@@ -47,59 +47,6 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
     }
   }
 
-  Future<void> _launchFillout(JobRecord job) async {
-    final launched = await ref
-        .read(filloutAdapterProvider)
-        .launchExternalForm(job.applyLink);
-    if (!mounted) return;
-    if (!launched) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not open external Fillout URL.'),
-        ),
-      );
-      return;
-    }
-
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          'External Fillout Form Opened',
-          style: VoltareTheme.brandSerif(fontSize: 22),
-        ),
-        content: Text(
-          'Once you submit the Fillout form for ${job.jobTitle}, tap Confirm to record it in your VOLTARE Applications tracker.',
-          style: VoltareTheme.bodySans(fontSize: 13),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Later'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Confirm Submission'),
-          ),
-        ],
-      ),
-    );
-    if (confirm == true && mounted) {
-      try {
-        await ref.read(voltareDataProvider.notifier).refreshAll();
-        if (mounted) {
-          setState(() => _showSuccessScreen = true);
-        }
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(e.toString())),
-          );
-        }
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
@@ -523,14 +470,6 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
           onPressed: () => _openApplicationFormSheet(job, user),
           child: const Text('Apply Now'),
         ),
-        if (job.isApplyLinkValid && job.applyLink.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: () => _launchFillout(job),
-            icon: const Icon(Icons.open_in_new_rounded, size: 17),
-            label: const Text('Apply via Fillout External Form'),
-          ),
-        ],
       ],
     );
   }

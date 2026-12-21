@@ -1,5 +1,6 @@
 const { config } = require('../config/env');
 const { getFirebaseAdmin } = require('../middleware/auth');
+const { normalizeTeableDegree } = require('./accountMapper');
 const { documentKey, guardedCreate, workflowError } = require('./operationGuard');
 const {
   queryRecords,
@@ -76,6 +77,7 @@ async function ensureTeableAccount(user, profile = {}) {
   const existing = await findAccountByFirebaseUid(user.uid);
   if (existing) return existing;
 
+  const normalizedDegree = normalizeTeableDegree(profile.degree);
   const createPayload = {
     firebase_uid: user.uid,
     email: user.email,
@@ -83,6 +85,7 @@ async function ensureTeableAccount(user, profile = {}) {
     full_name: profile.fullName || user.fullName || user.name || 'Voltare Candidate',
     phone: profile.phone || '',
     college_name: profile.collegeName || null,
+    ...(normalizedDegree ? { degree: normalizedDegree } : {}),
     department: profile.department || null,
     graduation_year: profile.graduationYear ?? null,
     has_completed_vci: false,
