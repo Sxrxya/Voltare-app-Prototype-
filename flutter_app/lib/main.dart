@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -31,6 +32,21 @@ Future<void> main() async {
       debugPrint('Firebase initialized successfully.');
     } catch (err) {
       debugPrint('Firebase initialization failed: $err');
+    }
+  }
+
+  if (firebaseInitialized && !AppConfig.demoMode) {
+    try {
+      await FirebaseAppCheck.instance.activate(
+        androidProvider: kDebugMode
+            ? AndroidProvider.debug
+            : AndroidProvider.playIntegrity,
+        webProvider: AppConfig.appCheckRecaptchaSiteKey.isNotEmpty
+            ? ReCaptchaV3Provider(AppConfig.appCheckRecaptchaSiteKey)
+            : null,
+      );
+    } catch (err) {
+      debugPrint('Firebase App Check activation skipped: $err');
     }
   }
 

@@ -1,3 +1,4 @@
+const crypto = require('node:crypto');
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -13,9 +14,19 @@ const teableAdminRouter = require('./routes/teableAdmin');
 const { adminRouter } = require('./routes/admin');
 const { profilesRouter } = require('./routes/profiles');
 const { deviceTokensRouter } = require('./routes/deviceTokens');
+const { sessionsRouter } = require('./routes/sessions');
 
 function createApp() {
   const app = express();
+  app.set('trust proxy', 1);
+
+  app.use((req, res, next) => {
+    const requestId =
+      String(req.headers['x-request-id'] || '').trim() || crypto.randomUUID();
+    req.requestId = requestId;
+    res.set('X-Request-Id', requestId);
+    next();
+  });
 
   app.use(helmet());
   app.use(
@@ -28,7 +39,13 @@ function createApp() {
         return callback(new Error('Origin not allowed by CORS'));
       },
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'Cache-Control'],
+      allowedHeaders: [
+        'Content-Type',
+        'Authorization',
+        'Cache-Control',
+        'X-Voltare-Session-Id',
+        'X-Request-Id',
+      ],
     })
   );
 
@@ -41,22 +58,30 @@ function createApp() {
     })
   );
 
+  const authRateLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      error: 'RATE_LIMITED',
+      message: 'Too many authentication requests. Please try again shortly.',
+    },
+  });
+
   app.use(express.json({ limit: '8mb' }));
 
   app.get('/health', (_req, res) => {
-    res.json({
+    if (config.nodeEnv === 'production') {
+      return res.json({ status: 'ok' });
+    }
+    return res.json({
       status: 'ok',
       mode: 'read_write',
-      collection: config.wixCollection,
-      firebaseProjectId: config.firebaseProjectId,
-      teableConfigured: Boolean(
-        (config.teableReadApiToken || config.teableApiToken) &&
-          config.teableTableAppAccounts
-      ),
-      adminApi: 'firebase_admin_credentials_required',
     });
   });
 
+  app.use('/api/auth', authRateLimiter);
   app.use('/api', jobsRouter);
   app.use('/api', profileRouter);
   app.use('/api', applicationsRouter);
@@ -66,6 +91,7 @@ function createApp() {
   app.use('/api', teableAdminRouter);
   app.use('/api', profilesRouter);
   app.use('/api', deviceTokensRouter);
+  app.use('/api', sessionsRouter);
   app.use('/api', adminRouter);
 
   // Redacted error handler — never expose secrets, tokens, or stack traces in responses
@@ -96,11 +122,21 @@ function createApp() {
 if (require.main === module) {
   validateEnv();
   const app = createApp();
-  app.listen(config.port, '0.0.0.0', () => {
+  const server = app.listen(config.port, '0.0.0.0', () => {
     console.log(
       `[VOLTARE-BACKEND] Listening on 0.0.0.0:${config.port} (collection=${config.wixCollection}, Wix writes=disabled)`
     );
   });
+  server.requestTimeout = 30000;
+  server.headersTimeout = 35000;
+
+  const shutdown = (signal) => {
+    console.log(`[VOLTARE-BACKEND] Received ${signal}, shutting down gracefully...`);
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(1), 10000).unref();
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 module.exports = { createApp };

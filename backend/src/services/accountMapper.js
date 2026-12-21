@@ -1,3 +1,33 @@
+const TEABLE_DEGREE_OPTIONS = ['B.tech', 'Bsc', 'B.arch', 'B.com', 'BCA', 'B.E', 'BA'];
+
+const DEGREE_ALIASES = {
+  btech: 'B.tech',
+  'b.tech': 'B.tech',
+  bsc: 'Bsc',
+  'b.sc': 'Bsc',
+  barch: 'B.arch',
+  'b.arch': 'B.arch',
+  bcom: 'B.com',
+  'b.com': 'B.com',
+  bca: 'BCA',
+  be: 'B.E',
+  'b.e': 'B.E',
+  ba: 'BA',
+  'b.a': 'BA',
+};
+
+function normalizeTeableDegree(raw) {
+  if (!raw) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return null;
+  const exact = TEABLE_DEGREE_OPTIONS.find(
+    (opt) => opt.toLowerCase() === trimmed.toLowerCase()
+  );
+  if (exact) return exact;
+  const compact = trimmed.toLowerCase().replace(/\s+/g, '');
+  return DEGREE_ALIASES[compact] || null;
+}
+
 function firstAttachment(val) {
   if (!Array.isArray(val) || val.length === 0) return null;
   const item = val[0];
@@ -24,6 +54,7 @@ function mapTeableAccountToAuthUser(record, fallbackUser = {}) {
     collegeId: null,
     collegeName: fields.college_name ? String(fields.college_name) : null,
     collegeVerified: true,
+    degree: fields.degree ? String(fields.degree) : null,
     department: fields.department ? String(fields.department) : null,
     graduationYear:
       typeof fields.graduation_year === 'number'
@@ -47,6 +78,9 @@ function mapProfilePatchToTeableFields(input) {
   if (input.collegeName !== undefined) {
     fields.college_name = input.collegeName ? String(input.collegeName).trim() : null;
   }
+  if (input.degree !== undefined) {
+    fields.degree = input.degree ? normalizeTeableDegree(input.degree) : null;
+  }
   if (input.department !== undefined) {
     fields.department = input.department ? String(input.department).trim() : null;
   }
@@ -64,6 +98,8 @@ function mapProfilePatchToTeableFields(input) {
 }
 
 module.exports = {
+  TEABLE_DEGREE_OPTIONS,
+  normalizeTeableDegree,
   mapTeableAccountToAuthUser,
   mapProfilePatchToTeableFields,
 };

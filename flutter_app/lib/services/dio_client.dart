@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import '../core/config/app_config.dart';
+import 'secure_session_storage.dart';
 
 class VoltareDioClient {
   VoltareDioClient()
@@ -26,6 +27,12 @@ class VoltareDioClient {
           } else {
             options.headers['Authorization'] = 'Bearer $token';
           }
+        }
+        final sessionId = await SecureSessionStorage.instance.readSessionId();
+        if (sessionId != null && sessionId.isNotEmpty) {
+          options.headers['X-Voltare-Session-Id'] = sessionId;
+        } else {
+          options.headers.remove('X-Voltare-Session-Id');
         }
         handler.next(options);
       } catch (error) {

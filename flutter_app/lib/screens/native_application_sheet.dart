@@ -26,9 +26,9 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
   final _preferences = List<String?>.filled(3, null);
   late final _name = TextEditingController(text: widget.user.fullName);
   late final _phone = TextEditingController(text: widget.user.phone);
-  late final _college = TextEditingController(text: widget.user.collegeName);
+  late final _college = TextEditingController(text: widget.user.collegeName ?? '');
   final _registration = TextEditingController();
-  final _degree = TextEditingController();
+  late final _degree = TextEditingController(text: widget.user.degree ?? '');
   List<Map<String, dynamic>> _roles = [];
   String? _recommended;
   String? _mapping;
@@ -206,11 +206,109 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
     }
   }
 
-  Widget _field(String label, TextEditingController controller, {TextInputType? keyboard}) {
-    return TextFormField(
-      controller: controller, keyboardType: keyboard, enabled: !_submitting,
-      decoration: InputDecoration(labelText: label),
-      validator: (value) => (value ?? '').trim().isEmpty ? 'Required' : null,
+  Widget _field(
+    String label,
+    TextEditingController controller, {
+    TextInputType? keyboard,
+    IconData? icon,
+    String? hint,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextFormField(
+        controller: controller,
+        keyboardType: keyboard,
+        enabled: !_submitting,
+        decoration: InputDecoration(
+          labelText: label,
+          hintText: hint,
+          filled: true,
+          fillColor: Colors.white,
+          prefixIcon: icon == null
+              ? null
+              : Icon(icon, size: 18, color: VoltareColors.maroon),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: VoltareColors.border),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: VoltareColors.border),
+          ),
+        ),
+        validator: (value) => (value ?? '').trim().isEmpty ? 'Required' : null,
+      ),
+    );
+  }
+
+  Widget _sectionCard({
+    required String step,
+    required String title,
+    String? subtitle,
+    Widget? trailing,
+    required List<Widget> children,
+  }) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: VoltareColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 24,
+                height: 24,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                  color: VoltareColors.maroon,
+                  shape: BoxShape.circle,
+                ),
+                child: Text(
+                  step,
+                  style: VoltareTheme.bodySans(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: VoltareTheme.bodySans(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: VoltareColors.ink,
+                      ),
+                    ),
+                    if (subtitle != null)
+                      Text(
+                        subtitle,
+                        style: VoltareTheme.bodySans(
+                          fontSize: 11.5,
+                          color: VoltareColors.inkSecondary,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (trailing != null) trailing,
+            ],
+          ),
+          const SizedBox(height: 14),
+          ...children,
+        ],
+      ),
     );
   }
 
@@ -220,84 +318,268 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
       final id = role['id'];
       return id == selected || !_preferences.contains(id);
     }).toList();
-    return DropdownButtonFormField<String>(
-      key: ValueKey((index, selected)),
-      initialValue: selected, isExpanded: true,
-      decoration: InputDecoration(labelText: 'Preferred Role ${index + 1}${index == 0 ? '' : ' (optional)'}'),
-      items: [
-        if (index > 0) const DropdownMenuItem<String>(value: '', child: Text('None')),
-        for (final role in options)
-          DropdownMenuItem(
-            value: role['id'] as String,
-            child: Text(
-              (role['company'] as String).isEmpty ? role['title'] as String : '${role['title']} · ${role['company']}',
-              overflow: TextOverflow.ellipsis,
-            ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: DropdownButtonFormField<String>(
+        key: ValueKey((index, selected)),
+        initialValue: selected,
+        isExpanded: true,
+        decoration: InputDecoration(
+          labelText:
+              'Preferred Role ${index + 1}${index == 0 ? ' *' : ' (optional)'}',
+          filled: true,
+          fillColor: VoltareColors.cream,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: VoltareColors.border),
           ),
-      ],
-      onChanged: _loading || _submitting || (index == 0 && _recommended != null)
-          ? null
-          : (value) => setState(() => _preferences[index] = value == '' ? null : value),
-      validator: index == 0 ? (value) => value == null ? 'Choose an available role' : null : null,
+        ),
+        items: [
+          if (index > 0)
+            const DropdownMenuItem<String>(value: '', child: Text('None')),
+          for (final role in options)
+            DropdownMenuItem(
+              value: role['id'] as String,
+              child: Text(
+                (role['company'] as String).isEmpty
+                    ? role['title'] as String
+                    : '${role['title']} · ${role['company']}',
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+        ],
+        onChanged: _loading || _submitting || (index == 0 && _recommended != null)
+            ? null
+            : (value) => setState(
+                  () => _preferences[index] = value == '' ? null : value,
+                ),
+        validator: index == 0
+            ? (value) => value == null ? 'Choose an available role' : null
+            : null,
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final resumeName = _resume?.name ?? widget.user.resumeName;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 16, 20, 24 + MediaQuery.of(context).viewInsets.bottom),
+    return Container(
+      decoration: const BoxDecoration(
+        color: VoltareColors.cream,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      padding: EdgeInsets.fromLTRB(
+        18,
+        12,
+        18,
+        24 + MediaQuery.of(context).viewInsets.bottom,
+      ),
       child: SingleChildScrollView(
         child: Form(
           key: _form,
           child: Column(
-            mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Application Form', style: VoltareTheme.bodySans(fontSize: 20, fontWeight: FontWeight.w800)),
-              Text(widget.job.jobTitle),
-              _field('Name', _name),
-              _field('Registration Number', _registration),
-              TextFormField(initialValue: widget.user.email, readOnly: true, decoration: const InputDecoration(labelText: 'Email')),
-              _field('Phone Number', _phone, keyboard: TextInputType.phone),
-              _field('College Name', _college),
-              _field('Degree', _degree),
-              Row(children: [
-                const Expanded(child: Text('Role preferences')),
-                TextButton(onPressed: _loading || _submitting ? null : _refresh, child: const Text('Refresh')),
-              ]),
-              if (_loading) const LinearProgressIndicator(),
-              if (!_loading && _mapping != null && _mapping != 'matched')
-                const Text('This Wix listing has no unique open Teable match. Choose the role you intend to apply for.'),
-              for (var i = 0; i < 3; i++) ...[
-                _picker(i),
-                if (i > 0 && _preferences[i] != null)
-                  Text('Alternate resume for Role ${i + 1} is unavailable. The main resume will be used.'),
-              ],
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: _submitting ? null : _pickResume,
-                icon: const Icon(Icons.upload_file_rounded),
-                label: Text(resumeName == null ? 'Attach PDF resume' : 'Resume: $resumeName'),
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: VoltareColors.border,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
               ),
-              if (!AppConfig.demoMode)
-                const Text('Recruitment uses your current candidate resume across all applications.'),
-              CheckboxListTile(
-                value: _accepted, contentPadding: EdgeInsets.zero,
-                onChanged: _submitting ? null : (value) => setState(() => _accepted = value ?? false),
-                title: const Text('I confirm that my information is accurate and agree to its use for recruitment.'),
+              Container(
+                padding: const EdgeInsets.all(16),
+                margin: const EdgeInsets.only(bottom: 14),
+                decoration: BoxDecoration(
+                  color: VoltareColors.maroon,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Voltare Application Form',
+                      style: VoltareTheme.brandSerif(
+                        fontSize: 22,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${widget.job.jobTitle} · ${widget.job.companyName}',
+                      style: VoltareTheme.bodySans(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white.withValues(alpha: 0.9),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              if (_error != null) Text(_error!, style: const TextStyle(color: VoltareColors.danger)),
+              _sectionCard(
+                step: '1',
+                title: 'Candidate Details',
+                subtitle: 'Pre-filled from your Voltare profile',
+                children: [
+                  _field('Full Name *', _name, icon: Icons.person_outline_rounded),
+                  _field(
+                    'College Registration / Roll No. *',
+                    _registration,
+                    icon: Icons.badge_outlined,
+                    hint: 'e.g. 22CS104',
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: TextFormField(
+                      initialValue: widget.user.email,
+                      readOnly: true,
+                      decoration: InputDecoration(
+                        labelText: 'Verified Email',
+                        filled: true,
+                        fillColor: VoltareColors.cream,
+                        prefixIcon: const Icon(
+                          Icons.mail_outline_rounded,
+                          size: 18,
+                          color: VoltareColors.maroon,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: VoltareColors.border),
+                        ),
+                      ),
+                    ),
+                  ),
+                  _field(
+                    'Phone Number *',
+                    _phone,
+                    keyboard: TextInputType.phone,
+                    icon: Icons.phone_outlined,
+                  ),
+                  _field(
+                    'College Name *',
+                    _college,
+                    icon: Icons.account_balance_outlined,
+                  ),
+                  _field(
+                    'Degree *',
+                    _degree,
+                    icon: Icons.school_outlined,
+                    hint: 'B.tech / B.E / Bsc / BCA / B.com / B.arch / BA',
+                  ),
+                ],
+              ),
+              _sectionCard(
+                step: '2',
+                title: 'Role Preferences',
+                subtitle: 'Synced live from Voltare recruitment roles',
+                trailing: TextButton.icon(
+                  onPressed: _loading || _submitting ? null : _refresh,
+                  icon: const Icon(Icons.refresh_rounded, size: 16),
+                  label: const Text('Refresh'),
+                ),
+                children: [
+                  if (_loading) ...[
+                    const LinearProgressIndicator(),
+                    const SizedBox(height: 10),
+                  ],
+                  if (!_loading && _mapping != null && _mapping != 'matched')
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text(
+                        'Choose the open role(s) you want to apply for.',
+                        style: VoltareTheme.bodySans(
+                          fontSize: 12,
+                          color: VoltareColors.inkSecondary,
+                        ),
+                      ),
+                    ),
+                  for (var i = 0; i < 3; i++) _picker(i),
+                ],
+              ),
+              _sectionCard(
+                step: '3',
+                title: 'Resume & Declaration',
+                subtitle: 'PDF up to 5 MB',
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _submitting ? null : _pickResume,
+                    icon: const Icon(Icons.upload_file_rounded),
+                    label: Text(
+                      resumeName == null
+                          ? 'Attach PDF Resume *'
+                          : 'Resume: $resumeName',
+                    ),
+                  ),
+                  if (!AppConfig.demoMode) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Uses your saved Voltare resume unless you attach a new PDF.',
+                      style: VoltareTheme.bodySans(
+                        fontSize: 11.5,
+                        color: VoltareColors.inkSecondary,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  CheckboxListTile(
+                    value: _accepted,
+                    contentPadding: EdgeInsets.zero,
+                    activeColor: VoltareColors.maroon,
+                    onChanged: _submitting
+                        ? null
+                        : (value) => setState(() => _accepted = value ?? false),
+                    title: Text(
+                      'I confirm that my details are accurate and consent to their use for Voltare recruitment.',
+                      style: VoltareTheme.bodySans(fontSize: 12.5),
+                    ),
+                  ),
+                ],
+              ),
+              if (_error != null)
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: VoltareColors.maroonSoft,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    _error!,
+                    style: VoltareTheme.bodySans(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: VoltareColors.danger,
+                    ),
+                  ),
+                ),
               if (_verificationRequired)
                 TextButton(
-                  onPressed: _submitting ? null : () async {
-                    final message = await ref.read(authProvider.notifier).sendCandidateVerification();
-                    if (mounted) setState(() => _error = message);
-                  },
+                  onPressed: _submitting
+                      ? null
+                      : () async {
+                          final message = await ref
+                              .read(authProvider.notifier)
+                              .sendCandidateVerification();
+                          if (mounted) setState(() => _error = message);
+                        },
                   child: const Text('Send verification email'),
                 ),
               ElevatedButton(
                 onPressed: _loading || _submitting || _roles.isEmpty ? null : _submit,
-                child: Text(_submitting ? 'Submitting…' : 'Submit Application'),
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 15),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                child: Text(
+                  _submitting ? 'Submitting Application…' : 'Submit Application',
+                ),
               ),
             ],
           ),

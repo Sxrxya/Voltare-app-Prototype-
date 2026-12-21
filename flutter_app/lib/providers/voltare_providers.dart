@@ -10,6 +10,7 @@ import '../services/fcm_notification_service.dart';
 import '../services/fcm_token_registration_client.dart';
 import '../services/admin_service.dart';
 import '../services/adapters/demo_adapters.dart';
+import '../services/secure_session_storage.dart';
 import '../services/adapters/production_adapters.dart';
 import '../services/adapters/service_interfaces.dart';
 import '../services/dio_client.dart';
@@ -391,36 +392,13 @@ class AuthController extends StateNotifier<AuthSessionState> {
   }
 
   Future<bool> signInCollegeWithGoogle() async {
-    state = state.copyWith(isLoading: true, clearError: true);
-    try {
-      final outcome =
-          await _ref.read(googleAuthAdapterProvider).signInCollegeWithGoogle();
-      if (outcome.isAuthenticated) {
-        final session = outcome.session!;
-        state = state.copyWith(
-          user: session.user,
-          token: session.token,
-          clearPendingCollegeAuth: true,
-          isLoading: false,
-        );
-        await _ref.read(voltareDataProvider.notifier).refreshAll();
-        unawaited(_syncDeviceTokenForSession(session.user));
-        return true;
-      }
-      state = state.copyWith(
-        pendingCollegeAuth: outcome.pending,
-        clearUser: true,
-        isLoading: false,
-      );
-      return false;
-    } catch (e) {
-      state = state.copyWith(
-        isLoading: false,
-        error: e.toString(),
-        clearUser: true,
-      );
-      return false;
-    }
+    state = state.copyWith(
+      isLoading: false,
+      error:
+          'College accounts must sign in with official institutional email and password.',
+      clearUser: true,
+    );
+    return false;
   }
 
   Future<bool> startCollegeRegistration({
@@ -643,6 +621,18 @@ class AuthController extends StateNotifier<AuthSessionState> {
 
   Future<void> signOut() async {
     await _unregisterDeviceTokenOnLogout();
+    if (!AppConfig.demoMode && AppConfig.hasBackendUrl) {
+      try {
+        final sessionId = await SecureSessionStorage.instance.readSessionId();
+        await _ref.read(dioClientProvider).raw.post<Map<String, dynamic>>(
+          '/api/auth/logout',
+          data: {
+            if (sessionId != null && sessionId.isNotEmpty) 'sessionId': sessionId,
+          },
+        );
+      } catch (_) {}
+    }
+    await SecureSessionStorage.instance.clearSession();
     await _tokenRefreshSub?.cancel();
     _tokenRefreshSub = null;
     await _repo.authAdapter.signOut();
@@ -653,6 +643,17 @@ class AuthController extends StateNotifier<AuthSessionState> {
       splashCompleted: state.splashCompleted,
       isRestoring: false,
     );
+  }
+
+  Future<void> logoutAllDevices() async {
+    if (!AppConfig.demoMode && AppConfig.hasBackendUrl) {
+      try {
+        await _ref.read(dioClientProvider).raw.post<Map<String, dynamic>>(
+          '/api/auth/logout-all',
+        );
+      } catch (_) {}
+    }
+    await signOut();
   }
 
   Future<bool> signInWithEmail(String email, String password) async {

@@ -1,10 +1,10 @@
 const express = require('express');
-const { requireFirebaseAuth } = require('../middleware/auth');
+const { requireFirebaseAuth, requirePermission } = require('../middleware/auth');
 const { findAccountByFirebaseUid } = require('../services/teableClient');
 const { resolveCandidate, getCandidateReport } = require('../services/recruitment');
 
 const router = express.Router();
-router.get('/vci', requireFirebaseAuth, async (req, res, next) => {
+router.get('/vci', requireFirebaseAuth, requirePermission('vci.read.self'), async (req, res, next) => {
   try {
     const account = await findAccountByFirebaseUid(req.user.uid);
     res.set('Cache-Control', 'private, no-store');

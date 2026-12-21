@@ -21,6 +21,7 @@ const profilePatchSchema = z.object({
   fullName: z.string().trim().min(1).max(120).optional(),
   phone: z.string().trim().max(40).optional(),
   collegeName: z.string().trim().max(180).nullable().optional(),
+  degree: z.string().trim().max(120).nullable().optional(),
   department: z.string().trim().max(120).nullable().optional(),
   graduationYear: z.coerce.number().int().min(1980).max(2040).nullable().optional(),
   linkedinUrl: z.string().trim().max(300).nullable().optional(),

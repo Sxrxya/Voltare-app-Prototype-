@@ -107,7 +107,15 @@ async function writeActivity(firebaseAdmin, { adminUserId, action, targetId, res
 
 async function setCollegeApprovalWithAudit(
   firebaseAdmin,
-  { adminUserId, targetId, profileRef, status, previousStatus }
+  {
+    adminUserId,
+    targetId,
+    profileRef,
+    status,
+    previousStatus,
+    reason = '',
+    institutionId = '',
+  }
 ) {
   const normalizedPrev = String(previousStatus || '').trim().toLowerCase();
   if (normalizedPrev === status) {
@@ -116,15 +124,42 @@ async function setCollegeApprovalWithAudit(
 
   const db = firebaseAdmin.firestore();
   const activityRef = db.collection(ACTIVITY_COLLECTION).doc();
-  const batch = db.batch();
-  batch.update(profileRef, {
+  const actionMap = {
+    approved: 'college_approved',
+    rejected: 'college_rejected',
+    suspended: 'college_suspended',
+    needs_info: 'college_info_requested',
+    pending: 'college_reactivated',
+  };
+  const updateData = {
     collegeApprovalStatus: status,
+    collegeApprovalReason: reason || '',
+    collegeReviewedBy: adminUserId,
+    collegeReviewedAt: firebaseAdmin.firestore.FieldValue.serverTimestamp(),
     updatedAt: firebaseAdmin.firestore.FieldValue.serverTimestamp(),
-  });
+  };
+  if (status === 'rejected') {
+    updateData.collegeRejectionReason = reason || '';
+  } else if (status === 'approved') {
+    updateData.accountStatus = 'active';
+    updateData.status = 'active';
+    updateData.collegeRejectionReason = '';
+    if (institutionId) {
+      updateData.institutionId = institutionId;
+    }
+  } else if (status === 'suspended') {
+    updateData.accountStatus = 'suspended';
+  }
+
+  const batch = db.batch();
+  batch.update(profileRef, updateData);
   batch.create(activityRef, {
     adminUserId,
-    action: status === 'approved' ? 'college_approved' : 'college_rejected',
+    action: actionMap[status] || 'college_status_updated',
     targetRecordId: targetId,
+    previousStatus: normalizedPrev,
+    newStatus: status,
+    reason: reason || '',
     result: 'success',
     createdAt: firebaseAdmin.firestore.FieldValue.serverTimestamp(),
   });

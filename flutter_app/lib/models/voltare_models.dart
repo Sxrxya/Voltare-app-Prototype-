@@ -52,6 +52,7 @@ class AuthUser {
     this.collegeName,
     this.collegeVerified = true,
     this.collegeApprovalStatus,
+    this.degree,
     this.department,
     this.graduationYear,
     this.linkedinUrl,
@@ -73,6 +74,7 @@ class AuthUser {
   final String? collegeName;
   final bool collegeVerified;
   final String? collegeApprovalStatus;
+  final String? degree;
   final String? department;
   final int? graduationYear;
   final String? linkedinUrl;
@@ -111,6 +113,7 @@ class AuthUser {
     String? collegeName,
     bool? collegeVerified,
     String? collegeApprovalStatus,
+    String? degree,
     String? department,
     int? graduationYear,
     String? linkedinUrl,
@@ -133,6 +136,7 @@ class AuthUser {
       collegeVerified: collegeVerified ?? this.collegeVerified,
       collegeApprovalStatus:
           collegeApprovalStatus ?? this.collegeApprovalStatus,
+      degree: degree ?? this.degree,
       department: department ?? this.department,
       graduationYear: graduationYear ?? this.graduationYear,
       linkedinUrl: linkedinUrl ?? this.linkedinUrl,
@@ -156,6 +160,7 @@ class AuthUser {
         'collegeName': collegeName,
         'collegeVerified': collegeVerified,
         'collegeApprovalStatus': collegeApprovalStatus,
+        'degree': degree,
         'department': department,
         'graduationYear': graduationYear,
         'linkedinUrl': linkedinUrl,
@@ -179,6 +184,7 @@ class AuthUser {
       collegeName: json['collegeName'] as String?,
       collegeVerified: json['collegeVerified'] as bool? ?? false,
       collegeApprovalStatus: json['collegeApprovalStatus'] as String?,
+      degree: json['degree'] as String?,
       department: json['department'] as String?,
       graduationYear: (json['graduationYear'] as num?)?.toInt(),
       linkedinUrl: json['linkedinUrl'] as String?,
