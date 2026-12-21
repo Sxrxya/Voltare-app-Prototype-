@@ -198,16 +198,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                       padding: const EdgeInsets.only(bottom: 30),
                       child: Column(
                         children: [
-                          const SizedBox(
-                            width: 28,
-                            height: 28,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              color: Colors.white,
-                              backgroundColor: Colors.white24,
-                            ),
-                          ),
-                          const SizedBox(height: 18),
                           Text(
                             'Tap anywhere to continue',
                             style: VoltareTheme.bodySans(

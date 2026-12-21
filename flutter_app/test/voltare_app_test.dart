@@ -11,6 +11,7 @@ import 'package:voltare_app/data/demo_database.dart';
 import 'package:voltare_app/main.dart';
 import 'package:voltare_app/models/voltare_models.dart';
 import 'package:voltare_app/providers/voltare_providers.dart';
+import 'package:voltare_app/widgets/voltare_error_view.dart';
 
 void main() {
   setUpAll(() {
@@ -24,6 +25,22 @@ void main() {
       await DemoDatabase.instance.resetToSeed();
       await DemoDatabase.instance.saveActiveSessionUserId(null);
     }
+  });
+
+  testWidgets('404 error view displays the supplied illustration',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VoltareErrorView(
+          message: 'Check your connection.',
+          onRetry: () async {},
+        ),
+      ),
+    );
+
+    expect(find.text('404'), findsOneWidget);
+    expect(find.text('Check your connection.'), findsOneWidget);
+    expect(find.byType(Image), findsOneWidget);
   });
 
   group('VOLTARE Demo Mode Authentication & Cross-Role Workflows', () {

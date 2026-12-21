@@ -13,6 +13,7 @@ import '../screens/college_shell.dart';
 import '../screens/job_detail_screen.dart';
 import '../screens/recruiter_shell.dart';
 import '../screens/splash_screen.dart';
+import '../widgets/voltare_error_view.dart';
 
 String homeRouteForRole(UserRole role) {
   switch (role) {
@@ -39,6 +40,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: '/splash',
     refreshListenable: refreshNotifier,
+    errorBuilder: (context, state) => VoltareErrorView(
+      message: 'We could not find the page you requested.',
+      onRetry: () async => context.go('/'),
+    ),
     redirect: (context, state) {
       final auth = ref.read(authProvider);
       final loc = state.matchedLocation;

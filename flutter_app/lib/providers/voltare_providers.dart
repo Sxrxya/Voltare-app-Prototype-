@@ -20,7 +20,9 @@ final demoDatabaseProvider = Provider<DemoDatabase>((ref) {
 });
 
 final dioClientProvider = Provider<VoltareDioClient>((ref) {
-  return VoltareDioClient();
+  final client = VoltareDioClient();
+  ref.onDispose(client.dispose);
+  return client;
 });
 
 final adminServiceProvider = Provider<AdminService>((ref) {
@@ -800,9 +802,12 @@ class VoltareDataController extends StateNotifier<VoltareDataState> {
         return;
       }
 
-      final apps = await _repo.loadApplications(forUser: user).then<List<ApplicationRecord>?>(
-        (items) => items, onError: (_, __) => null,
-      );
+      final apps = await _repo
+          .loadApplications(forUser: user)
+          .then<List<ApplicationRecord>?>(
+            (items) => items,
+            onError: (_, __) => null,
+          );
       if (_ref.read(authProvider).user?.id != user.id) return;
       if (apps != null) state = state.copyWith(applications: apps);
       final notifs = await _repo.loadNotifications(user.id);
