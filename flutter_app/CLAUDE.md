@@ -1,0 +1,125 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Commands
+
+```bash
+# Install dependencies
+flutter pub get
+
+# Lint / type-check
+flutter analyze
+
+# Run all tests
+flutter test
+
+# Run a single test file
+flutter test test/college_email_validator_test.dart
+
+# Run app on device (demo mode — no backend or Firebase required)
+flutter run --dart-define=DEMO_MODE=true
+
+# Run app on physical Android device (production — requires backend + Firebase)
+flutter run --dart-define=DEMO_MODE=false \
+  --dart-define=API_BASE_URL=http://<YOUR_PC_LAN_IP>:3000 \
+  --dart-define=FIREBASE_API_KEY=<key> \
+  --dart-define=FIREBASE_APP_ID=<id> \
+  --dart-define=FIREBASE_MESSAGING_SENDER_ID=<id> \
+  --dart-define=FIREBASE_PROJECT_ID=<project>
+
+# Build release APK
+flutter build apk --release --dart-define=DEMO_MODE=false \
+  --dart-define=API_BASE_URL=https://api.yourdomain.com
+
+# Build web (admin portal)
+flutter build web --release --dart-define=DEMO_MODE=false
+```
+
+All `--dart-define` values can also be supplied via a file: `flutter run --dart-define-from-file=.env` (see `.env.example`).
+
+## Architecture
+
+### Demo vs. Production
+
+`lib/core/config/app_config.dart` reads all configuration at compile time. `DEMO_MODE=true` (the default) swaps every service adapter for a local implementation backed by `DemoDatabase` — a `SharedPreferences` store keyed `voltare_demo_database_v1`. No network calls are made in demo mode.
+
+Demo credentials (blocked in production):
+
+| Role          | Email                     | Password         |
+|---------------|---------------------------|------------------|
+| Candidate     | candidate@voltare.example | Voltare@Demo2026 |
+| College Admin | college@voltare.example   | Voltare@Demo2026 |
+| Recruiter     | recruiter@voltare.example | Voltare@Demo2026 |
+| Super Admin   | admin@voltare.example     | Voltare@Demo2026 |
+
+Demo OTP: `123456`
+
+### Adapter Pattern
+
+All backend integration is behind interfaces defined in `lib/services/adapters/service_interfaces.dart`. Two concrete sets exist:
+
+- `lib/services/adapters/demo_adapters.dart` — local `DemoDatabase` implementations
+- `lib/services/adapters/production_adapters.dart` — Firebase Auth, Firebase Storage, Dio HTTP
+
+Riverpod providers in `lib/providers/voltare_providers.dart` inject the correct set based on `AppConfig.demoMode`. Never call Firebase or backend APIs directly — always go through the adapter.
+
+### State Management (Riverpod)
+
+`lib/providers/voltare_providers.dart` (~943 lines) contains all providers:
+
+- **`authProvider`** (`StateNotifier<AuthSessionState>`): full auth lifecycle — sign-in, OTP, registration, session restore, FCM token sync. Owns the `splashCompleted` flag which the router uses as a navigation gate.
+- **`voltareDataProvider`** (`StateNotifier<VoltareDataState>`): jobs, applications, colleges, students, campus drives, notifications. Refreshes automatically when auth changes.
+- Service adapter providers: `authAdapterProvider`, `jobsAdapterProvider`, `resumeAdapterProvider`, `backupAdapterProvider`, `filloutAdapterProvider`, `pushAdapterProvider`.
+
+### Navigation (GoRouter)
+
+`lib/router/app_router.dart` — declarative routing with role-based redirect guards. The router has a `refreshListenable` on `authProvider` so redirects re-run on every auth state change.
+
+Guards enforce:
+- Unauthenticated → `/auth`
+- Splash not complete or session restoring → `/splash`
+- Mobile user at `/admin` → `/admin-unavailable`
+- Role isolation across `/candidate`, `/college`, `/recruiter`, `/admin`
+
+### HTTP Client
+
+`lib/services/dio_client.dart` — base URL from `API_BASE_URL` dart-define, falls back to `http://localhost:3000`. A Dio interceptor calls `FirebaseAuth.instance.currentUser?.getIdToken()` on every request, injecting a fresh Bearer token automatically.
+
+### Theme
+
+`lib/core/theme/voltare_theme.dart`:
+- **`VoltareTheme.brandSerif()`** — Cormorant Garamond (serif branding)
+- **`VoltareTheme.bodySans()`** — Plus Jakarta Sans (body / UI)
+- Use `GoogleFonts.cormorantSc()` directly when Cormorant SC (small caps) is needed
+
+Primary colour: maroon `#74182A`. Background: cream `#F8F4F0`.
+
+### Connecting a Physical Android Phone to the Local Backend
+
+1. Run the backend: `cd backend && node src/server.js` (binds `0.0.0.0:3000`)
+2. Find your PC's LAN IP: run `ipconfig` on Windows, look for IPv4 Address
+3. Allow port 3000 through Windows Firewall (run as Administrator):
+   ```cmd
+   netsh advfirewall firewall add rule name="Voltare Dev" dir=in action=allow protocol=TCP localport=3000
+   ```
+4. Phone and PC must be on the same Wi-Fi network
+5. Pass the LAN IP as `API_BASE_URL` in the `flutter run` command above
+6. If the Android manifest has `usesCleartextTraffic="false"`, use `ngrok http 3000` instead and pass the HTTPS URL
+
+### Testing Conventions
+
+Standard test setup:
+
+```dart
+setUpAll(() {
+  GoogleFonts.config.allowRuntimeFetching = false;
+  VoltareTheme.useSystemFontsForTest = true;
+});
+setUp(() async {
+  SharedPreferences.setMockInitialValues({});
+  await DemoDatabase.instance.resetToSeed();
+});
+```
+
+Widget tests are sized to 360×740 to verify narrow-phone layout.

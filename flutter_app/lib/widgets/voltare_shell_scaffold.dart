@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 import '../core/config/app_config.dart';
 import '../core/theme/voltare_theme.dart';
 import '../providers/voltare_providers.dart';
@@ -269,6 +270,7 @@ class VoltareShellScaffold extends ConsumerWidget {
 
         return Scaffold(
           appBar: AppBar(
+            toolbarHeight: (safeIndex == 0 || mobileTitle == null) ? 72.0 : 56.0,
             flexibleSpace: Container(
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
@@ -282,22 +284,32 @@ class VoltareShellScaffold extends ConsumerWidget {
               ),
             ),
             title: (safeIndex == 0 || mobileTitle == null)
-                ? Row(
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const VoltareWingedLogo(
-                        width: 28,
-                        height: 25,
-                        lightOnMaroon: true,
+                      Image.asset(
+                        'assets/images/voltare_app_icon.png',
+                        height: 32,
+                        color: Colors.white,
+                        colorBlendMode: BlendMode.srcIn,
                       ),
-                      const SizedBox(width: 9),
-                      Expanded(
-                        child: Text(
-                          'VOLTARE',
-                          style: VoltareTheme.brandSerif(
-                            fontSize: 22,
-                            color: Colors.white,
-                            letterSpacing: 2.2,
-                          ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'voltare',
+                        style: GoogleFonts.cormorantSc(
+                          fontSize: 17,
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.5,
+                        ),
+                      ),
+                      Text(
+                        'talent elevated',
+                        style: GoogleFonts.cormorantSc(
+                          fontSize: 11,
+                          color: Colors.white.withValues(alpha: 0.85),
+                          letterSpacing: 1.0,
                         ),
                       ),
                     ],
