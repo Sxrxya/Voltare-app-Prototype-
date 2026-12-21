@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -16,7 +17,8 @@ class VoltareDioClient {
             headers: const {'Content-Type': 'application/json'},
           ),
         ) {
-    _dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) async {
+    _dio.interceptors
+        .add(InterceptorsWrapper(onRequest: (options, handler) async {
       try {
         if (_bearerToken != null && Firebase.apps.isNotEmpty) {
           final token = await FirebaseAuth.instance.currentUser?.getIdToken();
@@ -36,13 +38,46 @@ class VoltareDioClient {
       } catch (error) {
         handler.reject(DioException(requestOptions: options, error: error));
       }
+    }, onError: (error, handler) {
+      final statusCode = error.response?.statusCode;
+      if (statusCode == 404) {
+        requestError.value = 'The page or resource could not be found.';
+      } else if (statusCode != null && statusCode >= 500) {
+        requestError.value =
+            'The service is temporarily unavailable. Please try again.';
+      } else if (error.type == DioExceptionType.connectionError ||
+          error.type == DioExceptionType.connectionTimeout ||
+          error.type == DioExceptionType.receiveTimeout) {
+        requestError.value =
+            'There is no connection to the service. Check your internet and try again.';
+      }
+      handler.next(error);
     }));
   }
 
   final Dio _dio;
   String? _bearerToken;
+  final ValueNotifier<String?> requestError = ValueNotifier(null);
 
   Dio get raw => _dio;
+
+  Future<bool> checkConnection() async {
+    try {
+      await _dio.get<void>('/health');
+      return true;
+    } on DioException {
+      return false;
+    }
+  }
+
+  void clearRequestError() {
+    requestError.value = null;
+  }
+
+  void dispose() {
+    requestError.dispose();
+    _dio.close();
+  }
 
   void setToken(String? token) {
     _bearerToken = token;

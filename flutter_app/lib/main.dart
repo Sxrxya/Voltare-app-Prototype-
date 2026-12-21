@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/config/app_config.dart';
 import 'core/theme/voltare_theme.dart';
@@ -14,6 +14,7 @@ import 'router/app_router.dart';
 import 'services/fcm_notification_service.dart';
 import 'services/notification_navigation.dart';
 import 'firebase_options.dart';
+import 'widgets/voltare_error_view.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -142,12 +143,31 @@ class _VoltareAppState extends ConsumerState<VoltareApp> {
       _navigateToPendingNotification(next);
     });
     final router = ref.watch(goRouterProvider);
+    final requestError = ref.watch(dioClientProvider).requestError;
 
     return MaterialApp.router(
       title: 'VOLTARE — Talent, Elevated',
       debugShowCheckedModeBanner: false,
       theme: VoltareTheme.buildTheme(),
       routerConfig: router,
+      builder: (context, child) => ValueListenableBuilder<String?>(
+        valueListenable: requestError,
+        builder: (context, message, app) {
+          if (message == null) return app ?? const SizedBox.shrink();
+          return VoltareErrorView(
+            message: message,
+            onRetry: () async {
+              final dioClient = ref.read(dioClientProvider);
+              if (!await dioClient.checkConnection()) return;
+              dioClient.clearRequestError();
+              if (ref.read(authProvider).isAuthenticated) {
+                await ref.read(voltareDataProvider.notifier).refreshAll();
+              }
+            },
+          );
+        },
+        child: child,
+      ),
     );
   }
 }
