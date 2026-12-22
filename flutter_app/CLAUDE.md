@@ -38,6 +38,23 @@ flutter build web --release --dart-define=DEMO_MODE=false
 
 All `--dart-define` values can also be supplied via a file: `flutter run --dart-define-from-file=.env` (see `.env.example`).
 
+```bash
+# Backend (sibling dir ../backend, Node >=20, Express + firebase-admin)
+cd ../backend && npm start      # node src/server.js
+cd ../backend && npm test       # node --test test/*.test.js
+
+# Deploy default-deny Firestore rules (from flutter_app/)
+firebase deploy --only firestore:rules --project voltare-app
+```
+
+## Repository Context
+
+This Flutter app lives in `flutter_app/` inside a monorepo. Siblings: `../backend/` (Node privilege proxy for Wix CMS, Teable, Firebase Admin), and a separate React/Vite/Capacitor web prototype at the repo root (`../src`, `../server.ts`) that is not part of the Flutter build.
+
+CI (`../.github/workflows/flutter-build.yml`, Flutter 3.44.4, Java 17) runs `flutter pub get` → `flutter analyze` → `flutter test` → `flutter build apk --debug --dart-define=DEMO_MODE=true` on pushes/PRs to `main`. It first hydrates missing native scaffolding via `flutter create` and forces Android `minSdk 23` (Firebase requirement), so keep committed `android/` changes compatible with that step. Analyzer excludes `android/ios/web/build`; lint rules enforce `prefer_const_constructors` and `avoid_print`.
+
+Further docs: `docs/admin-dashboard.md` (admin portal + Firebase setup), `docs/fcm-integration.md`.
+
 ## Architecture
 
 ### Demo vs. Production
@@ -66,7 +83,9 @@ Riverpod providers in `lib/providers/voltare_providers.dart` inject the correct 
 
 ### State Management (Riverpod)
 
-`lib/providers/voltare_providers.dart` (~943 lines) contains all providers:
+Data flow: notifiers → `VoltareRepository` (`lib/services/voltare_repository.dart`, built in `voltareRepositoryProvider` from the adapters) → adapters. The production admin portal is the exception: `AdminService` (`lib/services/admin_service.dart`) talks to the backend directly over the shared Dio client, because all admin authorization happens server-side. The client never grants roles or touches Firestore profiles itself; `firestore.rules` denies everything by default.
+
+`lib/providers/voltare_providers.dart` (~945 lines) contains all providers:
 
 - **`authProvider`** (`StateNotifier<AuthSessionState>`): full auth lifecycle — sign-in, OTP, registration, session restore, FCM token sync. Owns the `splashCompleted` flag which the router uses as a navigation gate.
 - **`voltareDataProvider`** (`StateNotifier<VoltareDataState>`): jobs, applications, colleges, students, campus drives, notifications. Refreshes automatically when auth changes.
