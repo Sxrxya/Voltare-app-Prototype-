@@ -1,4 +1,3 @@
-import 'package:file_picker/file_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../core/config/app_config.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,133 +18,48 @@ class CandidateShell extends ConsumerStatefulWidget {
 }
 
 class _CandidateShellState extends ConsumerState<CandidateShell> {
+  static const Color _burgundy = Color(0xFF7D1128);
+  static const Color _ivory = Color(0xFFF7F3EF);
+
   int _tabIndex = 0;
-  String _homeSearch = '';
   String _exploreSearch = '';
   String _typeFilter = 'All';
   String _appStatusFilter = 'All';
 
-  Future<void> _openVoltareVitaeSheet(AuthUser user) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: VoltareColors.border,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Voltare Vitae — Resume Vault',
-              style: VoltareTheme.brandSerif(fontSize: 25),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Attach or update your PDF resume for instant 1-tap applications across campus drives.',
-              style: VoltareTheme.bodySans(
-                fontSize: 13,
-                color: VoltareColors.inkSecondary,
-              ),
-            ),
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: VoltareColors.fieldFill,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: VoltareColors.border),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.picture_as_pdf_rounded,
-                    color: VoltareColors.maroon,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      user.resumeName ?? 'No resume uploaded yet',
-                      style: VoltareTheme.bodySans(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  if (user.resumeId != null)
-                    IconButton(
-                      tooltip: 'Remove Resume',
-                      onPressed: () async {
-                        await ref.read(authProvider.notifier).deleteResume();
-                        if (ctx.mounted) Navigator.of(ctx).pop();
-                      },
-                      icon: const Icon(
-                        Icons.delete_outline_rounded,
-                        color: VoltareColors.danger,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            ElevatedButton.icon(
-              onPressed: () async {
-                final picked = await FilePicker.platform.pickFiles(
-                  type: FileType.custom,
-                  allowedExtensions: const ['pdf', 'doc', 'docx'],
-                  withData: true,
-                );
-                if (picked == null || picked.files.isEmpty) return;
-                final f = picked.files.first;
-                final bytes = f.bytes;
-                if (bytes == null) return;
-                final mime = f.extension == 'pdf'
-                    ? 'application/pdf'
-                    : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-                await ref.read(authProvider.notifier).uploadResume(
-                      fileName: f.name,
-                      mimeType: mime,
-                      bytes: bytes,
-                    );
-                if (ctx.mounted) Navigator.of(ctx).pop();
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Uploaded ${f.name} to Voltare Vitae.')),
-                  );
-                }
-              },
-              icon: const Icon(Icons.upload_file_rounded, size: 18),
-              label: Text(
-                user.resumeName == null
-                    ? 'Upload Resume (PDF / DOCX)'
-                    : 'Replace Resume',
-              ),
-            ),
-          ],
+  Future<void> _openResumeBuilder() async {
+    final opened = await launchUrl(
+      Uri.parse('https://vitae.voltare.in'),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open the resume builder.')),
+      );
+    }
+  }
+
+  Future<void> _openJob(JobRecord job, List<ApplicationRecord> myApps) async {
+    final res = await context.push<String>('/jobs/${job.wixRecordId}');
+    if (res == 'go_applications' && mounted) {
+      await _openApplications(myApps);
+    }
+  }
+
+  Future<void> _openApplications(List<ApplicationRecord> myApps) async {
+    if (!mounted) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          backgroundColor: _ivory,
+          appBar: AppBar(
+            backgroundColor: _burgundy,
+            foregroundColor: _ivory,
+            title: const Text('My Applications'),
+          ),
+          body: _buildApplicationsTab(myApps),
         ),
       ),
     );
-  }
-
-  Future<void> _openJob(JobRecord job, bool hasVci) async {
-    final res = await context.push<String>('/jobs/${job.wixRecordId}');
-    if (res == 'go_applications' && mounted) {
-      setState(() => _tabIndex = hasVci ? 3 : 2);
-    }
   }
 
   @override
@@ -154,49 +68,40 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
     final data = ref.watch(voltareDataProvider);
     if (user == null) return const SizedBox.shrink();
 
-    final hasVci = !AppConfig.demoMode || user.hasCompletedVci;
     final openJobs = data.openJobs;
     final myApps =
         data.applications.where((a) => a.candidateId == user.id).toList();
 
-    final navItems = <VoltareNavItem>[
-      const VoltareNavItem(
+    const navItems = <VoltareNavItem>[
+      VoltareNavItem(
         label: 'Home',
         icon: Icons.home_outlined,
         selectedIcon: Icons.home_rounded,
       ),
-      const VoltareNavItem(
+      VoltareNavItem(
         label: 'Jobs',
         icon: Icons.work_outline_rounded,
         selectedIcon: Icons.work_rounded,
       ),
-      if (hasVci)
-        const VoltareNavItem(
-          label: 'VCI',
-          icon: Icons.verified_user_outlined,
-          selectedIcon: Icons.verified_user_rounded,
-        ),
-      const VoltareNavItem(
-        label: 'Applications',
-        icon: Icons.assignment_outlined,
-        selectedIcon: Icons.assignment_rounded,
+      VoltareNavItem(
+        label: 'VCI',
+        icon: Icons.verified_user_outlined,
+        selectedIcon: Icons.verified_user_rounded,
       ),
     ];
 
-    final pageTitles = <String>[
+    const pageTitles = <String>[
       'VOLTARE',
       'Explore Jobs',
-      if (hasVci) 'VCI Report',
-      'My Applications',
+      'VCI Report',
     ];
 
     final safeIdx = _tabIndex.clamp(0, navItems.length - 1);
 
     final pages = <Widget>[
-      _buildHomeTab(user, openJobs, hasVci),
-      _buildExploreJobsTab(openJobs, hasVci),
-      if (hasVci) VciReportView(user: user),
-      _buildApplicationsTab(myApps),
+      _buildHomeTab(openJobs, myApps),
+      _buildExploreJobsTab(openJobs, myApps),
+      VciReportView(user: user),
     ];
 
     return VoltareShellScaffold(
@@ -207,15 +112,16 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
       pageTitles: pageTitles,
       currentIndex: safeIdx,
       onSelectIndex: (idx) => setState(() => _tabIndex = idx),
+      useLuxuryCandidateChrome: true,
       onOpenProfile: () async {
         final res = await context.push<String>('/candidate/profile');
         if (res == 'go_applications' && mounted) {
-          setState(() => _tabIndex = hasVci ? 3 : 2);
+          await _openApplications(myApps);
         }
       },
       onNavigateRoute: (route) {
         if (route.contains('applications')) {
-          setState(() => _tabIndex = hasVci ? 3 : 2);
+          _openApplications(myApps);
         } else if (route.contains('jobs')) {
           setState(() => _tabIndex = 1);
         }
@@ -233,131 +139,200 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
     );
   }
 
-  Widget _buildHomeTab(AuthUser user, List<JobRecord> openJobs, bool hasVci) {
-    final firstName = user.fullName.trim().split(' ').first;
-    final filtered = openJobs.where((j) {
-      if (_homeSearch.trim().isEmpty) return true;
-      final q = _homeSearch.trim().toLowerCase();
-      return '${j.jobTitle} ${j.companyName} ${j.location}'
-          .toLowerCase()
-          .contains(q);
-    }).toList();
-
+  Widget _buildHomeTab(
+    List<JobRecord> openJobs,
+    List<ApplicationRecord> myApps,
+  ) {
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
-        const DemoModeBanner(compact: true),
+        // 1. Hero Card
+        Container(
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.92),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(
+              color: _burgundy.withValues(alpha: 0.08),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: _burgundy.withValues(alpha: 0.06),
+                blurRadius: 18,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
+            children: [
+              Positioned(
+                right: 0,
+                top: 0,
+                bottom: 0,
+                width: 170,
+                child: CustomPaint(
+                  painter: _ArchitecturalTowerPainter(),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 22, 130, 22),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'YOUR NEXT',
+                      style: VoltareTheme.bodySans(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: _burgundy.withValues(alpha: 0.78),
+                      ).copyWith(letterSpacing: 2.0),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Opportunity\nAwaits',
+                      style: VoltareTheme.brandSerif(
+                        fontSize: 30,
+                        fontWeight: FontWeight.w700,
+                        color: _burgundy,
+                        letterSpacing: 0.2,
+                      ).copyWith(height: 1.05),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Explore jobs. Build your career.',
+                      style: VoltareTheme.bodySans(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: _burgundy.withValues(alpha: 0.74),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: 14),
-        Text(
-          'Hello, $firstName!',
-          style: VoltareTheme.bodySans(
-            fontSize: 22,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          'Explore the latest job opportunities',
-          style: VoltareTheme.bodySans(
-            fontSize: 13,
-            color: VoltareColors.inkSecondary,
-          ),
-        ),
-        const SizedBox(height: 14),
-        TextField(
-          onChanged: (v) => setState(() => _homeSearch = v),
-          decoration: const InputDecoration(
-            hintText: 'Search jobs...',
-            prefixIcon: Icon(Icons.search_rounded, color: VoltareColors.inkMuted),
-            fillColor: Colors.white,
-          ),
-        ),
-        const SizedBox(height: 16),
 
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton(
-            onPressed: () => _openVoltareVitaeSheet(user),
-            child: const Text('Manage saved resume'),
-          ),
+        // 2. Statistics Cards (New Jobs & Applications)
+        Row(
+          children: [
+            Expanded(
+              child: _LuxuryStatCard(
+                icon: Icons.work_outline_rounded,
+                count: '${openJobs.length}',
+                label: 'New Jobs',
+                solidBadge: false,
+                onTap: () => setState(() => _tabIndex = 1),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _LuxuryStatCard(
+                icon: Icons.check_rounded,
+                count: '${myApps.length}',
+                label: 'Applications',
+                solidBadge: true,
+                onTap: () => _openApplications(myApps),
+              ),
+            ),
+          ],
         ),
+        const SizedBox(height: 14),
+
+        // 3. Official Resume Builder Banner
         InkWell(
-          borderRadius: BorderRadius.circular(18),
-          onTap: () async {
-            final opened = await launchUrl(Uri.parse('https://voltare-resume-builder.vercel.app/'));
-            if (!opened && mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Could not open the resume builder.')),
-              );
-            }
-          },
+          borderRadius: BorderRadius.circular(20),
+          onTap: _openResumeBuilder,
           child: Container(
-            height: 150,
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
+              gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
-                  VoltareColors.maroonHeroStart,
-                  Color(0xFFEAD6DC),
-                  VoltareColors.maroonHeroEnd,
+                  _burgundy,
+                  _burgundy.withValues(alpha: 0.90),
                 ],
               ),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: VoltareColors.maroon.withValues(alpha: 0.1),
-              ),
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                  color: _burgundy.withValues(alpha: 0.22),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                ),
+              ],
             ),
             child: Row(
               children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: _ivory.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.description_outlined,
+                    size: 24,
+                    color: _ivory,
+                  ),
+                ),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        'Draft your last\nresume',
-                        style: VoltareTheme.bodySans(
-                          fontSize: 17.5,
-                          fontWeight: FontWeight.w800,
-                          height: 1.25,
-                          color: const Color(0xFF2B1218),
+                        'Create Your Professional Resume',
+                        style: VoltareTheme.brandSerif(
+                          fontSize: 16.5,
+                          fontWeight: FontWeight.w600,
+                          color: _ivory,
+                          letterSpacing: 0.2,
                         ),
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 3),
                       Text(
-                        user.resumeName != null
-                            ? '(Voltare Vitae • Attached)'
-                            : '(Voltare Vitae)',
+                        'Build, customize and download your resume.',
                         style: VoltareTheme.bodySans(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: VoltareColors.maroon,
+                          fontSize: 11.5,
+                          color: _ivory.withValues(alpha: 0.86),
                         ),
                       ),
                     ],
                   ),
                 ),
+                const SizedBox(width: 10),
                 Container(
-                  width: 38,
-                  height: 38,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
+                  ),
                   decoration: BoxDecoration(
-                    color: VoltareColors.maroon,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: VoltareColors.maroon.withValues(alpha: 0.3),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
+                    color: _ivory,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Open Vitae',
+                        style: VoltareTheme.bodySans(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: _burgundy,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        size: 16,
+                        color: _burgundy,
                       ),
                     ],
-                  ),
-                  child: const Icon(
-                    Icons.chevron_right_rounded,
-                    color: Colors.white,
-                    size: 22,
                   ),
                 ),
               ],
@@ -366,14 +341,25 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
         ),
         const SizedBox(height: 20),
 
+        // 4. Latest Jobs Section
         Row(
           children: [
+            Container(
+              width: 4,
+              height: 18,
+              decoration: BoxDecoration(
+                color: _burgundy,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(width: 8),
             Expanded(
               child: Text(
                 'Latest Jobs',
                 style: VoltareTheme.bodySans(
-                  fontSize: 16,
+                  fontSize: 17,
                   fontWeight: FontWeight.w800,
+                  color: _burgundy.withValues(alpha: 0.92),
                 ),
               ),
             ),
@@ -384,7 +370,7 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
                 style: VoltareTheme.bodySans(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
-                  color: VoltareColors.maroon,
+                  color: _burgundy,
                 ),
               ),
             ),
@@ -392,19 +378,19 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
         ),
         const SizedBox(height: 8),
 
-        if (filtered.isEmpty)
+        if (openJobs.isEmpty)
           const EmptyStateCard(
-            icon: Icons.search_off_rounded,
-            title: 'No matching jobs found',
-            subtitle: 'Try another search term or view all roles.',
+            icon: Icons.work_outline_rounded,
+            title: 'No open jobs right now',
+            subtitle: 'Check back soon or tap View All to refresh.',
           )
         else
-          ...filtered.take(4).map(
+          ...openJobs.take(4).map(
                 (job) => Padding(
                   padding: const EdgeInsets.only(bottom: 12),
-                  child: _PrototypeJobCard(
+                  child: _LuxuryJobCard(
                     job: job,
-                    onTap: () => _openJob(job, hasVci),
+                    onTap: () => _openJob(job, myApps),
                   ),
                 ),
               ),
@@ -412,10 +398,16 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
     );
   }
 
-  Widget _buildExploreJobsTab(List<JobRecord> openJobs, bool hasVci) {
+  Widget _buildExploreJobsTab(
+    List<JobRecord> openJobs,
+    List<ApplicationRecord> myApps,
+  ) {
     final types = <String>{
       'All',
-      ...openJobs.map((j) => j.jobType),
+      'Full-time',
+      'Internship',
+      'Remote',
+      ...openJobs.map((j) => j.jobType).where((t) => t.trim().isNotEmpty),
     }.toList();
 
     final filtered = openJobs.where((j) {
@@ -431,35 +423,104 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
     }).toList();
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
-        TextField(
-          onChanged: (v) => setState(() => _exploreSearch = v),
-          decoration: const InputDecoration(
-            hintText: 'Search role, company, or city...',
-            prefixIcon: Icon(Icons.search_rounded, color: VoltareColors.inkMuted),
-            fillColor: Colors.white,
+        Container(
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.94),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: _burgundy.withValues(alpha: 0.12)),
+            boxShadow: [
+              BoxShadow(
+                color: _burgundy.withValues(alpha: 0.05),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
           ),
-        ),
-        const SizedBox(height: 12),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: types
-                .map(
-                  (t) => Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(t),
-                      selected: _typeFilter == t,
-                      onSelected: (_) => setState(() => _typeFilter = t),
-                    ),
-                  ),
-                )
-                .toList(),
+          child: TextField(
+            onChanged: (v) => setState(() => _exploreSearch = v),
+            style: VoltareTheme.bodySans(
+              fontSize: 13.5,
+              color: _burgundy.withValues(alpha: 0.92),
+            ),
+            decoration: InputDecoration(
+              hintText: 'Search role, company, or city...',
+              hintStyle: VoltareTheme.bodySans(
+                fontSize: 13.5,
+                color: _burgundy.withValues(alpha: 0.48),
+              ),
+              prefixIcon: Icon(
+                Icons.search_rounded,
+                color: _burgundy.withValues(alpha: 0.72),
+                size: 20,
+              ),
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              filled: false,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 14,
+              ),
+            ),
           ),
         ),
         const SizedBox(height: 14),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: types.map((t) {
+              final selected = _typeFilter == t;
+              return Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: () => setState(() => _typeFilter = t),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    height: 36,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? _burgundy
+                          : Colors.white.withValues(alpha: 0.92),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: selected
+                            ? _burgundy
+                            : _burgundy.withValues(alpha: 0.25),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (selected) ...[
+                          const Icon(
+                            Icons.check_rounded,
+                            size: 15,
+                            color: _ivory,
+                          ),
+                          const SizedBox(width: 5),
+                        ],
+                        Text(
+                          t,
+                          style: VoltareTheme.bodySans(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: selected ? _ivory : _burgundy,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+        const SizedBox(height: 16),
         if (filtered.isEmpty)
           const EmptyStateCard(
             icon: Icons.search_off_rounded,
@@ -473,7 +534,7 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
               child: _PrototypeJobCard(
                 job: job,
                 showCompensation: true,
-                onTap: () => _openJob(job, hasVci),
+                onTap: () => _openJob(job, myApps),
               ),
             ),
           ),
@@ -586,117 +647,535 @@ class _PrototypeJobCard extends StatelessWidget {
     this.showCompensation = false,
   });
 
+  static const Color _burgundy = Color(0xFF7D1128);
+  static const Color _ivory = Color(0xFFF7F3EF);
+
   final JobRecord job;
   final VoidCallback onTap;
   final bool showCompensation;
 
   @override
   Widget build(BuildContext context) {
-    return VoltareCard(
+    final companyLocation = [job.companyName, job.location]
+        .where((s) => s.trim().isNotEmpty)
+        .join('  •  ');
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
       onTap: onTap,
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      job.jobTitle,
-                      style: VoltareTheme.bodySans(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      [job.companyName, job.location]
-                          .where((s) => s.trim().isNotEmpty)
-                          .join(' • '),
-                      style: VoltareTheme.bodySans(
-                        fontSize: 12.5,
-                        color: VoltareColors.inkSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (showCompensation && job.compensation.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: Text(
-                    job.compensation,
-                    style: VoltareTheme.bodySans(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: VoltareColors.maroon,
-                      tabular: true,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 13),
-          const Divider(),
-          const SizedBox(height: 11),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.94),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: _burgundy.withValues(alpha: 0.09)),
+          boxShadow: [
+            BoxShadow(
+              color: _burgundy.withValues(alpha: 0.05),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
                   decoration: BoxDecoration(
-                    color: VoltareColors.cream,
-                    borderRadius: BorderRadius.circular(999),
+                    color: _burgundy.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                  child: const Icon(
+                    Icons.work_outline_rounded,
+                    size: 21,
+                    color: _burgundy,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(
-                        Icons.work_outline_rounded,
-                        size: 14,
-                        color: VoltareColors.maroon,
-                      ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          job.jobType,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: VoltareTheme.bodySans(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: VoltareColors.inkSecondary,
-                          ),
+                      Text(
+                        job.jobTitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: VoltareTheme.bodySans(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: _burgundy.withValues(alpha: 0.94),
                         ),
                       ),
+                      if (companyLocation.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          companyLocation,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: VoltareTheme.bodySans(
+                            fontSize: 12.5,
+                            color: _burgundy.withValues(alpha: 0.72),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              ElevatedButton(
-                onPressed: onTap,
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size(90, 34),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                  textStyle: VoltareTheme.bodySans(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+                if (showCompensation && job.compensation.trim().isNotEmpty)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 110),
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 8, top: 2),
+                      child: Text(
+                        job.compensation,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: VoltareTheme.bodySans(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: _burgundy,
+                          tabular: true,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Divider(
+              height: 1,
+              color: _burgundy.withValues(alpha: 0.08),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _burgundy.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.work_outline_rounded,
+                          size: 13.5,
+                          color: _burgundy,
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            job.jobType,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: VoltareTheme.bodySans(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: _burgundy,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                child: const Text('Apply Now'),
+                const SizedBox(width: 10),
+                ElevatedButton(
+                  onPressed: onTap,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _burgundy,
+                    foregroundColor: _ivory,
+                    elevation: 0,
+                    minimumSize: const Size(98, 36),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    textStyle: VoltareTheme.bodySans(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  child: const Text('Apply Now'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LuxuryStatCard extends StatelessWidget {
+  const _LuxuryStatCard({
+    required this.icon,
+    required this.count,
+    required this.label,
+    required this.solidBadge,
+    required this.onTap,
+  });
+
+  static const Color _burgundy = Color(0xFF7D1128);
+  static const Color _ivory = Color(0xFFF7F3EF);
+
+  final IconData icon;
+  final String count;
+  final String label;
+  final bool solidBadge;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.92),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: _burgundy.withValues(alpha: 0.08)),
+          boxShadow: [
+            BoxShadow(
+              color: _burgundy.withValues(alpha: 0.05),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: _burgundy.withValues(alpha: 0.08),
+                shape: BoxShape.circle,
               ),
-            ],
+              alignment: Alignment.center,
+              child: solidBadge
+                  ? Container(
+                      width: 24,
+                      height: 24,
+                      decoration: const BoxDecoration(
+                        color: _burgundy,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(icon, size: 15, color: _ivory),
+                    )
+                  : Icon(icon, size: 20, color: _burgundy),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    count,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: VoltareTheme.bodySans(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w800,
+                      color: _burgundy,
+                      tabular: true,
+                    ),
+                  ),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: VoltareTheme.bodySans(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: _burgundy.withValues(alpha: 0.72),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 18,
+              color: _burgundy.withValues(alpha: 0.8),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LuxuryJobCard extends StatelessWidget {
+  const _LuxuryJobCard({
+    required this.job,
+    required this.onTap,
+  });
+
+  static const Color _burgundy = Color(0xFF7D1128);
+  static const Color _ivory = Color(0xFFF7F3EF);
+
+  final JobRecord job;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final companyLocation = [job.companyName, job.location]
+        .where((s) => s.trim().isNotEmpty)
+        .join('  •  ');
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.92),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: _burgundy.withValues(alpha: 0.08)),
+          boxShadow: [
+            BoxShadow(
+              color: _burgundy.withValues(alpha: 0.05),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: _burgundy.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: const Icon(
+                Icons.work_outline_rounded,
+                size: 23,
+                color: _burgundy,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    job.jobTitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: VoltareTheme.bodySans(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w800,
+                      color: _burgundy.withValues(alpha: 0.94),
+                    ),
+                  ),
+                  if (companyLocation.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.account_balance_outlined,
+                          size: 13,
+                          color: _burgundy.withValues(alpha: 0.62),
+                        ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            companyLocation,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: VoltareTheme.bodySans(
+                              fontSize: 12,
+                              color: _burgundy.withValues(alpha: 0.72),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      _JobMetaPill(
+                        icon: Icons.work_outline_rounded,
+                        text: job.jobType,
+                      ),
+                      if (job.location.trim().isNotEmpty)
+                        _JobMetaPill(
+                          icon: Icons.location_on_outlined,
+                          text: job.location,
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Container(
+              width: 34,
+              height: 34,
+              decoration: const BoxDecoration(
+                color: _burgundy,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: _ivory,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _JobMetaPill extends StatelessWidget {
+  const _JobMetaPill({required this.icon, required this.text});
+
+  static const Color _burgundy = Color(0xFF7D1128);
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: _burgundy.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12.5, color: _burgundy),
+          const SizedBox(width: 4),
+          Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: VoltareTheme.bodySans(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: _burgundy,
+            ),
           ),
         ],
       ),
     );
   }
+}
+
+class _ArchitecturalTowerPainter extends CustomPainter {
+  static const Color _burgundy = Color(0xFF7D1128);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Soft curved backdrop arc
+    final arcPath = Path()
+      ..moveTo(size.width * 0.25, size.height)
+      ..quadraticBezierTo(
+        size.width * 0.22,
+        size.height * 0.18,
+        size.width,
+        0,
+      )
+      ..lineTo(size.width, size.height)
+      ..close();
+    canvas.drawPath(
+      arcPath,
+      Paint()..color = _burgundy.withValues(alpha: 0.10),
+    );
+
+    // Tall right glass tower
+    final tower1 = Path()
+      ..moveTo(size.width * 0.56, size.height)
+      ..lineTo(size.width * 0.56, size.height * 0.18)
+      ..lineTo(size.width * 0.96, 0)
+      ..lineTo(size.width * 0.96, size.height)
+      ..close();
+    canvas.drawPath(
+      tower1,
+      Paint()..color = _burgundy.withValues(alpha: 0.18),
+    );
+
+    // Left glass tower
+    final tower2 = Path()
+      ..moveTo(size.width * 0.28, size.height)
+      ..lineTo(size.width * 0.28, size.height * 0.50)
+      ..lineTo(size.width * 0.58, size.height * 0.36)
+      ..lineTo(size.width * 0.58, size.height)
+      ..close();
+    canvas.drawPath(
+      tower2,
+      Paint()..color = _burgundy.withValues(alpha: 0.14),
+    );
+
+    // Architectural window grid lines
+    final gridPaint = Paint()
+      ..color = _burgundy.withValues(alpha: 0.34)
+      ..strokeWidth = 1.0
+      ..style = PaintingStyle.stroke;
+
+    for (var i = 0; i <= 4; i++) {
+      final t = i / 4.0;
+      final x = size.width * (0.56 + 0.40 * t);
+      final topY = size.height * (0.18 * (1 - t));
+      canvas.drawLine(Offset(x, topY), Offset(x, size.height), gridPaint);
+    }
+    for (var r = 1; r <= 4; r++) {
+      final yLeft = size.height * (0.18 + 0.20 * r);
+      final yRight = size.height * (0.20 * r);
+      if (yLeft <= size.height) {
+        canvas.drawLine(
+          Offset(size.width * 0.56, yLeft),
+          Offset(size.width * 0.96, yRight),
+          gridPaint,
+        );
+      }
+    }
+
+    for (var i = 0; i <= 3; i++) {
+      final t = i / 3.0;
+      final x = size.width * (0.28 + 0.30 * t);
+      final topY = size.height * (0.50 - 0.14 * t);
+      canvas.drawLine(Offset(x, topY), Offset(x, size.height), gridPaint);
+    }
+    for (var r = 1; r <= 3; r++) {
+      final yLeft = size.height * (0.50 + 0.16 * r);
+      final yRight = size.height * (0.36 + 0.16 * r);
+      if (yLeft <= size.height) {
+        canvas.drawLine(
+          Offset(size.width * 0.28, yLeft),
+          Offset(size.width * 0.58, yRight),
+          gridPaint,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

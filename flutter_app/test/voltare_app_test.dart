@@ -357,7 +357,16 @@ void main() {
         await tester.tap(find.text('candidate@voltare.example'));
         await tester.pumpAndSettle();
 
-        expect(find.text('Hello, Rahul!'), findsOneWidget);
+        expect(find.text('Hello, Rahul!'), findsNothing);
+        expect(find.text('YOUR NEXT'), findsOneWidget);
+        expect(find.text('Opportunity\nAwaits'), findsOneWidget);
+        expect(find.text('Create Your Professional Resume'), findsOneWidget);
+        expect(find.text('Open Vitae'), findsOneWidget);
+        expect(find.textContaining('vitae.voltare.in'), findsNothing);
+        expect(find.text('New Jobs'), findsOneWidget);
+        expect(find.text('Applications'), findsOneWidget);
+        expect(find.text('Latest Jobs'), findsOneWidget);
+        expect(find.text('DEMO MODE'), findsNothing);
 
         // Navigate to Jobs tab, then VCI tab, then Applications tab
         await tester.tap(find.text('Jobs').last);
@@ -371,7 +380,7 @@ void main() {
         // Simulate Android system back button -> should return to Home tab (index 0)
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
-        expect(find.text('Hello, Rahul!'), findsOneWidget);
+        expect(find.text('Opportunity\nAwaits'), findsOneWidget);
 
         expect(tester.takeException(), isNull);
       },

@@ -33,6 +33,7 @@ class VoltareShellScaffold extends ConsumerWidget {
     this.onOpenProfile,
     this.floatingActionButton,
     this.onNavigateRoute,
+    this.useLuxuryCandidateChrome = false,
   });
 
   final String portalTitle;
@@ -46,6 +47,7 @@ class VoltareShellScaffold extends ConsumerWidget {
   final VoidCallback? onOpenProfile;
   final Widget? floatingActionButton;
   final void Function(String route)? onNavigateRoute;
+  final bool useLuxuryCandidateChrome;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -268,6 +270,36 @@ class VoltareShellScaffold extends ConsumerWidget {
           );
         }
 
+        if (useLuxuryCandidateChrome) {
+          return Scaffold(
+            backgroundColor: const Color(0xFFF7F3EF),
+            floatingActionButton: floatingActionButton,
+            body: Column(
+              children: [
+                _LuxuryCandidateHeader(
+                  title: (safeIndex == 0 || mobileTitle == null)
+                      ? 'VOLTARE'
+                      : mobileTitle,
+                  isHome: safeIndex == 0 || mobileTitle == null,
+                  unreadCount: unread,
+                  onOpenNotifications: () => showNotificationsSheet(
+                    context,
+                    ref,
+                    onNavigate: onNavigateRoute,
+                  ),
+                  onOpenProfile: onOpenProfile,
+                ),
+                Expanded(child: body),
+              ],
+            ),
+            bottomNavigationBar: _FloatingLuxuryNavBar(
+              navItems: navItems,
+              selectedIndex: safeIndex,
+              onSelectIndex: onSelectIndex,
+            ),
+          );
+        }
+
         return Scaffold(
           appBar: AppBar(
             toolbarHeight: (safeIndex == 0 || mobileTitle == null) ? 72.0 : 56.0,
@@ -467,6 +499,272 @@ class _DesktopTopBar extends StatelessWidget {
               icon: const Icon(Icons.account_circle_outlined),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _LuxuryCandidateHeader extends StatelessWidget {
+  const _LuxuryCandidateHeader({
+    required this.title,
+    required this.isHome,
+    required this.unreadCount,
+    required this.onOpenNotifications,
+    this.onOpenProfile,
+  });
+
+  static const Color _burgundy = Color(0xFF7D1128);
+  static const Color _ivory = Color(0xFFF7F3EF);
+
+  final String title;
+  final bool isHome;
+  final int unreadCount;
+  final VoidCallback onOpenNotifications;
+  final VoidCallback? onOpenProfile;
+
+  @override
+  Widget build(BuildContext context) {
+    final topPad = MediaQuery.paddingOf(context).top;
+    return ClipPath(
+      clipper: _CurvedHeaderClipper(),
+      child: Container(
+        width: double.infinity,
+        padding: EdgeInsets.fromLTRB(18, topPad + 10, 18, 22),
+        decoration: const BoxDecoration(
+          color: _burgundy,
+        ),
+        child: CustomPaint(
+          painter: _HeaderWavePainter(),
+          child: Row(
+            children: [
+              const VoltareWingedLogo(
+                width: 30,
+                height: 28,
+                lightOnMaroon: true,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: isHome
+                      ? VoltareTheme.brandSerif(
+                          fontSize: 21,
+                          fontWeight: FontWeight.w600,
+                          color: _ivory,
+                          letterSpacing: 3.6,
+                        )
+                      : VoltareTheme.bodySans(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: _ivory,
+                        ),
+                ),
+              ),
+              Stack(
+                children: [
+                  InkWell(
+                    onTap: onOpenNotifications,
+                    borderRadius: BorderRadius.circular(99),
+                    child: Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: _ivory.withValues(alpha: 0.14),
+                      ),
+                      child: const Icon(
+                        Icons.notifications_rounded,
+                        size: 20,
+                        color: _ivory,
+                      ),
+                    ),
+                  ),
+                  if (unreadCount > 0)
+                    Positioned(
+                      right: 6,
+                      top: 6,
+                      child: Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: _ivory,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: _burgundy, width: 1.5),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              if (onOpenProfile != null) ...[
+                const SizedBox(width: 10),
+                InkWell(
+                  onTap: onOpenProfile,
+                  borderRadius: BorderRadius.circular(99),
+                  child: Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: _ivory.withValues(alpha: 0.14),
+                      border: Border.all(
+                        color: _ivory.withValues(alpha: 0.38),
+                        width: 1.2,
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.person_rounded,
+                      size: 20,
+                      color: _ivory,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    final path = Path()
+      ..lineTo(0, size.height - 14)
+      ..cubicTo(
+        size.width * 0.25,
+        size.height + 2,
+        size.width * 0.55,
+        size.height - 20,
+        size.width,
+        size.height - 6,
+      )
+      ..lineTo(size.width, 0)
+      ..close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+class _HeaderWavePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.black.withValues(alpha: 0.12)
+      ..style = PaintingStyle.fill;
+    final path = Path()
+      ..moveTo(size.width * 0.35, 0)
+      ..quadraticBezierTo(
+        size.width * 0.62,
+        size.height * 0.65,
+        size.width,
+        size.height * 0.2,
+      )
+      ..lineTo(size.width, size.height)
+      ..lineTo(size.width * 0.2, size.height)
+      ..close();
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _FloatingLuxuryNavBar extends StatelessWidget {
+  const _FloatingLuxuryNavBar({
+    required this.navItems,
+    required this.selectedIndex,
+    required this.onSelectIndex,
+  });
+
+  static const Color _burgundy = Color(0xFF7D1128);
+
+  final List<VoltareNavItem> navItems;
+  final int selectedIndex;
+  final ValueChanged<int> onSelectIndex;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.96),
+            borderRadius: BorderRadius.circular(32),
+            border: Border.all(
+              color: _burgundy.withValues(alpha: 0.08),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: _burgundy.withValues(alpha: 0.10),
+                blurRadius: 20,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Row(
+            children: List.generate(navItems.length, (idx) {
+              final item = navItems[idx];
+              final selected = idx == selectedIndex;
+              return Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: () => onSelectIndex(idx),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? _burgundy.withValues(alpha: 0.12)
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Icon(
+                          selected ? item.selectedIcon : item.icon,
+                          size: 21,
+                          color: selected
+                              ? _burgundy
+                              : _burgundy.withValues(alpha: 0.68),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          item.label,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: VoltareTheme.bodySans(
+                            fontSize: 11.5,
+                            fontWeight:
+                                selected ? FontWeight.w700 : FontWeight.w600,
+                            color: selected
+                                ? _burgundy
+                                : _burgundy.withValues(alpha: 0.72),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+        ),
       ),
     );
   }
