@@ -1,3 +1,4 @@
+import '../services/auth_errors.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -252,7 +253,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       final error = ref.read(authProvider).error;
 
       if (error != null && error.isNotEmpty) {
-        _showToast(error);
+        _showToast(safeAuthText(error));
       } else {
         _showToast('Google sign-in failed. Please try again.');
       }
@@ -623,7 +624,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              auth.error!,
+              safeAuthText(auth.error!),
               style: VoltareTheme.bodySans(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,

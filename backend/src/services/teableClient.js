@@ -12,7 +12,7 @@ const {
 
 function assertAppAccountsConfigured() {
   if (!config.teableTableAppAccounts) {
-    throw new Error('TEABLE_TABLE_APP_ACCOUNTS is not configured.');
+    throw workflowError(503,'TEABLE_TABLE_MISSING','Profile storage is temporarily unavailable.');
   }
 }
 
@@ -37,7 +37,11 @@ async function findAccountByFirebaseUid(firebaseUid) {
   if (page.records.length > 1) {
     throw workflowError(409, 'ACCOUNT_CONFLICT', 'Recruitment must review multiple profiles for this account.');
   }
-  return page.records[0] || null;
+  const row=page.records[0];
+  if(row && row.fields?.firebase_uid!==firebaseUid){
+    throw workflowError(409,'ACCOUNT_CONFLICT','This account requires review.');
+  }
+  return row || null;
 }
 
 async function getAccountByRecordId(recordId) {

@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config/app_config.dart';
 import '../../models/voltare_models.dart';
+import '../auth_errors.dart';
 import '../college_email_validator.dart';
 import '../dio_client.dart';
 import '../fcm_notification_service.dart';
@@ -107,21 +108,14 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     return AppSessionException(message, code: error.code);
   }
 
-  Future<AuthSessionResult> _candidateEmailSession(
+  Future<AuthSessionResult> _candidateSession(
     fb_auth.User user, {
     Map<String, dynamic> profile = const {},
   }) async {
     try {
       return await _sessionForFirebaseUser(user, profile: profile);
     } on DioException catch (error) {
-      final status = error.response?.statusCode;
-      final detail = error.response?.data;
-      final safeMessage = status == null
-          ? 'Could not reach the Voltare profile service. Check your connection and try again.'
-          : (detail is Map<String, dynamic> && detail['error'] == 'INVALID_PROFILE'
-              ? 'Your Candidate account was created, but its profile details could not be saved. Please try again or contact support.'
-              : 'Firebase authentication succeeded, but your Candidate profile could not be loaded. Please try again.');
-      throw AppSessionException(safeMessage, code: 'CANDIDATE_PROFILE_BOOTSTRAP_FAILED');
+      throw AppSessionException(authErrorMessage(error), code: 'CANDIDATE_PROFILE_BOOTSTRAP_FAILED');
     } on AppSessionException catch (error) {
       throw AppSessionException(
         'Firebase authentication succeeded, but your Candidate profile could not be loaded. Please try again.',
@@ -174,7 +168,7 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
       throw AppSessionException('Firebase sign-in returned no user.');
     }
 
-    return _candidateEmailSession(fbUser);
+    return _candidateSession(fbUser);
   }
 
   @override
@@ -293,7 +287,7 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
         'Firebase Google sign-in returned no user.',
       );
     }
-    return _sessionForFirebaseUser(fbUser);
+    return _candidateSession(fbUser);
   }
 
   @override
@@ -323,7 +317,7 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     }
     await fbUser.updateDisplayName(fullName.trim());
 
-    return _candidateEmailSession(
+    return _candidateSession(
       fbUser,
       profile: {
         'fullName': fullName.trim(),
@@ -388,21 +382,7 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
         );
       }
     } on DioException catch (error) {
-      final body = error.response?.data;
-      if (body is Map<String, dynamic>) {
-        final message = body['message'] as String?;
-        final code = body['error'] as String?;
-        if (message != null && message.isNotEmpty) {
-          throw AppSessionException(
-            message,
-            code: code ?? 'COLLEGE_EMAIL_CHECK_FAILED',
-          );
-        }
-      }
-      throw AppSessionException(
-        'Unable to verify the organisation email domain with the Voltare backend.',
-        code: 'COLLEGE_EMAIL_CHECK_FAILED',
-      );
+      throw AppSessionException(authErrorMessage(error),code:'COLLEGE_EMAIL_CHECK_FAILED');
     }
   }
 
@@ -659,18 +639,7 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
         ),
       );
     } on DioException catch (error) {
-      final body = error.response?.data;
-      if (body is Map<String, dynamic>) {
-        final message = body['message'] as String?;
-        final code = body['error'] as String?;
-        if (message != null && message.isNotEmpty) {
-          throw AppSessionException(
-            message,
-            code: code ?? 'COLLEGE_REGISTRATION_FAILED',
-          );
-        }
-      }
-      rethrow;
+      throw AppSessionException(authErrorMessage(error),code:'COLLEGE_REGISTRATION_FAILED');
     }
   }
 
@@ -696,7 +665,7 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
 
     // Bootstrap is idempotent by Firebase UID: existing profiles are returned
     // untouched, while interrupted registrations can recover a missing profile.
-    final session = await _candidateEmailSession(fbUser);
+    final session = await _candidateSession(fbUser);
     return session.user;
   }
 

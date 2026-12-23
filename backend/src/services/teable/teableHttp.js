@@ -30,7 +30,9 @@ async function teableRequest(
 ) {
   const token = getToken(mode);
   if (!token) {
-    throw new Error(`Missing Teable ${mode} API token.`);
+    throw Object.assign(new Error('Teable access is not configured.'), {
+      name:'TeableError',code:'TOKEN_MISSING',write:mode==='write'
+    });
   }
 
   const url = `${config.teableBaseUrl}/api${path.startsWith('/') ? path : `/${path}`}`;
@@ -64,8 +66,8 @@ async function teableRequest(
       }
 
       if (!res.ok) {
-        const errText = redactSecret(await res.text().catch(() => ''));
-        const err = new Error(`Teable ${method} ${path} failed (${res.status}): ${errText.slice(0, 200)}`);
+        await res.body?.cancel().catch(()=>{});
+        const err = new Error('Teable request rejected.');
         err.status = res.status;
         throw err;
       }
@@ -81,7 +83,10 @@ async function teableRequest(
         await sleep(300 * (attempt + 1));
         continue;
       }
-      throw Object.assign(new Error(redactSecret(err.message)), { status: err.status });
+      throw Object.assign(new Error('Teable request failed.'), {
+        name:'TeableError',write:mode==='write',status:err.status,
+        code:err.name==='TimeoutError'?'TIMEOUT':err.cause?.code??err.code,
+      });
     }
   }
   throw lastErr;

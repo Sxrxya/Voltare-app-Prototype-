@@ -170,6 +170,7 @@ router.post('/profile/bootstrap', requireFirebaseAuth, async (req, res, next) =>
       }
       throw adminErr;
     }
+    res.locals.failureStage='FIRESTORE_PROFILE';
     const db = firebaseAdmin.firestore();
     const reference = db.collection(PROFILE_COLLECTION).doc(req.user.uid);
     const requestedRole = parsed.data.accountType;
@@ -266,10 +267,12 @@ router.post('/profile/bootstrap', requireFirebaseAuth, async (req, res, next) =>
       });
     }
     if (role === 'candidate') {
+      res.locals.failureStage='ACCOUNT_PROVISION';
       const account = await ensureTeableAccount(req.user, savedProfile);
+      res.locals.failureStage='PROFILE_MAPPING';
       if(req.user.emailVerified && req.user.role==='candidate'){
         try {await require('../services/identity').assignIdentity(req.user);}
-        catch(error){console.warn('Identity pending',error.publicCode||'LOOKUP_FAILED');}
+        catch(error){require('../services/requestErrors').logFailure(error,req,'IDENTITY');}
       }
       return res.json({ user: mapTeableAccountToAuthUser(account, req.user) });
     }

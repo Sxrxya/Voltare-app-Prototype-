@@ -96,7 +96,7 @@ function createApp() {
   app.use('/api', adminRouter);
 
   // Redacted error handler — never expose secrets, tokens, or stack traces in responses
-  app.use((err, _req, res, _next) => {
+  app.use((err, req, res, _next) => {
     const statusCode =
       Number.isInteger(err?.statusCode) &&
       err.statusCode >= 400 &&
@@ -104,10 +104,7 @@ function createApp() {
         ? err.statusCode
         : 502;
     const errorCode = err?.publicCode || 'UPSTREAM_ERROR';
-    console.error(
-      '[VOLTARE-BACKEND] Request error:',
-      statusCode === 503 ? errorCode : 'Request processing failed.'
-    );
+    require('./services/requestErrors').logFailure(err,req,res.locals.failureStage);
     res.status(statusCode).json({
       error: errorCode,
       message:

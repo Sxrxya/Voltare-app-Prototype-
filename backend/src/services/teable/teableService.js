@@ -43,7 +43,7 @@ function appendTeableAuditLog({ actor, action, tableId, recordId, detail }) {
     };
     fs.appendFileSync(path.join(logDir, 'teable_audit.jsonl'), `${JSON.stringify(entry)}\n`);
   } catch (err) {
-    console.error('[TEABLE-AUDIT] Failed to append audit log:', err.message);
+    require('../requestErrors').logFailure(err,{},'TEABLE_AUDIT');
   }
 }
 

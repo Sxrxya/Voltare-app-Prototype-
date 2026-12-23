@@ -119,6 +119,17 @@ async function requireFirebaseAuth(req, res, next) {
     decoded = await verifyFirebaseIdToken(token);
   } catch (err) {
     if (err.statusCode === 503) return next(err);
+    require('../services/requestErrors').logFailure(err,req,'FIREBASE_VERIFY');
+    if ([
+      'app/invalid-credential', 'app/network-error', 'app/network-timeout',
+      'auth/insufficient-permission', 'auth/internal-error', 'auth/invalid-credential',
+      'auth/project-not-found', 'auth/configuration-not-found',
+    ].includes(err.code)) {
+      return res.status(503).json({
+        error: 'AUTH_SERVICE_UNAVAILABLE',
+        message: 'Sign-in is temporarily unavailable. Please try again later.',
+      });
+    }
     if (err.code === 'auth/user-disabled') {
       return res.status(403).json({
         error: 'ACCOUNT_SUSPENDED',
@@ -158,6 +169,7 @@ async function requireFirebaseAuth(req, res, next) {
     const doc = await db.collection(config.profileCollection).doc(decoded.uid).get();
     profile = doc.exists ? doc.data() : null;
   } catch (_err) {
+    require('../services/requestErrors').logFailure(_err,req,'FIRESTORE_READ');
     return res.status(503).json({error:'PROFILE_LOOKUP_FAILED',message:'Unable to verify account status.'});
   }
 
@@ -195,6 +207,7 @@ async function requireFirebaseAuth(req, res, next) {
       });
     }
   } catch (_sessionErr) {
+    require('../services/requestErrors').logFailure(_sessionErr,req,'FIRESTORE_SESSION');
     return res.status(503).json({error:'SESSION_LOOKUP_FAILED',message:'Unable to verify session.'});
   }
 

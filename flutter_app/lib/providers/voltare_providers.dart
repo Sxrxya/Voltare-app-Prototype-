@@ -1,3 +1,4 @@
+import '../services/auth_errors.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -242,7 +243,7 @@ class AuthController extends StateNotifier<AuthSessionState> {
     } catch (error) {
       state = state.copyWith(
         isRestoring: false,
-        error: error.toString(),
+        error: authErrorMessage(error),
       );
     }
   }
@@ -275,7 +276,7 @@ class AuthController extends StateNotifier<AuthSessionState> {
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
-        error: e.toString(),
+        error: authErrorMessage(e),
       );
       return false;
     }
@@ -288,7 +289,7 @@ class AuthController extends StateNotifier<AuthSessionState> {
       state = state.copyWith(isLoading: false);
       return res;
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
+      state = state.copyWith(isLoading: false, error: authErrorMessage(e));
       return null;
     }
   }
@@ -313,7 +314,7 @@ class AuthController extends StateNotifier<AuthSessionState> {
       await _ref.read(voltareDataProvider.notifier).refreshAll();
       return true;
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
+      state = state.copyWith(isLoading: false, error: authErrorMessage(e));
       return false;
     }
   }
@@ -346,7 +347,7 @@ class AuthController extends StateNotifier<AuthSessionState> {
       await _ref.read(voltareDataProvider.notifier).refreshAll();
       return true;
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
+      state = state.copyWith(isLoading: false, error: authErrorMessage(e));
       return false;
     }
   }
@@ -384,7 +385,7 @@ class AuthController extends StateNotifier<AuthSessionState> {
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
-        error: e.toString(),
+        error: authErrorMessage(e),
         clearUser: true,
       );
       return false;
@@ -441,7 +442,7 @@ class AuthController extends StateNotifier<AuthSessionState> {
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
-        error: e.toString(),
+        error: authErrorMessage(e),
       );
       return false;
     }
@@ -454,7 +455,7 @@ class AuthController extends StateNotifier<AuthSessionState> {
       state = state.copyWith(isLoading: false);
       return true;
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
+      state = state.copyWith(isLoading: false, error: authErrorMessage(e));
       return false;
     }
   }
@@ -493,7 +494,7 @@ class AuthController extends StateNotifier<AuthSessionState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
+      state = state.copyWith(isLoading: false, error: authErrorMessage(e));
       return false;
     }
   }
@@ -676,7 +677,7 @@ class AuthController extends StateNotifier<AuthSessionState> {
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
-        error: e.toString(),
+        error: authErrorMessage(e),
         clearUser: true,
       );
       return false;
@@ -707,7 +708,7 @@ class AuthController extends StateNotifier<AuthSessionState> {
       state = state.copyWith(
         clearUser: true,
         isLoading: false,
-        error: error.toString(),
+        error: authErrorMessage(error),
       );
       return false;
     }
