@@ -803,6 +803,10 @@ class VoltareDataController extends StateNotifier<VoltareDataState> {
         return;
       }
 
+      if(!AppConfig.demoMode && user.role==UserRole.college){
+        state=state.copyWith(isLoading:false);
+        return;
+      }
       final apps = await _repo
           .loadApplications(forUser: user)
           .then<List<ApplicationRecord>?>(

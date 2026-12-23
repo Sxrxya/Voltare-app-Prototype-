@@ -1,3 +1,4 @@
+import 'portal_panels.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../core/config/app_config.dart';
 import 'package:material_ui/material_ui.dart';
@@ -396,6 +397,7 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
                   ),
                 ),
               ),
+        if (!AppConfig.demoMode) const PortalPanel('blogs'),
       ],
     );
   }

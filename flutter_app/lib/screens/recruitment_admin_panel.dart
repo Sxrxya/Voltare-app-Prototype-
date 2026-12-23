@@ -76,7 +76,9 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
             enabled: !_working,
             onSelected: (option) => _action(() async {
               final id = Uri.encodeComponent(row['applicationId'] as String);
-              if (option == 'Allow reapplication') {
+              if(option=='Confirm placement'||option=='Withdraw placement'){
+                await _api.put('/api/admin/placements/$id',data:{'confirmed':option=='Confirm placement'});
+              }else if (option == 'Allow reapplication') {
                 await _api.post('/api/admin/applications/$id/reapplication');
               } else if (option == 'Download resume') {
                 final response = await _api.get<List<int>>('/api/admin/applications/$id/resume',
@@ -96,6 +98,8 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
             itemBuilder: (_) => [
               for (final stage in (data['stages'] as List? ?? []).whereType<String>())
                 PopupMenuItem(value: stage, child: Text('Move to $stage')),
+              if(row['decision']=='Selected')const PopupMenuItem(value:'Confirm placement',child:Text('Confirm placement')),
+              const PopupMenuItem(value:'Withdraw placement',child:Text('Withdraw placement')),
               const PopupMenuItem(value: 'Allow reapplication', child: Text('Allow one reapplication')),
               const PopupMenuItem(value: 'Download resume', child: Text('Download current resume')),
             ],
@@ -153,6 +157,22 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
       TextField(controller: _uid, enabled: !_working,
         decoration: const InputDecoration(labelText: 'Candidate Firebase UID'),
         onChanged: (_) => setState(() => _vci = null)),
+      OutlinedButton(onPressed:_working?null:()async{
+        final id=Uri.encodeComponent(_uid.text.trim());
+        if(id.isEmpty)return;
+        final fields=<String,String>{'cycle':'','specialization':''};
+        final approved=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+          title:const Text('Verify candidate ID'),scrollable:true,
+          content:Column(children:[for(final key in ['year','type','cycle','degree','specialization','roll'])
+            TextField(decoration:InputDecoration(labelText:key,hintText:const {'year':'2026','type':'Teable candidate type','cycle':'B1 or B2','roll':'Registration number'}[key]),onChanged:(value)=>fields[key]=value.trim())]),
+          actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Approve identity'))]));
+        if(approved==true&&mounted) {
+          await _action(()async{
+          final result=await _api.put('/api/admin/identity/$id',data:fields);
+          if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Candidate ID · ${result.data["candidateId"]}')));
+        },reload:false);
+        }
+      },child:const Text('Verify or issue candidate ID')),
       TextButton(onPressed: _working ? null : () => _action(_readVci, reload: false),
         child: const Text('Look up report')),
       if (_vci != null) ...[
@@ -161,6 +181,15 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
         if (report != null)
           for (final field in report.entries)
             if (field.value != null) Text('${field.key}: ${field.value}'),
+        if(released&&report!=null)TextButton(onPressed:_working?null:()async{
+          final uid=Uri.encodeComponent(_uid.text.trim());
+          final date=await showDatePicker(context:context,firstDate:DateTime(2000),lastDate:DateTime.now());
+          if(date!=null&&mounted) {
+            await _action(()async{
+            await _api.put('/api/admin/release-date/$uid',data:{'date':date.toUtc().toIso8601String()});
+          },reload:false);
+          }
+        },child:const Text('Set missing release date')),
         if (report != null || released)
           OutlinedButton(onPressed: _working ? null : () => _action(() async {
             await _api.patch('/api/admin/candidates/${Uri.encodeComponent(_uid.text.trim())}/vci',

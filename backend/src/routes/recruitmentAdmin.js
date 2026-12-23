@@ -139,7 +139,10 @@ router.patch('/admin/candidates/:uid/vci', ...adminOnly, handle(async (req, res)
   const { account, report } = await getUserReport(uid);
   if (released && !report) throw workflowError(409, 'VCI_NOT_FOUND', 'A unique report and verified candidate link are required.');
   if ((account.fields.has_completed_vci === true) === released) return res.json({ released });
+  const release = getFirebaseAdmin().firestore().collection('vciReleases').doc(uid);
+  if (released) await release.set({reportId:report.id,vciReleasedAt:new Date().toISOString()});
   await updateAccount(account.id, { has_completed_vci: released });
+  if (!released) await release.delete();
   const eventId = await audit(req, released ? 'vci_released' : 'vci_withdrawn', uid);
   if (released) await publishNotification({ uid, eventId, title: 'VCI report available',
     body: 'Your Voltare Competency Index report is ready.', type: 'VCI_AVAILABLE' });

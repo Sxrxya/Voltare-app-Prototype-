@@ -72,6 +72,7 @@ function appendAuditLog({ actorUid, actorEmail, action, wixRecordId, before, aft
 
 router.get('/jobs', requireFirebaseAuth, async (req, res, next) => {
   try {
+    if (req.user.role === 'college' && req.user.collegeApprovalStatus !== 'approved') return res.sendStatus(403);
     const parsed = jobsQuerySchema.safeParse(req.query);
     if (!parsed.success) {
       return res.status(400).json({
@@ -136,11 +137,14 @@ router.post(
         });
       }
 
+      const [allRoles,jobs]=await Promise.all([require('../services/recruitment').loadRoles({openOnly:false}),queryAllJobs({forceRefresh:true})]);
+      const matches=allRoles.filter(r=>r.jobId===parsed.data.jobId);
+      if(!parsed.data.jobId||matches.length!==1||matches[0].status!=='Open'||!matches[0].title||jobs.some(j=>String(j.job_id||'').trim()===parsed.data.jobId)){
+        return res.status(409).json({error:'JOB_ID_CONFLICT',message:'Choose one unused open Teable Job ID.'});
+      }
       const wixFields = mapJobRecordToWixFields({
         ...parsed.data,
-        jobId:
-          parsed.data.jobId ||
-          `VOL_${new Date().getFullYear()}_${Date.now().toString().slice(-4)}`,
+        jobId:parsed.data.jobId,
       });
       const created = await insertJobItem(wixFields);
       const job = mapWixItemToJobRecord(created);
@@ -191,6 +195,8 @@ router.patch(
         });
       }
       const existing = await getJobItemById(wixRecordId);
+      if(parsed.data.jobId && parsed.data.jobId!==(existing.job_id||wixRecordId))return res.status(409).json({error:'JOB_ID_IMMUTABLE'});
+      delete parsed.data.jobId;
       const wixFields = mapJobRecordToWixFields(parsed.data, existing);
       const updated = await updateJobItem(wixRecordId, wixFields);
       const job = mapWixItemToJobRecord(updated);
@@ -211,4 +217,16 @@ router.patch(
   }
 );
 
+router.delete('/admin/jobs/:id', requireFirebaseAuth, requireAdmin, requireBrowserOrigin, async (req,res,next)=>{
+  try {
+    const id=req.params.id;
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(id)) return res.sendStatus(400);
+    const before=await getJobItemById(id);
+    const db=require('../middleware/auth').getFirebaseAdmin().firestore();
+    const backup=await db.collection('wixJobDeletions').add({id,before,actor:req.user.uid,at:new Date().toISOString()});
+    await require('../services/wixClient').deleteJobItem(id);
+    await backup.update({deleted:true});
+    res.sendStatus(204);
+  } catch(error){next(error);}
+});
 module.exports = router;

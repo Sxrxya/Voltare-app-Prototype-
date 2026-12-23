@@ -158,7 +158,7 @@ async function requireFirebaseAuth(req, res, next) {
     const doc = await db.collection(config.profileCollection).doc(decoded.uid).get();
     profile = doc.exists ? doc.data() : null;
   } catch (_err) {
-    // Allow auth to proceed if profile doc is not yet created
+    return res.status(503).json({error:'PROFILE_LOOKUP_FAILED',message:'Unable to verify account status.'});
   }
 
   const role = resolveServerRole(decoded, profile);
@@ -195,7 +195,7 @@ async function requireFirebaseAuth(req, res, next) {
       });
     }
   } catch (_sessionErr) {
-    // Fail open only if Firestore session lookup itself isn't mocked in minimal unit tests
+    return res.status(503).json({error:'SESSION_LOOKUP_FAILED',message:'Unable to verify session.'});
   }
 
   const accountStatus = String(

@@ -62,7 +62,7 @@ class _JobEditorBodyState extends ConsumerState<_JobEditorBody> {
     super.initState();
     final e = widget.existing;
     _titleCtrl = TextEditingController(text: e?.jobTitle ?? '');
-    _companyCtrl = TextEditingController(text: e?.companyName ?? '');
+    _companyCtrl = TextEditingController(text: AppConfig.demoMode ? e?.companyName ?? '' : e?.jobId ?? '');
     _locationCtrl = TextEditingController(text: e?.location ?? 'Bengaluru, IN');
     _compCtrl = TextEditingController(text: e?.compensation ?? '₹14–18 LPA');
     _expCtrl = TextEditingController(text: e?.experience ?? '0–2 Years');
@@ -103,7 +103,7 @@ class _JobEditorBodyState extends ConsumerState<_JobEditorBody> {
     final company = _companyCtrl.text.trim();
     final summary = _summaryCtrl.text.trim();
     if (title.isEmpty || company.isEmpty || summary.isEmpty) {
-      setState(() => _error = 'Job Title, Company, and Summary are required.');
+      setState(() => _error = 'Enter a title, company or job ID, and summary.');
       return;
     }
 
@@ -134,7 +134,7 @@ class _JobEditorBodyState extends ConsumerState<_JobEditorBody> {
         final idSeed = now.millisecondsSinceEpoch;
         final draft = JobRecord(
           wixRecordId: 'wix_$idSeed',
-          jobId: 'VLT-${idSeed % 10000}',
+          jobId: AppConfig.demoMode ? 'VLT-${idSeed % 10000}' : company,
           jobTitle: title,
           companyName: company,
           domain: _domain,
@@ -254,7 +254,8 @@ class _JobEditorBodyState extends ConsumerState<_JobEditorBody> {
             const SizedBox(height: 10),
             TextField(
               controller: _companyCtrl,
-              decoration: const InputDecoration(labelText: 'Company Name *'),
+              readOnly:!AppConfig.demoMode&&widget.existing!=null,
+              decoration: const InputDecoration(labelText:AppConfig.demoMode?'Company Name *':'Open Teable Job ID *'),
             ),
             const SizedBox(height: 10),
             Row(
@@ -303,8 +304,7 @@ class _JobEditorBodyState extends ConsumerState<_JobEditorBody> {
                     decoration: const InputDecoration(labelText: 'Location'),
                   ),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
+                if(AppConfig.demoMode)Expanded(
                   child: TextField(
                     controller: _compCtrl,
                     decoration:
@@ -314,7 +314,7 @@ class _JobEditorBodyState extends ConsumerState<_JobEditorBody> {
               ],
             ),
             const SizedBox(height: 10),
-            Row(
+            if(AppConfig.demoMode)Row(
               children: [
                 Expanded(
                   child: TextField(
@@ -357,7 +357,7 @@ class _JobEditorBodyState extends ConsumerState<_JobEditorBody> {
               ),
             ),
             const SizedBox(height: 8),
-            SwitchListTile.adaptive(
+            if(AppConfig.demoMode)SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
               title: Text(
                 'Open for Candidate Applications',

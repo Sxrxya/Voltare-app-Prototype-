@@ -1,6 +1,6 @@
 const express = require('express');
 const { z } = require('zod');
-const { requireFirebaseAuth, requirePermission, getFirebaseAdmin } = require('../middleware/auth');
+const { requireFirebaseAuth, getFirebaseAdmin } = require('../middleware/auth');
 const { findAccountByFirebaseUid } = require('../services/teableClient');
 const { createRecords, getRecord, updateRecord } = require('../services/teable/teableService');
 const { documentKey, guardedCreate, workflowError, definiteRejection } = require('../services/operationGuard');
@@ -12,6 +12,7 @@ const {
 } = require('../services/recruitment');
 
 const router = express.Router();
+router.use(['/applications','/application-roles'],requireFirebaseAuth,(req,res,next)=>req.user.role==='candidate'?next():res.sendStatus(403));
 const recordId = z.string().regex(/^rec[a-zA-Z0-9]{10,30}$/);
 const bodySchema = z.object({
   submissionId: z.string().uuid(),
@@ -32,7 +33,7 @@ const bodySchema = z.object({
   ]),
 }).strict();
 
-router.get('/application-roles', requireFirebaseAuth, async (req, res, next) => {
+router.get('/application-roles', async (req, res, next) => {
   try {
     const wixId = z.string().trim().min(1).max(120).parse(req.query.wixRecordId);
     res.set('Cache-Control', 'no-store');
@@ -43,7 +44,7 @@ router.get('/application-roles', requireFirebaseAuth, async (req, res, next) => 
   }
 });
 
-router.get('/applications', requireFirebaseAuth, async (req, res, next) => {
+router.get('/applications', async (req, res, next) => {
   try {
     const candidate = await resolveCandidate(req.user);
     if (!candidate) return res.json({ applications: [] });
@@ -125,11 +126,9 @@ async function submit(req, data, choices) {
       [candidateField.college]: data.collegeName, [candidateField.degree]: data.degree,
       [candidateField.phone]: Number(data.phone.replace(/\D/g, '')),
     };
-    // Validate the resume before a new candidate can be created.
-    const existingCandidate = await resolveCandidate(req.user);
+    const candidate=await require('../services/identity').assignIdentity(req.user);
+    if(!candidate)throw workflowError(409,'ID_PENDING','Please contact recruitment to verify your candidate ID before applying.');
     let file;
-    if (!existingCandidate) file = await resumeFile(data.resume, req.user);
-    const candidate = existingCandidate || await resolveCandidate(req.user, { createFields: fields });
     const readCandidate = () => getRecord(table.candidates, candidate.id, fieldIds);
     const priorRows = await getCandidateApplications(candidate);
     let savedResume = current?.resumePrepared === true;
@@ -170,6 +169,8 @@ async function submit(req, data, choices) {
                   throw workflowError(409, 'CANDIDATE_DETAILS_CONFLICT', 'Contact recruitment to correct the registration number or degree on your existing candidate record.');
                 }
               }
+              delete fields[candidateField.roll];
+              delete fields[candidateField.degree];
               await updateRecord(table.candidates, candidate.id, fields, { ...fieldIds, typecast: false, actor: req.user });
               await replaceAttachment(table.candidates, await readCandidate(), candidateField.resume, file, req.user);
               await receipt.set({ resumePrepared: true }, { merge: true });
@@ -223,7 +224,7 @@ async function submit(req, data, choices) {
   }
 }
 
-router.post('/applications', requireFirebaseAuth, async (req, res, next) => {
+router.post('/applications', async (req, res, next) => {
   try {
     verifiedEmail(req.user);
     const parsed = bodySchema.safeParse(req.body);

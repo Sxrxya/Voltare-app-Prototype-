@@ -167,7 +167,7 @@ function applicationResponse(row, role, candidate, uid) {
 
 async function getCandidateReport(candidate, keyType = 'name') {
   const uniqueId = candidate?.fields?.[candidateField.uniqueId];
-  if (!uniqueId) return null;
+  if (!uniqueId || uniqueId.endsWith('-') || uniqueId.startsWith('-') || uniqueId.includes('--')) return null;
   const [candidates, reports] = await Promise.all([
     queryRecords(table.candidates, { ...fieldIds, filter: exact(candidateField.uniqueId, uniqueId), take: 2, forceRefresh: true }),
     queryRecords(table.vci, { fieldKeyType: keyType, filter: exact('fldUhMjn5z6Qv7M1sLW', uniqueId), take: 2, forceRefresh: true }),

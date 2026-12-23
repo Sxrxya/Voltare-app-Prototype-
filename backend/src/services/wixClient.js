@@ -152,7 +152,14 @@ async function updateJobItem(wixRecordId, fields) {
   return item.data || item;
 }
 
+async function deleteJobItem(id) {
+  const url = `${WIX_API_BASE}/items/${encodeURIComponent(id)}?dataCollectionId=${encodeURIComponent(config.wixCollection)}`;
+  const res = await fetch(url,{method:'DELETE',headers:wixHeaders(),signal:AbortSignal.timeout(config.wixTimeoutMs)});
+  if (!res.ok) throw new Error('Wix delete failed: '+res.status);
+  invalidateJobsCache();
+}
 module.exports = {
+  deleteJobItem,
   getCollectionSchema,
   queryAllJobs,
   getJobItemById,

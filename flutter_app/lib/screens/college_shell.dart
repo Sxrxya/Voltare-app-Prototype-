@@ -1,3 +1,4 @@
+import 'portal_panels.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -315,6 +316,13 @@ class _CollegeShellState extends ConsumerState<CollegeShell> {
           : _buildPendingApprovalScreen(user);
     }
 
+    if(!AppConfig.demoMode){ return Scaffold(
+      appBar:AppBar(title:Text(user.collegeName??'College'),actions:[IconButton(icon:const Icon(Icons.logout),onPressed:()=>ref.read(authProvider.notifier).signOut())]),
+      body:ListView(padding:const EdgeInsets.all(16),children:[
+        PortalPanel('college/dashboard',key:ValueKey(user.id)),
+        Text('Current openings',style:Theme.of(context).textTheme.titleLarge),
+        for(final job in data.jobs.where((j)=>j.isOpen)) ListTile(title:Text(job.jobTitle),subtitle:Text(job.companyName)),
+      ]));}
     final dash = data.collegeDashboard;
     final students = data.students;
     final collegeId = user.collegeId ?? dash?.college.collegeId ?? '';
@@ -379,6 +387,8 @@ class _CollegeShellState extends ConsumerState<CollegeShell> {
                 constraints: const BoxConstraints(maxWidth: 420),
                 child: Column(
                   children: [
+                    const LinearProgressIndicator(),
+                    TextButton(onPressed:()=>ref.read(authProvider.notifier).refreshUserSession(),child:const Text('Check approval status')),
                     Container(
                       width: 78,
                       height: 78,
