@@ -45,11 +45,15 @@ class VciReportView extends ConsumerWidget {
               const _VciSectionHeader('CANDIDATE PERFORMANCE'),
               Text(user.fullName),SelectableText(value['candidateId']??''),
               Text([user.collegeName,user.department,user.degree].whereType<String>().join(' · ')),
-              for(final item in const {'core':'Core / 50','test':'Assessment / 50','aggregate':'Aggregate / 100','final':'Final / 100','composite':'Profile / 100'}.entries)
+              for(final item in const {'assessment':'Assessment / 40','weightedMatrix':'Screening & interview / 60','final':'Final / 100','core':'Behaviour / 50','test':'Scaled assessment / 50','aggregate':'Report aggregate / 100','composite':'Profile / 100'}.entries)
                 _VciMetaRow(item.value, (report[item.key] as num?)?.toStringAsFixed(2)??'—'),
              ])),
              CompetencyChart('Behavioural competencies',const ['Professionalism','Communication','Reasoning','Aptitude','Leadership'],scores),
              CompetencyChart('Profile competencies',const ['Skills','Academic','Projects','Experience','Role Fit'],scores,scale:2),
+             for(final section in const {'remarks':'Evaluator remarks','strengths':'Strengths','improvements':'Areas for improvement'}.entries)
+               if((value['feedback']?[section.key]??'').toString().trim().isNotEmpty)
+                 _VciCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                   _VciSectionHeader(section.value),Text(value['feedback'][section.key])])),
              if(value['requested']==true)const Text('Review requested')
              else if(date!=null && !date.isAfter(DateTime.now())) FilledButton(onPressed:()async{
                try{await ref.read(dioClientProvider).raw.post('/api/vci/review');

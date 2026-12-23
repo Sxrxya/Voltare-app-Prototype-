@@ -15,7 +15,8 @@ router.get('/vci', requireFirebaseAuth, requirePermission('vci.read.self'), asyn
     const {scorecard,reviewDate} = require('../services/scorecard');
     const db = require('../middleware/auth').getFirebaseAdmin().firestore();
     const current=await require('../services/scorecard').releaseFor(db,req.user.uid,report);
-    return res.json({status:'available', candidateId:report.fields['Unique ID'],
+    const feedback=(await db.collection('candidateFeedback').doc(req.user.uid).get()).data();
+    return res.json({status:'available',feedback:feedback?.reportId===report.id?feedback.content:null, candidateId:report.fields['Unique ID'],
       report:scorecard(report.fields), reviewAfter:current ? reviewDate(current.vciReleasedAt) : null,
       requested:!!current?.requestedAt});
   } catch (error) {

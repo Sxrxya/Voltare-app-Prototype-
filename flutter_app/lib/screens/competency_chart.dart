@@ -51,8 +51,8 @@ class _ChartState extends State<CompetencyChart> {
                                 milliseconds:
                                     MediaQuery.disableAnimationsOf(context)
                                         ? 0
-                                        : 480),
-                            tween: Tween(begin: .82, end: 1),
+                                        : 780),
+                            tween: Tween(begin: .12, end: 1),
                             curve: Curves.easeOutCubic,
                             builder: (_, progress, child) => CustomPaint(
                                 size: const Size.square(222),
@@ -112,7 +112,11 @@ class _Radar extends CustomPainter {
       for (int i = 0; i < 5; i++) point(i, values[i] * 8.5 * progress)
     ];
     final shape = Path()..addPolygon(points, true);
-    canvas.drawPath(shape, Paint()..color = color.withValues(alpha: .16));
+    final bounds=Offset.zero & size;
+    canvas.drawPath(shape,Paint()..shader=RadialGradient(colors:[
+      color.withValues(alpha:.06),color.withValues(alpha:.36),
+    ]).createShader(bounds));
+    canvas.drawLine(center,points[selected],Paint()..strokeWidth=2..color=color.withValues(alpha:.6));
     canvas.drawPath(
         shape,
         line
@@ -122,8 +126,10 @@ class _Radar extends CustomPainter {
       canvas.drawCircle(
           points[i], i == selected ? 6 : 3, Paint()..color = color);
     }
-    canvas.drawCircle(points[selected], 12 * progress,
-        Paint()..color = color.withValues(alpha: .18));
+    canvas.drawCircle(points[selected], 10+20*progress,
+        Paint()..style=PaintingStyle.stroke..strokeWidth=2..color=color.withValues(alpha:1-progress.clamp(0,1)));
+    canvas.drawCircle(points[selected], 11,Paint()..color=color.withValues(alpha:.17));
+    canvas.drawCircle(points[selected], 3,Paint()..color=Colors.white);
   }
 
   @override

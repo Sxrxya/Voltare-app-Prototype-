@@ -40,30 +40,37 @@ function verifiedEmail(user) {
   return normalizeEmail(user.email);
 }
 
+function sameOwner(rows, candidate) {
+  const email=normalizeEmail(candidate.fields[candidateField.email]);
+  return !!email && rows.length>0 && rows.length<100 && rows.some(r=>r.id===candidate.id) &&
+    rows.every(r=>normalizeEmail(r.fields[candidateField.email])===email);
+}
+function canonicalCandidate(rows,email,existingId) {
+  if(!rows.length)return null;
+  if(rows.length>=100 || rows.some(r=>normalizeEmail(r.fields[candidateField.email])!==email)){
+    throw workflowError(409,'CANDIDATE_MATCH_AMBIGUOUS','Candidate identity needs review.');
+  }
+  const rank=r=>{
+    const id=String(r.fields[candidateField.uniqueId]||'');
+    return id && !id.endsWith('-') && !id.includes('--') && !id.startsWith('-') ? 1:0;
+  };
+  const primary=existingId?rows.find(r=>r.id===existingId):
+    [...rows].sort((a,b)=>rank(b)-rank(a)||String(a.createdTime||'').localeCompare(String(b.createdTime||''))||a.id.localeCompare(b.id))[0];
+  if(!primary)throw workflowError(409,'CANDIDATE_EMAIL_CHANGED','Your linked candidate email needs review.');
+  return {...primary,aliases:rows.filter(r=>r.id!==primary.id)};
+}
 async function resolveCandidate(user, { createFields } = {}) {
   const email = verifiedEmail(user);
   const db = getFirebaseAdmin().firestore();
   const uidRef = refFor(db, user.uid);
   const binding = (await uidRef.get()).data();
-  if (binding) {
-    const candidate = await getRecord(table.candidates, binding.candidateId, fieldIds);
-    if (normalizeEmail(candidate.fields[candidateField.email]) !== email) {
-      throw workflowError(409, 'CANDIDATE_EMAIL_CHANGED', 'Contact recruitment to review the email on your linked candidate record.');
-    }
-    return candidate;
-  }
-
   async function findExisting() {
-    const { records } = await queryRecords(table.candidates, {
-      ...fieldIds, filter: exact(candidateField.email, email), take: 2, forceRefresh: true,
+    const {records}=await queryRecords(table.candidates,{
+      ...fieldIds,filter:exact(candidateField.email,email),take:100,forceRefresh:true,
     });
-    if (records.length > 1) {
-      throw workflowError(409, 'CANDIDATE_MATCH_AMBIGUOUS', 'Recruitment must review multiple records for your email.');
-    }
-    const candidate = records[0];
-    return normalizeEmail(candidate?.fields?.[candidateField.email]) === email ? candidate : null;
+    if(binding&&!records.length)throw workflowError(409,'CANDIDATE_EMAIL_CHANGED','Contact recruitment to review your email.');
+    return canonicalCandidate(records,email,binding?.candidateId);
   }
-
   let candidate = await findExisting();
   if (!candidate && createFields) {
     candidate = await guardedCreate(db, documentKey('candidate', email), {
@@ -74,15 +81,14 @@ async function resolveCandidate(user, { createFields } = {}) {
     });
   }
   if (!candidate) return null;
-  const ownerRef = db.collection('voltareCandidateOwners').doc(candidate.id);
+  const refs=[candidate,...(candidate.aliases||[])].map(row=>db.collection('voltareCandidateOwners').doc(row.id));
   await db.runTransaction(async (tx) => {
-    const [owner, uidLink] = await Promise.all([tx.get(ownerRef), tx.get(uidRef)]);
-    if ((owner.exists && owner.data().uid !== user.uid) ||
-        (uidLink.exists && uidLink.data().candidateId !== candidate.id)) {
-      throw workflowError(409, 'CANDIDATE_LINK_CONFLICT', 'Recruitment must review your candidate account link.');
+    const [uidLink,...owners]=await Promise.all([uidRef,...refs].map(ref=>tx.get(ref)));
+    if(owners.some(o=>o.exists&&o.data().uid!==user.uid)||(uidLink.exists&&uidLink.data().candidateId!==candidate.id)){
+      throw workflowError(409,'CANDIDATE_LINK_CONFLICT','Recruitment must review your candidate account link.');
     }
-    tx.set(ownerRef, { uid: user.uid });
-    tx.set(uidRef, { candidateId: candidate.id });
+    owners.forEach((o,i)=>{if(!o.exists)tx.set(refs[i],{uid:user.uid});});
+    if(!uidLink.exists)tx.set(uidRef,{candidateId:candidate.id});
   });
   return candidate;
 }
@@ -132,12 +138,13 @@ async function roleSelection(wixRecordId) {
 }
 
 async function getCandidateApplications(candidate) {
-  const ids = linkIds(candidate.fields[candidateField.applications]);
+  const records=[candidate,...(candidate.aliases||[])];
+  const ids=[...new Set(records.flatMap(c=>linkIds(c.fields[candidateField.applications])))];
   const rows = [];
   for (let index = 0; index < ids.length; index += 10) {
     const page = await Promise.all(ids.slice(index, index + 10).map((id) =>
       getRecord(table.applications, id, fieldIds)));
-    rows.push(...page.filter((row) => linkIds(row.fields[appField.candidate]).includes(candidate.id)));
+    rows.push(...page.filter((row) => records.some(c=>linkIds(row.fields[appField.candidate]).includes(c.id))));
   }
   return rows;
 }
@@ -169,15 +176,15 @@ async function getCandidateReport(candidate, keyType = 'name') {
   const uniqueId = candidate?.fields?.[candidateField.uniqueId];
   if (!uniqueId || uniqueId.endsWith('-') || uniqueId.startsWith('-') || uniqueId.includes('--')) return null;
   const [candidates, reports] = await Promise.all([
-    queryRecords(table.candidates, { ...fieldIds, filter: exact(candidateField.uniqueId, uniqueId), take: 2, forceRefresh: true }),
+    queryRecords(table.candidates, { ...fieldIds, filter: exact(candidateField.uniqueId, uniqueId), take: 100, forceRefresh: true }),
     queryRecords(table.vci, { fieldKeyType: keyType, filter: exact('fldUhMjn5z6Qv7M1sLW', uniqueId), take: 2, forceRefresh: true }),
   ]);
-  if (candidates.records.length !== 1 || candidates.records[0].id !== candidate.id || reports.records.length !== 1) return null;
+  if (!sameOwner(candidates.records,candidate) || reports.records.length !== 1) return null;
   return reports.records[0];
 }
 
 module.exports = {
-  table, roleField, candidateField, appField, fieldIds, exact, linkIds, verifiedEmail,
+  table, roleField, candidateField, appField, fieldIds, exact, linkIds, verifiedEmail, sameOwner, canonicalCandidate,
   resolveCandidate, toRole, loadRoles, mapPrimary, roleSelection, getCandidateApplications,
   applicationResponse, getCandidateReport,
 };

@@ -12,8 +12,11 @@ function scorecard(row) {
   const technical = sum(profile);
   const raw = row['Assessment Score (Max 40)'];
   const test = Number.isFinite(raw) && raw >= 0 && raw <= 40 ? round(raw*1.25) : null;
-  const final = row['Final Score'];
-  return {scores,core,test,aggregate: core == null || test == null ? null : round(core+test),
+  const matrix=core==null||technical==null?null:round(core+technical);
+  const assessment=test==null?null:raw;
+  const calculated=matrix==null||assessment==null?null:round(assessment+matrix*0.6);
+  const final = calculated ?? row['Final Score'];
+  return {scores,core,test,matrix,assessment,weightedMatrix:matrix==null?null:round(matrix*.6),calculated:calculated!=null,aggregate: core == null || test == null ? null : round(core+test),
     composite:technical == null ? null : round(technical*2),
     final:Number.isFinite(final) && final>=0 && final<=100 ? final : null};
 }

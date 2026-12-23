@@ -683,10 +683,11 @@ class AuthController extends StateNotifier<AuthSessionState> {
     }
   }
 
-  Future<bool> signInAsAdmin(String email, String password) async {
+  Future<bool> signInAsAdmin(String email, String password,{String? authenticatorCode}) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final result = await _repo.authAdapter.signInWithAdminEmail(
+        authenticatorCode:authenticatorCode,
         email: email,
         password: password,
       );

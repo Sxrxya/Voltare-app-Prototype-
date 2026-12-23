@@ -68,12 +68,10 @@ class _JobEditorBodyState extends ConsumerState<_JobEditorBody> {
     _expCtrl = TextEditingController(text: e?.experience ?? '0–2 Years');
     _summaryCtrl = TextEditingController(text: e?.summary ?? '');
     _bulletsCtrl = TextEditingController(
-      text: e != null && e.sections.isNotEmpty
-          ? e.sections.first.bullets.join('\n')
-          : 'Build production features across mobile and backend services\nCollaborate with product & design mentors in weekly sprints',
+      text: e?.sections.map((s)=>['## ${s.heading}',...s.paragraphs,...s.bullets].join('\n')).join('\n\n')??'',
     );
     _applyUrlCtrl = TextEditingController(
-      text: e?.applyLink ?? 'https://forms.fillout.com/t/voltare-apply',
+      text: e?.applyLink ?? '',
     );
     _closingDateCtrl = TextEditingController(
       text: e?.closingDate ?? '2027-02-28',
@@ -102,7 +100,7 @@ class _JobEditorBodyState extends ConsumerState<_JobEditorBody> {
     final title = _titleCtrl.text.trim();
     final company = _companyCtrl.text.trim();
     final summary = _summaryCtrl.text.trim();
-    if (title.isEmpty || company.isEmpty || summary.isEmpty) {
+    if (title.isEmpty || company.isEmpty || (summary.isEmpty && _bulletsCtrl.text.trim().isEmpty)) {
       setState(() => _error = 'Enter a title, company or job ID, and summary.');
       return;
     }
@@ -122,11 +120,18 @@ class _JobEditorBodyState extends ConsumerState<_JobEditorBody> {
     });
 
     try {
-      final bullets = _bulletsCtrl.text
-          .split('\n')
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
-          .toList();
+      final sections=<JobDescriptionSection>[];
+      String heading='Key Responsibilities';
+      var lines=<String>[];
+      void flush(){
+        if(lines.isNotEmpty)sections.add(JobDescriptionSection(heading:heading,bullets:lines));
+        lines=<String>[];
+      }
+      for(final line in _bulletsCtrl.text.split('\n').map((s)=>s.trim()).where((s)=>s.isNotEmpty)){
+        if(line.startsWith('## ')){flush();heading=line.substring(3).trim();}
+        else{lines.add(line);}
+      }
+      flush();
       final user = ref.read(authProvider).user;
 
       if (widget.existing == null) {
@@ -143,12 +148,7 @@ class _JobEditorBodyState extends ConsumerState<_JobEditorBody> {
           compensation: _compCtrl.text.trim(),
           experience: _expCtrl.text.trim(),
           summary: summary,
-          sections: [
-            JobDescriptionSection(
-              heading: 'Key Responsibilities',
-              bullets: bullets,
-            ),
-          ],
+          sections: sections,
           applyLink: applyUrl,
           isApplyLinkValid: AppConfig.isSafeApplyUrl(applyUrl),
           isOpen: _isOpen,
@@ -172,12 +172,7 @@ class _JobEditorBodyState extends ConsumerState<_JobEditorBody> {
           compensation: _compCtrl.text.trim(),
           experience: _expCtrl.text.trim(),
           summary: summary,
-          sections: [
-            JobDescriptionSection(
-              heading: 'Key Responsibilities',
-              bullets: bullets,
-            ),
-          ],
+          sections: sections,
           applyLink: applyUrl,
           isApplyLinkValid: AppConfig.isSafeApplyUrl(applyUrl),
           isOpen: _isOpen,
@@ -337,14 +332,15 @@ class _JobEditorBodyState extends ConsumerState<_JobEditorBody> {
             TextField(
               controller: _summaryCtrl,
               maxLines: 3,
-              decoration: const InputDecoration(labelText: 'Role Summary *'),
+              decoration: const InputDecoration(labelText: 'Introduction (optional)'),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: _bulletsCtrl,
-              maxLines: 3,
+              onTapOutside:(_)=>FocusScope.of(context).unfocus(),
+              maxLines: 8,
               decoration: const InputDecoration(
-                labelText: 'Key Responsibilities (one per line)',
+                labelText: 'Sections · start each heading with ## ',
               ),
             ),
             const SizedBox(height: 10),

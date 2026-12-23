@@ -36,6 +36,7 @@ class DemoAuthAdapter implements AuthServiceAdapter {
 
   @override
   Future<AuthSessionResult> signInWithAdminEmail({
+    String? authenticatorCode,
     required String email,
     required String password,
   }) async {

@@ -1,3 +1,4 @@
+import 'package:url_launcher/url_launcher.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/voltare_providers.dart';
@@ -143,7 +144,7 @@ class _PortalState extends ConsumerState<PortalPanel> {
                                         subtitle: Text(item['body'],
                                             maxLines: 3,
                                             overflow: TextOverflow.ellipsis),
-                                        trailing: widget.manage
+                                        trailing: widget.manage && item["external"]!=true
                                             ? IconButton(
                                                 icon: const Icon(
                                                     Icons.delete_outline),
@@ -154,7 +155,7 @@ class _PortalState extends ConsumerState<PortalPanel> {
                                                         '/api/admin/blogs/${item["id"]}',
                                                         {}))
                                             : null,
-                                        onTap: () => showDialog(
+                                        onTap:item['url']!=null?()=>launchUrl(Uri.parse(item['url']),mode:LaunchMode.externalApplication):() => showDialog(
                                             context: context,
                                             builder: (_) => AlertDialog(
                                                 scrollable: true,

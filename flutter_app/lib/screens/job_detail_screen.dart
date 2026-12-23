@@ -316,15 +316,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
                               padding: EdgeInsets.symmetric(vertical: 18),
                               child: Divider(),
                             ),
-                            Text(
-                              'About the Role',
-                              style: VoltareTheme.bodySans(
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
+                            if(job.summary.trim().isNotEmpty)Text(
                               job.summary,
                               style: VoltareTheme.bodySans(
                                 fontSize: 13.5,

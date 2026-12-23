@@ -26,9 +26,10 @@ const jobsQuerySchema = z.object({
 });
 
 const sectionSchema = z.object({
-  title: z.string().max(120),
-  bullets: z.array(z.string().max(1000)).max(50),
-});
+  title: z.string().max(120).optional(),
+  heading: z.string().max(120).optional(),
+  bullets: z.array(z.string().max(5000)).max(100),
+}).transform(s=>({title:s.heading??s.title??'',bullets:s.bullets}));
 
 const createJobSchema = z.object({
   jobId: z.string().trim().min(1).max(80).optional(),

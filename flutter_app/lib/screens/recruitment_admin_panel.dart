@@ -181,6 +181,23 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
         if (report != null)
           for (final field in report.entries)
             if (field.value != null) Text('${field.key}: ${field.value}'),
+        if(report!=null)...[
+          for(final note in _vci?['notes']??[])ExpansionTile(title:Text('Internal notes · ${note["role"]}'),children:[
+            for(final key in ['remarks','application','feedback'])if(note[key]!=null)SelectableText(note[key].toString())]),
+          OutlinedButton(onPressed:_working?null:()async{
+            final uid=Uri.encodeComponent(_uid.text.trim());
+            final values=<String,String>{for(final key in ['remarks','strengths','improvements'])key:_vci?['feedback']?[key]??''};
+            final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+              scrollable:true,title:const Text('Feedback visible with released VCI'),
+              content:Column(children:[for(final key in values.keys)TextFormField(initialValue:values[key],
+                onChanged:(text)=>values[key]=text,maxLines:3,maxLength:1500,decoration:InputDecoration(labelText:key))]),
+              actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Approve feedback'))]));
+            if(confirmed==true&&mounted){await _action(()async{
+              await _api.put('/api/admin/candidates/$uid/feedback',data:values);
+              await _readVci();
+            },reload:false);}
+          },child:const Text('Edit candidate feedback')),
+        ],
         if(released&&report!=null)TextButton(onPressed:_working?null:()async{
           final uid=Uri.encodeComponent(_uid.text.trim());
           final date=await showDatePicker(context:context,firstDate:DateTime(2000),lastDate:DateTime.now());

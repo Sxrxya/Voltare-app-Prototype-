@@ -1,6 +1,6 @@
 const {getFirebaseAdmin}=require('../middleware/auth');
 const {queryRecords,getRecord}=require('./teable/teableService');
-const {table,candidateField:f,fieldIds,exact,resolveCandidate}=require('./recruitment');
+const {table,candidateField:f,fieldIds,exact,resolveCandidate,sameOwner}=require('./recruitment');
 const {documentKey,workflowError}=require('./operationGuard');
 const {config}=require('../config/env');
 const conflict=()=>workflowError(409,'ID_REVIEW','Candidate ID needs administrative review.');
@@ -8,7 +8,7 @@ function formula({year,type,cycle,degree,specialization,roll}){
   return [year,type,cycle||'NA',degree||'NA',specialization||'NA',roll.trim().toUpperCase().slice(-4)].join('-');
 }
 async function matches(id){
- return (await queryRecords(table.candidates,{...fieldIds,filter:exact(f.uniqueId,id),take:2,forceRefresh:true})).records;
+ return (await queryRecords(table.candidates,{...fieldIds,filter:exact(f.uniqueId,id),take:100,forceRefresh:true})).records;
 }
 async function assignIdentity(user,approved){
  const db=getFirebaseAdmin().firestore();
@@ -38,7 +38,7 @@ async function assignIdentity(user,approved){
  }
  if(!id||id.endsWith('-')||id.startsWith('-')||id.includes('--')||candidate.fields[f.uniqueId]!==id)throw conflict();
  const rows=await matches(id);
- if(rows.length!==1||rows[0].id!==candidate.id)throw conflict();
+ if(!sameOwner(rows,candidate))throw conflict();
  await db.runTransaction(async tx=>{
    const current=(await tx.get(ref)).data();
    if(current?.role!=='candidate'||(current.candidateUniqueId&&current.candidateUniqueId!==id))throw conflict();

@@ -124,13 +124,32 @@ async function getUserReport(uid) {
   const candidate = bound ? await getRecord(table.candidates, bound.candidateId, fieldIds) : null;
   const matches = candidate && owner.emailVerified && owner.email &&
     String(candidate.fields[candidateField.email] || '').trim().toLowerCase() === owner.email.trim().toLowerCase();
-  return { account, report: matches ? await getCandidateReport(candidate) : null };
+  return { account, candidate: matches?candidate:null, report: matches ? await getCandidateReport(candidate) : null };
 }
 
 router.get('/admin/candidates/:uid/vci', ...adminOnly, handle(async (req, res) => {
   const uid = z.string().min(1).max(128).parse(req.params.uid);
-  const { account, report } = await getUserReport(uid);
-  return res.json({ released: account.fields.has_completed_vci === true, report: report?.fields || null });
+  const {account,report,candidate}=await getUserReport(uid);
+  const notes=report?(await getCandidateApplications(candidate)).map(({fields:f})=>({
+    role:f[appField.role]?.title||'',remarks:f.fldkzG5CcaMYAGRWGhu,
+    application:f.fldLGesjWSXcVoAvu2b,feedback:f.fldcdkYZEtWwvqZwxLE,
+  })).filter(n=>n.remarks||n.application||n.feedback):[];
+  const stored=(await getFirebaseAdmin().firestore().collection('candidateFeedback').doc(uid).get()).data();
+  return res.json({released:account.fields.has_completed_vci===true,report:report?.fields||null,
+    notes,feedback:stored&&stored.reportId===report?.id?stored.content:null});
+}));
+
+router.put('/admin/candidates/:uid/feedback',...adminOnly,handle(async(req,res)=>{
+  const uid=z.string().regex(/^[a-zA-Z0-9_-]+$/).parse(req.params.uid);
+  const text=z.string().trim().max(1500);
+  const content=z.object({remarks:text,strengths:text,improvements:text}).strict().parse(req.body);
+  const {report}=await getUserReport(uid);
+  if(!report)throw workflowError(409,'NO_REPORT','A verified VCI report is required.');
+  await getFirebaseAdmin().firestore().collection('candidateFeedback').doc(uid).set({
+    content,reportId:report.id,approvedBy:req.user.uid,updatedAt:new Date().toISOString()
+  });
+  await audit(req,'candidate_feedback_approved',uid);
+  return res.json({saved:true});
 }));
 
 router.patch('/admin/candidates/:uid/vci', ...adminOnly, handle(async (req, res) => {

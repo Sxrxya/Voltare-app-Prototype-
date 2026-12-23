@@ -36,7 +36,7 @@ function createApp() {
         if (!origin || config.allowedOrigins.includes(origin)) {
           return callback(null, true);
         }
-        return callback(new Error('Origin not allowed by CORS'));
+        return callback(Object.assign(new Error('Origin not allowed by CORS'),{statusCode:403,publicCode:'ORIGIN_DENIED'}));
       },
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
       allowedHeaders: [

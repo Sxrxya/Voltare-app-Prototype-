@@ -19,18 +19,14 @@ const run = fn=>async(req,res,next)=>{
   }
 };
 const deny=()=>{throw workflowError(403,'DENIED','Access unavailable.');};
-router.get('/blogs',requireFirebaseAuth,run(async()=>{
-  const posts=await db().collection('careerBlogs').orderBy('createdAt','desc').limit(50).get();
-  return {items:posts.docs.map(doc=>({id:doc.id,...doc.data()}))};
-}));
+const blogs=require('../services/blogs');
+router.get('/blogs',requireFirebaseAuth,run(()=>blogs.list()));
 router.post('/admin/blogs',...admin,run(async req=>{
   const post=z.object({title:z.string().trim().min(1).max(140),body:z.string().trim().min(1).max(12000)}).parse(req.body);
-  const doc=await db().collection('careerBlogs').add({...post,createdAt:new Date().toISOString()});
-  return {id:doc.id};
+  return blogs.publish(post,req.user);
 }));
 router.delete('/admin/blogs/:id',...admin,run(async req=>{
-  await db().collection('careerBlogs').doc(uid.parse(req.params.id)).delete();
-  return {removed:true};
+  return blogs.remove(uid.parse(req.params.id),req.user);
 }));
 router.post('/vci/review',requireFirebaseAuth,run(async req=>{
   if(req.user.role!=='candidate') deny();

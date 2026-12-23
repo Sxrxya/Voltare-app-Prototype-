@@ -218,7 +218,7 @@ class JobDescriptionSection {
 
   factory JobDescriptionSection.fromJson(Map<String, dynamic> json) {
     return JobDescriptionSection(
-      heading: json['heading'] as String? ?? 'Details',
+      heading: json['heading'] as String? ?? json['title'] as String? ?? 'Details',
       paragraphs: (json['paragraphs'] as List<dynamic>? ?? [])
           .map((e) => e.toString())
           .toList(),

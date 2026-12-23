@@ -589,11 +589,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 .toLowerCase()
                 .contains(query);
           }).toList();
-          if (colleges.isEmpty) {
-            return const _EmptyPanel(
-              message: 'No college registrations match this search.',
-            );
-          }
+
           return ListView(
             padding: const EdgeInsets.all(22),
             children: [
@@ -606,6 +602,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 ),
               ),
               const SizedBox(height: 14),
+              if(colleges.isEmpty)const Text('No matching registrations.'),
               ...colleges.map(
                 (college) => Column(children:[
                   _CollegeCard(college:college,onSetApproval:_setCollegeApproval),

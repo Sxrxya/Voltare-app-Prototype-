@@ -179,6 +179,7 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
 
   @override
   Future<AuthSessionResult> signInWithAdminEmail({
+    String? authenticatorCode,
     required String email,
     required String password,
   }) async {
@@ -191,11 +192,15 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     }
 
     try {
-      final credential =
-          await fb_auth.FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: email.trim(),
-        password: password,
-      );
+      late final fb_auth.UserCredential credential;
+      try{
+        credential=await fb_auth.FirebaseAuth.instance.signInWithEmailAndPassword(email:email.trim(),password:password);
+      }on fb_auth.FirebaseAuthMultiFactorException catch(challenge){
+        final factors=challenge.resolver.hints.where((hint)=>hint.factorId=='totp');
+        if(factors.isEmpty||authenticatorCode==null||authenticatorCode.isEmpty)rethrow;
+        final assertion=await fb_auth.TotpMultiFactorGenerator.getAssertionForSignIn(factors.first.uid,authenticatorCode);
+        credential=await challenge.resolver.resolveSignIn(assertion);
+      }
       final fbUser = credential.user;
       if (fbUser == null) {
         throw AppSessionException('Firebase sign-in returned no user.');
