@@ -97,6 +97,6 @@ test('mapJobRecordToWixFields preserves system fields and formats rich text JD',
   assert.equal(wixFields._slug, undefined);
   assert.equal(wixFields._pageLink_711mv4f, undefined);
   assert.equal(wixFields.job_title, 'Backend Engineer');
-  assert.ok(wixFields.full_jd_display.includes('RESPONSIBILITIES'));
+  assert.equal(parseRichTextJd(wixFields.full_jd_display).sections[0].title,'Responsibilities');
   assert.ok(wixFields.full_jd_display.includes('- Design REST services'));
 });

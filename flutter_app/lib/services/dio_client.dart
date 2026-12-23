@@ -13,7 +13,7 @@ class VoltareDioClient {
                 ? AppConfig.apiBaseUrl.replaceAll(RegExp(r'/$'), '')
                 : 'http://localhost:3000',
             connectTimeout: const Duration(seconds: 10),
-            receiveTimeout: const Duration(seconds: 15),
+            receiveTimeout: const Duration(seconds: 75),
             headers: const {'Content-Type': 'application/json'},
           ),
         ) {

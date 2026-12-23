@@ -267,6 +267,10 @@ router.post('/profile/bootstrap', requireFirebaseAuth, async (req, res, next) =>
     }
     if (role === 'candidate') {
       const account = await ensureTeableAccount(req.user, savedProfile);
+      if(req.user.emailVerified && req.user.role==='candidate'){
+        try {await require('../services/identity').assignIdentity(req.user);}
+        catch(error){console.warn('Identity pending',error.publicCode||'LOOKUP_FAILED');}
+      }
       return res.json({ user: mapTeableAccountToAuthUser(account, req.user) });
     }
     return res.status(200).json({

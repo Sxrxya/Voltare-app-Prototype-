@@ -13,6 +13,10 @@ import 'notifications_sheet.dart';
 import 'vci_report_view.dart';
 
 /// Max resume size accepted by the backend (`POST /api/resumes/upload`).
+final _identityProvider=FutureProvider.autoDispose.family<String?,String>((ref,uid)async{
+ final response=await ref.watch(dioClientProvider).raw.get<Map>('/api/candidate-id');
+ return response.data?['id'] as String?;
+});
 const int _maxResumeBytes = 5 * 1024 * 1024;
 
 void _showSnack(BuildContext context, String message, {SnackBarAction? action}) {
@@ -310,6 +314,10 @@ class _CandidateProfileScreenState
         child: ListView(
           padding: const EdgeInsets.only(bottom: 24),
           children: [
+            if(!AppConfig.demoMode)Center(child:ref.watch(_identityProvider(user.id)).when(
+              data:(id)=>SelectableText(id==null?'Candidate ID pending verification':'Candidate ID · $id'),
+              loading:()=>const LinearProgressIndicator(),
+              error:(_,__)=>TextButton(onPressed:()=>ref.invalidate(_identityProvider(user.id)),child:const Text('Retry candidate ID')))),
             _ProfileHeader(
               user: user,
               photoBusy: _photoBusy,

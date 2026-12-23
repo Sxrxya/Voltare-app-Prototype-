@@ -806,7 +806,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   });
                 },
               ),
-              ChoiceChip(
+              if(AppConfig.demoMode)ChoiceChip(
                 label: const Text('Phone OTP'),
                 selected: _signInMethod == _SignInMethod.otp,
                 onSelected: (_) {

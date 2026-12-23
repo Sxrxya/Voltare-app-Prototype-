@@ -1,3 +1,4 @@
+import 'portal_panels.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -17,6 +18,8 @@ enum _AdminSection {
   recruiters('Recruiters', Icons.business_center_outlined),
   colleges('College Approvals', Icons.account_balance_outlined),
   jobs('Manage Jobs', Icons.work_outline_rounded),
+  blogs('Blogs', Icons.article_outlined),
+  reviews('VCI reviews', Icons.rate_review_outlined),
   recruitment('Recruitment', Icons.assignment_outlined),
   settings('Admin Settings', Icons.settings_outlined);
 
@@ -239,7 +242,14 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     if (!confirmed) return;
 
     try {
-      await _service.setCollegeApproval(college.id, status);
+      String? reason;
+      if(!approved){
+        if(!mounted)return;
+        String input='';
+        reason=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Reason for rejection'),content:TextField(maxLength:500,onChanged:(v)=>input=v.trim()),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,input),child:const Text('Submit reason'))]));
+        if(reason==null||reason.isEmpty)return;
+      }
+      await _service.setCollegeApproval(college.id, status,reason:reason);
       if (mounted) {
         _showMessage(approved ? 'College approved.' : 'College rejected.');
         _refreshAfterMutation();
@@ -363,6 +373,10 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
         return _collegeContent();
       case _AdminSection.jobs:
         return _jobsContent();
+      case _AdminSection.blogs:
+        return ListView(padding:const EdgeInsets.all(20),children:const [PortalPanel('blogs',manage:true)]);
+      case _AdminSection.reviews:
+        return ListView(padding:const EdgeInsets.all(20),children:const [PortalPanel('admin/reviews')]);
       case _AdminSection.recruitment:
         return const RecruitmentAdminPanel();
       case _AdminSection.settings:
@@ -575,11 +589,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 .toLowerCase()
                 .contains(query);
           }).toList();
-          if (colleges.isEmpty) {
-            return const _EmptyPanel(
-              message: 'No college registrations match this search.',
-            );
-          }
+
           return ListView(
             padding: const EdgeInsets.all(22),
             children: [
@@ -592,11 +602,12 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 ),
               ),
               const SizedBox(height: 14),
+              if(colleges.isEmpty)const Text('No matching registrations.'),
               ...colleges.map(
-                (college) => _CollegeCard(
-                  college: college,
-                  onSetApproval: _setCollegeApproval,
-                ),
+                (college) => Column(children:[
+                  _CollegeCard(college:college,onSetApproval:_setCollegeApproval),
+                  if(college.collegeApprovalStatus=='approved')TextButton(onPressed:()=>showDialog(context:context,builder:(_)=>AlertDialog(title:Text(college.collegeName),content:SizedBox(width:520,child:SingleChildScrollView(child:PortalPanel('admin/colleges/${college.id}/students',college:college.id))))),child:const Text('View students')),
+                ]),
               ),
             ],
           );
@@ -640,6 +651,14 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               ...jobs.map(
                 (job) => Card(
                   child: ListTile(
+                    leading: IconButton(tooltip:'Delete from Wix',icon:const Icon(Icons.delete_outline),onPressed:()async{
+                      final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:Text('Delete ${job.jobTitle} from Wix CMS?'),content:Text(job.companyName),actions:[
+                        TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),
+                        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Delete from Wix'))]));
+                      if(yes!=true||!mounted)return;
+                      try{await ref.read(dioClientProvider).raw.delete('/api/admin/jobs/${Uri.encodeComponent(job.wixRecordId)}');
+                      if(mounted)_refreshAll();}catch(_){if(mounted)_showMessage('Could not confirm deletion. Refresh jobs.');}
+                    }),
                     title: Text(job.jobTitle),
                     subtitle: Text(
                       [

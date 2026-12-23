@@ -70,10 +70,10 @@ class AdminService {
     );
   }
 
-  Future<void> setCollegeApproval(String uid, String status) async {
+  Future<void> setCollegeApproval(String uid, String status,{String? reason}) async {
     await _dioClient.raw.patch<Map<String, dynamic>>(
       '/api/admin/colleges/${Uri.encodeComponent(uid)}/approval',
-      data: {'status': status},
+      data: {'status': status,if(reason!=null)'reason':reason},
     );
   }
 

@@ -16,14 +16,16 @@ const config = {
   wixSiteId: (process.env.WIX_SITE_ID || '').trim(),
   wixCollection: (process.env.WIX_COLLECTION || 'Jobswebsite').trim(),
   firebaseProjectId: (process.env.FIREBASE_PROJECT_ID || '').trim(),
-  allowedOrigins: (process.env.ALLOWED_ORIGINS || 'http://localhost:3000')
+  allowedOrigins: [...new Set([
+    ...(process.env.FIREBASE_PROJECT_ID?.trim()==='voltare-app' ? ['https://voltare-app.web.app','https://voltare-app.firebaseapp.com'] : []),
+    ...(process.env.ALLOWED_ORIGINS || 'http://localhost:3000')
     .split(',')
     .map((s) => s.trim())
-    .filter(Boolean),
+    .filter(Boolean)])],
   adminEmails: parseCsvList(process.env.ADMIN_EMAILS),
   adminUids: (process.env.ADMIN_UIDS || '').split(',').map((uid) => uid.trim()).filter(Boolean),
   recruiterEmails: parseCsvList(process.env.RECRUITER_EMAILS),
-  collegeAllowedDomains: parseCsvList(process.env.COLLEGE_ALLOWED_DOMAINS),
+  collegeAllowedDomains: parseCsvList(process.env.COLLEGE_ALLOWED_DOMAINS || 'ac.in,edu.in,edu'),
   profileCollection:
     (process.env.FIREBASE_PROFILE_COLLECTION || 'userProfiles').trim() ||
     'userProfiles',

@@ -36,7 +36,7 @@ function createApp() {
         if (!origin || config.allowedOrigins.includes(origin)) {
           return callback(null, true);
         }
-        return callback(new Error('Origin not allowed by CORS'));
+        return callback(Object.assign(new Error('Origin not allowed by CORS'),{statusCode:403,publicCode:'ORIGIN_DENIED'}));
       },
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
       allowedHeaders: [
@@ -82,6 +82,7 @@ function createApp() {
   });
 
   app.use('/api/auth', authRateLimiter);
+  app.use('/api', require('./routes/portal'));
   app.use('/api', jobsRouter);
   app.use('/api', profileRouter);
   app.use('/api', applicationsRouter);
@@ -124,7 +125,7 @@ if (require.main === module) {
   const app = createApp();
   const server = app.listen(config.port, '0.0.0.0', () => {
     console.log(
-      `[VOLTARE-BACKEND] Listening on 0.0.0.0:${config.port} (collection=${config.wixCollection}, Wix writes=disabled)`
+      `[VOLTARE-BACKEND] Listening on 0.0.0.0:${config.port} (collection=${config.wixCollection}, Wix writes=admin)`
     );
   });
   server.requestTimeout = 30000;

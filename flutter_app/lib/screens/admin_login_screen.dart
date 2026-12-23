@@ -18,12 +18,14 @@ class AdminLoginScreen extends ConsumerStatefulWidget {
 class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _authenticator=TextEditingController();
   bool _obscurePassword = true;
 
   @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
+    _authenticator.dispose();
     super.dispose();
   }
 
@@ -31,6 +33,7 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
     final success = await ref.read(authProvider.notifier).signInAsAdmin(
           _emailController.text.trim(),
           _passwordController.text,
+          authenticatorCode:_authenticator.text.trim(),
         );
     if (success && mounted) context.go('/admin');
   }
@@ -113,6 +116,9 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                           ),
                           onSubmitted: (_) => _signIn(),
                         ),
+                        const SizedBox(height:14),
+                        TextField(controller:_authenticator,keyboardType:TextInputType.number,autofillHints:const [AutofillHints.oneTimeCode],
+                          decoration:const InputDecoration(labelText:'Authenticator code (if enrolled)',prefixIcon:Icon(Icons.shield_outlined)),onSubmitted:(_)=>_signIn()),
                         if (auth.error != null) ...[
                           const SizedBox(height: 12),
                           _AdminNotice(message: auth.error!),

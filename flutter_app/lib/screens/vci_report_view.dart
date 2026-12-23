@@ -1,3 +1,4 @@
+import 'competency_chart.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/config/app_config.dart';
@@ -35,24 +36,32 @@ class VciReportView extends ConsumerWidget {
                   : 'Your report is currently unavailable.')],
             );
           }
-          const scores = [
-            'Final Score', 'Overall Score', 'Interview Total', 'Screening Total',
-            'Assessment Score (Max 40)', 'Leadership', 'Professionalism',
-            'Aptitude', 'Reasoning', 'Communication', 'Skills', 'Role Fit',
-            'Academic', 'Experience', 'Projects',
-          ];
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              _VciCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const _VciSectionHeader('VCI REPORT'),
-                Text(user.fullName),
-                if (report['Report Status'] is String) Text(report['Report Status'] as String),
-                for (final label in scores)
-                  if (report[label] is num) _VciMetaRow(label, '${report[label]}'),
-              ])),
-            ],
-          );
+          final scores=report['scores'] as Map;
+          final date=DateTime.tryParse(value['reviewAfter']??'');
+          return RefreshIndicator(onRefresh:()async{ref.invalidate(liveVciProvider(user.id));await ref.read(liveVciProvider(user.id).future);},child:ListView(
+            physics:const AlwaysScrollableScrollPhysics(),
+            padding:const EdgeInsets.all(16),children:[
+             _VciCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              const _VciSectionHeader('CANDIDATE PERFORMANCE'),
+              Text(user.fullName),SelectableText(value['candidateId']??''),
+              Text([user.collegeName,user.department,user.degree].whereType<String>().join(' · ')),
+              for(final item in const {'assessment':'Assessment / 40','weightedMatrix':'Screening & interview / 60','final':'Final / 100','core':'Behaviour / 50','test':'Scaled assessment / 50','aggregate':'Report aggregate / 100','composite':'Profile / 100'}.entries)
+                _VciMetaRow(item.value, (report[item.key] as num?)?.toStringAsFixed(2)??'—'),
+             ])),
+             CompetencyChart('Behavioural competencies',const ['Professionalism','Communication','Reasoning','Aptitude','Leadership'],scores),
+             CompetencyChart('Profile competencies',const ['Skills','Academic','Projects','Experience','Role Fit'],scores,scale:2),
+             for(final section in const {'remarks':'Evaluator remarks','strengths':'Strengths','improvements':'Areas for improvement'}.entries)
+               if((value['feedback']?[section.key]??'').toString().trim().isNotEmpty)
+                 _VciCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                   _VciSectionHeader(section.value),Text(value['feedback'][section.key])])),
+             if(value['requested']==true)const Text('Review requested')
+             else if(date!=null && !date.isAfter(DateTime.now())) FilledButton(onPressed:()async{
+               try{await ref.read(dioClientProvider).raw.post('/api/vci/review');
+               if(context.mounted)ref.invalidate(liveVciProvider(user.id));}
+               catch(_){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Review request failed. Refresh and retry.')));}
+             },child:const Text('Request VCI review'))
+             else Text(date==null?'Review date awaiting confirmation':'Review available ${date.toLocal().toString().split(" ").first}')
+            ]));
         },
       );
     }

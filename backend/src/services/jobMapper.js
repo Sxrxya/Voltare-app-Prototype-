@@ -39,7 +39,8 @@ function parseRichTextJd(rawHtml) {
   const normalized = rawHtml
     .replace(/<\s*br\s*\/?\s*>/gi, '\n')
     .replace(/<\/(p|div|li|h[1-6]|tr)>/gi, '\n')
-    .replace(/<li[^>]*>/gi, '\n- ');
+    .replace(/<li\b[^>]*>/gi, '\n- ')
+    .replace(/<(?:strong|b|h[1-6])\b[^>]*>([^<>]{2,80})<\/(?:strong|b|h[1-6])>\s*(?=\n|$)/gi, (_, label) => label.trim().replace(/:$/, '') + ':');
 
   const lines = normalized
     .split('\n')
@@ -87,14 +88,7 @@ function parseRichTextJd(rawHtml) {
     summary = sections[0].bullets.slice(0, 2).join(' ');
   }
 
-  if (introParagraphs.length > 0 && sections.length === 0) {
-    sections.push({
-      title: 'Role Overview',
-      bullets: introParagraphs,
-    });
-  }
-
-  return { summary, sections };
+  return { summary, sections, intro: introParagraphs.join('\n\n') };
 }
 
 function extractIsoDate(value) {
@@ -129,7 +123,7 @@ function isSafeApplyUrl(raw) {
 function mapWixItemToJobRecord(item) {
   const wixRecordId = String(item._id || '');
   const applyLink = String(item.applyLink || '').trim();
-  const { summary, sections } = parseRichTextJd(item.full_jd_display);
+  const { summary, sections, intro } = parseRichTextJd(item.full_jd_display);
 
   return {
     wixRecordId,
@@ -141,8 +135,8 @@ function mapWixItemToJobRecord(item) {
     jobType: String(item.job_type || '').trim(),
     compensation: '',
     experience: '',
-    summary,
-    sections,
+    summary: intro ?? summary,
+    sections: sections.map(section=>({...section,heading:section.title})),
     applyLink,
     isApplyLinkValid: isSafeApplyUrl(applyLink),
     isOpen: true,
@@ -175,7 +169,7 @@ function buildRichTextJdHtml({ summary = '', sections = [] }) {
     const bullets = Array.isArray(sec.bullets) ? sec.bullets : [];
     if (title) {
       blocks.push('<p class="font_7"><br></p>');
-      blocks.push(`<p class="font_7">${escapeHtml(title.toUpperCase())}</p>`);
+      blocks.push(`<p class="font_7"><strong>${escapeHtml(title)}:</strong></p>`);
     }
     for (const b of bullets) {
       const clean = String(b || '').trim();

@@ -88,6 +88,7 @@ abstract class AuthServiceAdapter {
   });
 
   Future<AuthSessionResult> signInWithAdminEmail({
+    String? authenticatorCode,
     required String email,
     required String password,
   });

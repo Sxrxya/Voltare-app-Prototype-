@@ -365,7 +365,11 @@ void main() {
         expect(find.textContaining('vitae.voltare.in'), findsNothing);
         expect(find.text('New Jobs'), findsOneWidget);
         expect(find.text('Applications'), findsOneWidget);
+        await tester.drag(find.byType(ListView).first, const Offset(0,-360));
+        await tester.pumpAndSettle();
         expect(find.text('Latest Jobs'), findsOneWidget);
+        await tester.drag(find.byType(ListView).first, const Offset(0,360));
+        await tester.pumpAndSettle();
         expect(find.text('DEMO MODE'), findsNothing);
 
         // Navigate to Jobs tab, then VCI tab, then Applications tab
