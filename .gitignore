@@ -9,7 +9,8 @@ coverage/
 !backend/.env.example
 !flutter_app/.env.example
 *service-account*.json
-firebase-adminsdk*.json
+serviceAccountKey.json
+*firebase-adminsdk*.json
 google-services.json
 GoogleService-Info.plist
 key.properties
