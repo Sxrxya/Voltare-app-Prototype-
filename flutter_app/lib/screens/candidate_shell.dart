@@ -117,6 +117,8 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
         final res = await context.push<String>('/candidate/profile');
         if (res == 'go_applications' && mounted) {
           await _openApplications(myApps);
+        } else if (res == 'go_vci' && mounted) {
+          setState(() => _tabIndex = 2);
         }
       },
       onNavigateRoute: (route) {
