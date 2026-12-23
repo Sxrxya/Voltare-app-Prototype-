@@ -12,7 +12,9 @@ class VoltareDioClient {
             baseUrl: AppConfig.hasBackendUrl
                 ? AppConfig.apiBaseUrl.replaceAll(RegExp(r'/$'), '')
                 : 'http://localhost:3000',
-            connectTimeout: const Duration(seconds: 10),
+            // Allow slower mobile networks time to establish the HTTPS connection.
+            connectTimeout: const Duration(seconds: 30),
+            sendTimeout: const Duration(seconds: 75),
             receiveTimeout: const Duration(seconds: 75),
             headers: const {'Content-Type': 'application/json'},
           ),
