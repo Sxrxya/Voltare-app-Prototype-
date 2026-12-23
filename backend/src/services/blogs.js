@@ -44,7 +44,7 @@ async function list(){
  const id=await table();
  const [legacy,external,records]=await Promise.all([
    posts().orderBy('createdAt','desc').limit(50).get(),articles(),
-   id?fetchAllRecords(id,{viewId,forceRefresh:true}):[]
+   id?fetchAllRecords(id,{viewId,pageSize:100,forceRefresh:true}):[]
  ]);
  const local=records.filter(x=>x.fields.Published===true&&x.fields.Label)
  .sort((a,b)=>String(b.fields['Published At']).localeCompare(String(a.fields['Published At'])))
