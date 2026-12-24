@@ -379,7 +379,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
                     ),
                   ),
                 ),
-                if (user != null)
+                if (user != null && user.role!=UserRole.college)
                   SafeArea(
                     top: false,
                     child: Container(
@@ -439,7 +439,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
       );
     }
 
-    if (!job.isOpen) {
+    if (!job.isOpen || !job.canApply) {
       return const VoltareCard(
         padding: EdgeInsets.all(14),
         child: Row(
@@ -447,7 +447,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
             Icon(Icons.lock_outline_rounded, color: VoltareColors.danger),
             SizedBox(width: 10),
             Expanded(
-              child: Text('Applications for this role are currently closed.'),
+              child: Text('Applications are currently unavailable for this listing.'),
             ),
           ],
         ),

@@ -106,7 +106,10 @@ async function submit(req, data, choices) {
     if (selection.primary.status === 'wix_not_found') {
       throw workflowError(404, 'WIX_JOB_NOT_FOUND', 'Refresh Jobs and select an existing listing.');
     }
-    if (!current && selection.primary.status === 'matched' && selection.primary.roleId !== choices[0].roleId) {
+    if (selection.primary.status !== 'matched') {
+      throw workflowError(409,'ROLE_UNAVAILABLE','This listing is currently unavailable for applications.');
+    }
+    if (selection.primary.status === 'matched' && selection.primary.roleId !== choices[0].roleId) {
       throw workflowError(409, 'PRIMARY_ROLE_CHANGED', 'Refresh roles to select the current role for this Wix job.');
     }
 
@@ -162,13 +165,20 @@ async function submit(req, data, choices) {
             result = { status: 'already_applied' };
           } else {
             if (!savedResume) {
-              file ||= await resumeFile(data.resume, req.user);
-              for (const field of [candidateField.roll, candidateField.degree]) {
-                const value = candidate.fields[field];
-                if (value && value !== fields[field]) {
-                  throw workflowError(409, 'CANDIDATE_DETAILS_CONFLICT', 'Contact recruitment to correct the registration number or degree on your existing candidate record.');
-                }
+              const {degreeCode} = require('../services/identity');
+              const existingDegree = degreeCode(candidate.fields[candidateField.degree]);
+              const existingRoll = String(candidate.fields[candidateField.roll] || '').trim().toUpperCase();
+              const independent = candidate.fields.fldH3OH8JVWagOFTK8y === 'IND';
+              const mismatch = !independent && existingRoll && existingRoll !== data.registrationNumber.trim().toUpperCase();
+              if (mismatch || (existingDegree && existingDegree !== 'NA' && existingDegree !== degreeCode(data.degree))) {
+                throw workflowError(409,'CANDIDATE_DETAILS_CONFLICT', 'Request a correction in Profile for your ' + (mismatch ? 'registration number.' : 'degree.'));
               }
+              if (independent) {
+                await db.collection('candidateRegistrations').doc(req.user.uid).set({
+                  registrationNumber:data.registrationNumber,degree:data.degree,submissionId:data.submissionId
+                },{merge:true});
+              }
+              file ||= await resumeFile(data.resume, req.user);
               delete fields[candidateField.roll];
               delete fields[candidateField.degree];
               await updateRecord(table.candidates, candidate.id, fields, { ...fieldIds, typecast: false, actor: req.user });

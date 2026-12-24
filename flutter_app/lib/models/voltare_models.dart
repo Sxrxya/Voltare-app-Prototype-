@@ -244,6 +244,7 @@ class JobRecord {
     this.sections = const [],
     this.applyLink = '',
     this.isApplyLinkValid = false,
+    this.canApply = true,
     required this.isOpen,
     required this.closingDate,
     required this.postedAt,
@@ -264,6 +265,7 @@ class JobRecord {
   final List<JobDescriptionSection> sections;
   final String applyLink;
   final bool isApplyLinkValid;
+  final bool canApply;
   final bool isOpen;
   final String closingDate;
   final String postedAt;
@@ -300,6 +302,7 @@ class JobRecord {
       sections: sections ?? this.sections,
       applyLink: applyLink ?? this.applyLink,
       isApplyLinkValid: isApplyLinkValid ?? this.isApplyLinkValid,
+      canApply: canApply,
       isOpen: isOpen ?? this.isOpen,
       closingDate: closingDate ?? this.closingDate,
       postedAt: postedAt,
@@ -347,6 +350,7 @@ class JobRecord {
           .toList(),
       applyLink: json['applyLink'] as String? ?? '',
       isApplyLinkValid: json['isApplyLinkValid'] as bool? ?? false,
+      canApply: json['canApply'] as bool? ?? true,
       isOpen: json['isOpen'] as bool? ?? true,
       closingDate: json['closingDate'] as String? ?? '2027-02-28',
       postedAt: json['postedAt'] as String? ?? DateTime.now().toIso8601String(),

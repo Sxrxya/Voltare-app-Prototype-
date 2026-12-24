@@ -16,6 +16,7 @@ function getCacheEntry(key) {
 }
 
 function setCacheEntry(key, value, ttlMs = DEFAULT_CACHE_TTL_MS) {
+  if (tableCache.size >= 256) tableCache.delete(tableCache.keys().next().value);
   tableCache.set(key, { value, expiresAt: Date.now() + ttlMs });
 }
 
@@ -89,7 +90,7 @@ async function queryRecords(
     offset: data.offset || skip + records.length,
     total: typeof data.total === 'number' ? data.total : undefined,
   };
-  setCacheEntry(cacheKey, result, cacheTtlMs);
+  if (!filter && !search) setCacheEntry(cacheKey, result, cacheTtlMs);
   return result;
 }
 

@@ -69,6 +69,25 @@ router.patch('/profile', requireFirebaseAuth, async (req, res, next) => {
         ? await updateAccount(record.id, teableFields)
         : record;
 
+    const db = require('../middleware/auth').getFirebaseAdmin().firestore();
+    const ref = db.collection(config.profileCollection).doc(req.user.uid);
+    const profile = (await ref.get()).data();
+    if (profile?.role === 'candidate' && Object.keys(parsed.data).length) {
+      await ref.update(parsed.data);
+      if (req.user.emailVerified && profile.candidateRecord) {
+        const {resolveCandidate,candidateField:f,table,fieldIds}=require('../services/recruitment');
+        const candidate=await resolveCandidate(req.user);
+        if (candidate?.id===profile.candidateRecord) {
+          const patch={};
+          if (parsed.data.fullName) patch[f.name]=parsed.data.fullName;
+          if (parsed.data.collegeName!==undefined) patch[f.college]=parsed.data.collegeName;
+          if (parsed.data.department!==undefined) patch.fldlonW3XmI88nxZJlK=parsed.data.department;
+          if (/^\d{7,15}$/.test(parsed.data.phone||'')) patch[f.phone]=Number(parsed.data.phone);
+          if (Object.keys(patch).length) await require('../services/teable/teableService').updateRecord(
+            table.candidates,candidate.id,patch,{...fieldIds,typecast:false,actor:req.user});
+        }
+      }
+    }
     return res.json({
       user: mapTeableAccountToAuthUser(updated, req.user),
     });

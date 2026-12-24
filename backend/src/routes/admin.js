@@ -84,7 +84,10 @@ router.get('/admin/session', ...adminOnly, async (req, res, next) => {
 router.get('/admin/overview', ...adminOnly, async (_req, res, next) => {
   try {
     const firebaseAdmin = getFirebaseAdmin();
-    const users = await listManagedUsers({ firebaseAdmin });
+    const [users, activeJobs] = await Promise.all([
+      listManagedUsers({ firebaseAdmin }),
+      require('../services/jobAvailability').listings().then(rows=>rows.filter(job=>job.canApply).length).catch(()=>null)
+    ]);
     const colleges = users.filter((user) => user.role === 'college');
     const recentRegistrations = users
       .filter((user) => user.createdAt)
@@ -107,12 +110,12 @@ router.get('/admin/overview', ...adminOnly, async (_req, res, next) => {
         approvedColleges: colleges.filter(
           (user) => user.collegeApprovalStatus === 'approved'
         ).length,
-        activeJobs: null,
+        activeJobs,
       },
       recentRegistrations,
       recentActivity: await readActivity(firebaseAdmin),
       availability: {
-        activeJobs: 'Wix CMS writes and status schema are deferred.',
+        activeJobs: activeJobs==null?'Could not load active jobs. Refresh to retry.':'',
       },
     });
   } catch (err) {
@@ -326,26 +329,10 @@ router.delete('/admin/users/:uid', ...adminOnly, async (req, res, next) => {
       });
     }
 
-    const activityRef = await firebaseAdmin
-      .firestore()
-      .collection(ACTIVITY_COLLECTION)
-      .add({
-        adminUserId: req.user.uid,
-        action: 'account_deleted',
-        targetRecordId: req.params.uid,
-        result: 'pending',
-        createdAt: firebaseAdmin.firestore.FieldValue.serverTimestamp(),
-      });
-
-    try {
-      await firebaseAdmin.auth().deleteUser(req.params.uid);
-      if (profileSnapshot.exists) await profileRef.delete();
-      await activityRef.update({ result: 'success' });
-    } catch (err) {
-      await activityRef.update({ result: 'failed' });
-      throw err;
-    }
-
+    if (!['candidate','recruiter'].includes(role)) return res.sendStatus(403);
+    await setAccountStatusWithAudit(firebaseAdmin,{
+      adminUserId:req.user.uid,targetId:req.params.uid,role,email:authUser.email||'',status:'inactive'
+    });
     return res.status(204).end();
   } catch (err) {
     return next(err);

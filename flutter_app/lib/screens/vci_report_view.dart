@@ -1,3 +1,4 @@
+import 'vci_actions.dart';
 import 'competency_chart.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,9 +32,17 @@ class VciReportView extends ConsumerWidget {
           if (value['status'] != 'available' || report is! Map<String, dynamic>) {
             return ListView(
               padding: const EdgeInsets.all(24),
-              children: [Text(value['status'] == 'pending'
-                  ? 'Your report is pending release.'
-                  : 'Your report is currently unavailable.')],
+              children: [
+                Text('Voltare Competency Index',style:Theme.of(context).textTheme.headlineSmall),
+                const SizedBox(height:16),
+                if(value['requested']==true) Text('Assessment requested · ${value['requestStatus']??'Pending'}')
+                else if(value['status']=='pending') ...[
+                  const Text('Request an assessment or ask the team to release an existing report.'),
+                  const SizedBox(height:16),
+                  VciRequestButton(ref.read(dioClientProvider).raw,()=>ref.invalidate(liveVciProvider(user.id)),initial:true),
+                ] else const Text('Your report needs a verified match. Contact recruitment.'),
+                TextButton(onPressed:()=>ref.invalidate(liveVciProvider(user.id)),child:const Text('Refresh status'))
+              ],
             );
           }
           final scores=report['scores'] as Map;
@@ -54,12 +63,17 @@ class VciReportView extends ConsumerWidget {
                if((value['feedback']?[section.key]??'').toString().trim().isNotEmpty)
                  _VciCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                    _VciSectionHeader(section.value),Text(value['feedback'][section.key])])),
-             if(value['requested']==true)const Text('Review requested')
-             else if(date!=null && !date.isAfter(DateTime.now())) FilledButton(onPressed:()async{
-               try{await ref.read(dioClientProvider).raw.post('/api/vci/review');
-               if(context.mounted)ref.invalidate(liveVciProvider(user.id));}
-               catch(_){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Review request failed. Refresh and retry.')));}
-             },child:const Text('Request VCI review'))
+             OutlinedButton.icon(icon:const Icon(Icons.download),label:const Text('Download VCI PDF'),
+               onPressed:()=>downloadVci(context,value['candidateId'],report,value['feedback'],value['releasedAt'])),
+             for(final old in value['history'] as List? ?? [])
+               ExpansionTile(title:Text('Previous report · ${old['vciReleasedAt'].toString().split('T').first}'),
+                 children:[
+                   for(final entry in (old['report']['scores'] as Map).entries)
+                     _VciMetaRow(entry.key,'${entry.value} → ${scores[entry.key]??"—"}'),
+                   TextButton(onPressed:()=>downloadVci(context,value['candidateId'],old['report'],old['feedback'],old['vciReleasedAt']),child:const Text('Download previous PDF'))]),
+             if(value['requested']==true)Text('Review requested · ${value['requestStatus']??"Pending"}')
+             else if(date!=null && !date.isAfter(DateTime.now()))
+               VciRequestButton(ref.read(dioClientProvider).raw,()=>ref.invalidate(liveVciProvider(user.id)),initial:false)
              else Text(date==null?'Review date awaiting confirmation':'Review available ${date.toLocal().toString().split(" ").first}')
             ]));
         },

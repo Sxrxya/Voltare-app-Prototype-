@@ -1,5 +1,6 @@
 class AdminOverview {
   const AdminOverview({
+    this.activeJobs,
     required this.candidates,
     required this.recruiters,
     required this.colleges,
@@ -10,6 +11,7 @@ class AdminOverview {
     required this.availability,
   });
 
+  final int? activeJobs;
   final int candidates;
   final int recruiters;
   final int colleges;
@@ -23,6 +25,7 @@ class AdminOverview {
     final counts = json['counts'] as Map<String, dynamic>? ?? {};
     final availability = json['availability'] as Map<String, dynamic>? ?? {};
     return AdminOverview(
+      activeJobs: (counts["activeJobs"] as num?)?.toInt(),
       candidates: (counts['candidates'] as num?)?.toInt() ?? 0,
       recruiters: (counts['recruiters'] as num?)?.toInt() ?? 0,
       colleges: (counts['colleges'] as num?)?.toInt() ?? 0,
@@ -52,6 +55,7 @@ class AdminManagedUser {
     required this.createdAt,
     required this.phone,
     required this.collegeId,
+    this.candidateUniqueId='',
     required this.collegeName,
     required this.department,
     required this.graduationYear,
@@ -71,6 +75,7 @@ class AdminManagedUser {
   final String createdAt;
   final String phone;
   final String collegeId;
+  final String candidateUniqueId;
   final String collegeName;
   final String department;
   final int? graduationYear;
@@ -84,6 +89,7 @@ class AdminManagedUser {
 
   factory AdminManagedUser.fromJson(Map<String, dynamic> json) {
     return AdminManagedUser(
+      candidateUniqueId:json['candidateUniqueId'] as String? ?? '',
       id: json['id'] as String? ?? '',
       email: json['email'] as String? ?? '',
       fullName: json['fullName'] as String? ?? '',

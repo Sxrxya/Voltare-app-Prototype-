@@ -491,7 +491,7 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
                       child: Text(
-                        'Choose the open role(s) you want to apply for.',
+                        'This opening is unavailable. Refresh to check its status.',
                         style: VoltareTheme.bodySans(
                           fontSize: 12,
                           color: VoltareColors.inkSecondary,
@@ -570,7 +570,7 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
                   child: const Text('Send verification email'),
                 ),
               ElevatedButton(
-                onPressed: _loading || _submitting || _roles.isEmpty ? null : _submit,
+                onPressed: _loading || _submitting || _roles.isEmpty || _mapping!='matched' ? null : _submit,
                 style: ElevatedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 15),
                   shape: RoundedRectangleBorder(

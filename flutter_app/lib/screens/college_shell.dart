@@ -1,4 +1,4 @@
-import 'portal_panels.dart';
+import 'live_college_portal.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -316,13 +316,7 @@ class _CollegeShellState extends ConsumerState<CollegeShell> {
           : _buildPendingApprovalScreen(user);
     }
 
-    if(!AppConfig.demoMode){ return Scaffold(
-      appBar:AppBar(title:Text(user.collegeName??'College'),actions:[IconButton(icon:const Icon(Icons.logout),onPressed:()=>ref.read(authProvider.notifier).signOut())]),
-      body:ListView(padding:const EdgeInsets.all(16),children:[
-        PortalPanel('college/dashboard',key:ValueKey(user.id)),
-        Text('Current openings',style:Theme.of(context).textTheme.titleLarge),
-        for(final job in data.jobs.where((j)=>j.isOpen)) ListTile(title:Text(job.jobTitle),subtitle:Text(job.companyName)),
-      ]));}
+    if(!AppConfig.demoMode) return LiveCollegePortal(key:ValueKey(user.id),user:user,jobs:data.jobs);
     final dash = data.collegeDashboard;
     final students = data.students;
     final collegeId = user.collegeId ?? dash?.college.collegeId ?? '';

@@ -68,6 +68,26 @@ async function resolveCandidate(user, { createFields } = {}) {
     const {records}=await queryRecords(table.candidates,{
       ...fieldIds,filter:exact(candidateField.email,email),take:100,forceRefresh:true,
     });
+    if (!records.length) {
+      // Both Applications fields are lookups. Only a verified link to the master
+      // can establish ownership. Never adopt an ID from an unlinked row.
+      const apps = await queryRecords(table.applications, {
+        ...fieldIds, filter:exact('fldw3QYV88RTG7Ddl3k',email), take:100, forceRefresh:true
+      });
+      const links = new Set();
+      for (const app of apps.records) {
+        const ids = linkIds(app.fields[appField.candidate]);
+        if (ids.length!==1) throw workflowError(409,'CANDIDATE_MATCH_AMBIGUOUS','Check the website candidate link.');
+        links.add(ids[0]);
+      }
+      for (const id of links) records.push(await getRecord(table.candidates,id,fieldIds));
+      if (!records.length) {
+        const secondary = await queryRecords(table.candidates, {
+          ...fieldIds, filter:exact('fldbXnn9YAQ7pCO1G0f',email), take:1, forceRefresh:true
+        });
+        if (secondary.records.length) throw workflowError(409,'CANDIDATE_MATCH_AMBIGUOUS','Confirm your primary email with recruitment.');
+      }
+    }
     if(binding&&!records.length)throw workflowError(409,'CANDIDATE_EMAIL_CHANGED','Contact recruitment to review your email.');
     return canonicalCandidate(records,email,binding?.candidateId);
   }
@@ -102,9 +122,9 @@ function toRole(record) {
   };
 }
 
-async function loadRoles({ openOnly = true } = {}) {
+async function loadRoles({ openOnly = true, refresh = true } = {}) {
   const records = await fetchAllRecords(table.roles, {
-    ...fieldIds, pageSize: 100, forceRefresh: true,
+    ...fieldIds, pageSize: 100, forceRefresh: refresh,
     ...(openOnly ? { viewId: config.teableRolesViewId } : {}),
   });
   const roles = records.map(toRole);
@@ -135,6 +155,17 @@ async function roleSelection(wixRecordId) {
     return { roles, primary: { status: 'ineligible', jobId: primary.jobId } };
   }
   return { roles, primary };
+}
+
+async function validateLinks(row) {
+  const roles = linkIds(row.fields[appField.role]);
+  const candidates = linkIds(row.fields[appField.candidate]);
+  if (roles.length!==1 || candidates.length!==1) {
+    throw workflowError(409,'APPLICATION_LINKS_MISSING','Review the role and candidate links first.');
+  }
+  const role=toRole(await getRecord(table.roles,roles[0],fieldIds));
+  if (!role.title || !role.jobId) throw workflowError(409,'ROLE_UNAVAILABLE','Map the job before updating this application.');
+  return role;
 }
 
 async function getCandidateApplications(candidate) {
@@ -172,19 +203,21 @@ function applicationResponse(row, role, candidate, uid) {
   };
 }
 
-async function getCandidateReport(candidate, keyType = 'name') {
+async function getCandidateReport(candidate, keyType = 'name', releasedId = null) {
   const uniqueId = candidate?.fields?.[candidateField.uniqueId];
   if (!uniqueId || uniqueId.endsWith('-') || uniqueId.startsWith('-') || uniqueId.includes('--')) return null;
   const [candidates, reports] = await Promise.all([
     queryRecords(table.candidates, { ...fieldIds, filter: exact(candidateField.uniqueId, uniqueId), take: 100, forceRefresh: true }),
-    queryRecords(table.vci, { fieldKeyType: keyType, filter: exact('fldUhMjn5z6Qv7M1sLW', uniqueId), take: 2, forceRefresh: true }),
+    releasedId ? getRecord(table.vci, releasedId, {fieldKeyType:keyType}).then(row=>({records:[row]})) :
+      queryRecords(table.vci, { fieldKeyType: keyType, filter: exact('fldUhMjn5z6Qv7M1sLW', uniqueId), take: 2, forceRefresh: true }),
   ]);
   if (!sameOwner(candidates.records,candidate) || reports.records.length !== 1) return null;
+  if (String(reports.records[0].fields[keyType==='id'?'fldUhMjn5z6Qv7M1sLW':'Unique ID']||'').trim()!==uniqueId) return null;
   return reports.records[0];
 }
 
 module.exports = {
   table, roleField, candidateField, appField, fieldIds, exact, linkIds, verifiedEmail, sameOwner, canonicalCandidate,
-  resolveCandidate, toRole, loadRoles, mapPrimary, roleSelection, getCandidateApplications,
+  resolveCandidate, validateLinks, toRole, loadRoles, mapPrimary, roleSelection, getCandidateApplications,
   applicationResponse, getCandidateReport,
 };

@@ -73,7 +73,7 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
           subtitle: Text('${row['candidateEmail']}\n${row['stage']}  ${row['decision']}'),
           isThreeLine: true,
           trailing: PopupMenuButton<String>(
-            enabled: !_working,
+            enabled: !_working && row['linked']==true,
             onSelected: (option) => _action(() async {
               final id = Uri.encodeComponent(row['applicationId'] as String);
               if(option=='Confirm placement'||option=='Withdraw placement'){
@@ -128,12 +128,12 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
         ListTile(title: Text('${row['title']}'), subtitle: Text('${row['jobId'] ?? ''} · ${row['status']}')),
       const Divider(),
       const Text('Teable roles'),
-      for (final role in roles.where((role) => role['title'] != ''))
+      for (final role in roles)
         ListTile(
           title: Text('${role['title']}'),
           subtitle: Text('${role['company']} · ${role['jobId']} · ${role['status']}'),
           trailing: TextButton(
-            onPressed: _working ? null : () => _action(() async {
+            onPressed: _working || role['jobId']=='' ? null : () => _action(() async {
               final status = role['status'] == 'Open' ? 'Closed' : 'Open';
               await _api.patch('/api/admin/roles/${role['id']}/status', data: {'status': status});
             }),

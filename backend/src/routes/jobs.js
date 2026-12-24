@@ -87,8 +87,7 @@ router.get('/jobs', requireFirebaseAuth, async (req, res, next) => {
       refresh === 'true' ||
       (req.headers['cache-control'] || '').toLowerCase().includes('no-cache');
 
-    const rawItems = await queryAllJobs({ forceRefresh });
-    let mapped = rawItems.map(mapWixItemToJobRecord);
+    let mapped = await require('../services/jobAvailability').listings(forceRefresh);
 
     if (includeClosed !== 'true') {
       mapped = mapped.filter((j) => j.isOpen);
@@ -140,14 +139,21 @@ router.post(
 
       const [allRoles,jobs]=await Promise.all([require('../services/recruitment').loadRoles({openOnly:false}),queryAllJobs({forceRefresh:true})]);
       const matches=allRoles.filter(r=>r.jobId===parsed.data.jobId);
-      if(!parsed.data.jobId||matches.length!==1||matches[0].status!=='Open'||!matches[0].title||jobs.some(j=>String(j.job_id||'').trim()===parsed.data.jobId)){
+      if(!parsed.data.jobId||matches.length>1||(matches.length===1&&(!matches[0].title||matches[0].status!=='Open'))||jobs.some(j=>String(j.job_id||'').trim()===parsed.data.jobId)){
         return res.status(409).json({error:'JOB_ID_CONFLICT',message:'Choose one unused open Teable Job ID.'});
       }
       const wixFields = mapJobRecordToWixFields({
         ...parsed.data,
         jobId:parsed.data.jobId,
       });
-      const created = await insertJobItem(wixFields);
+      await require('../services/jobAvailability').syncRole(parsed.data,true,req.user,true);
+      const created = await require('../services/operationGuard').guardedCreate(
+        require('../middleware/auth').getFirebaseAdmin().firestore(),
+        require('../services/operationGuard').documentKey('wix-job',parsed.data.jobId),{
+          findExisting:async()=>{const row=(await queryAllJobs({forceRefresh:true})).find(j=>j.job_id===parsed.data.jobId);
+            return row?{...row,id:row._id}:null;},
+          create:async()=>{const row=await insertJobItem(wixFields);return {...row,id:row._id||row.id};}
+        });
       const job = mapWixItemToJobRecord(created);
 
       appendAuditLog({
@@ -189,13 +195,10 @@ router.patch(
         });
       }
 
-      if (parsed.data.isOpen === false) {
-        return res.status(409).json({
-          error: 'WIX_VISIBILITY_MANAGED_EXTERNALLY',
-          message: 'Manage listing visibility in Wix and close applications in Teable Roles.',
-        });
-      }
       const existing = await getJobItemById(wixRecordId);
+      if (parsed.data.isOpen!==undefined) {
+        await require('../services/jobAvailability').syncRole(mapWixItemToJobRecord(existing),parsed.data.isOpen,req.user);
+      }
       if(parsed.data.jobId && parsed.data.jobId!==(existing.job_id||wixRecordId))return res.status(409).json({error:'JOB_ID_IMMUTABLE'});
       delete parsed.data.jobId;
       const wixFields = mapJobRecordToWixFields(parsed.data, existing);
@@ -225,6 +228,7 @@ router.delete('/admin/jobs/:id', requireFirebaseAuth, requireAdmin, requireBrows
     const before=await getJobItemById(id);
     const db=require('../middleware/auth').getFirebaseAdmin().firestore();
     const backup=await db.collection('wixJobDeletions').add({id,before,actor:req.user.uid,at:new Date().toISOString()});
+    await require('../services/jobAvailability').syncRole(mapWixItemToJobRecord(before),false,req.user);
     await require('../services/wixClient').deleteJobItem(id);
     await backup.update({deleted:true});
     res.sendStatus(204);
