@@ -1,4 +1,3 @@
-import 'portal_panels.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../core/config/app_config.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../core/theme/voltare_theme.dart';
 import '../models/voltare_models.dart';
 import '../providers/voltare_providers.dart';
+import '../widgets/career_reads.dart';
 import '../widgets/voltare_shell_scaffold.dart';
 import '../widgets/voltare_ui.dart';
 import 'vci_report_view.dart';
@@ -131,7 +131,10 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
       },
       body: RefreshIndicator(
         onRefresh: () async {
-          if (!AppConfig.demoMode) ref.invalidate(liveVciProvider(user.id));
+          if (!AppConfig.demoMode) {
+            ref.invalidate(liveVciProvider(user.id));
+            ref.invalidate(careerReadsProvider);
+          }
           await ref.read(voltareDataProvider.notifier).refreshAll();
         },
         child: IndexedStack(
@@ -397,7 +400,10 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
                   ),
                 ),
               ),
-        if (!AppConfig.demoMode) const PortalPanel('blogs'),
+        if (!AppConfig.demoMode) ...[
+          const SizedBox(height: 8),
+          const CareerReadsPreview(),
+        ],
       ],
     );
   }
@@ -418,9 +424,8 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
       if (_typeFilter != 'All' && j.jobType != _typeFilter) return false;
       if (_exploreSearch.trim().isNotEmpty) {
         final q = _exploreSearch.trim().toLowerCase();
-        final hay =
-            '${j.jobTitle} ${j.companyName} ${j.location} ${j.domain}'
-                .toLowerCase();
+        final hay = '${j.jobTitle} ${j.companyName} ${j.location} ${j.domain}'
+            .toLowerCase();
         if (!hay.contains(q)) return false;
       }
       return true;
@@ -617,7 +622,8 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
                     if (app.applicationNumber != null)
                       Text('Application #${app.applicationNumber}'),
                     if (app.stage.isNotEmpty) Text('Stage: ${app.stage}'),
-                    if (app.decision.isNotEmpty) Text('Decision: ${app.decision}'),
+                    if (app.decision.isNotEmpty)
+                      Text('Decision: ${app.decision}'),
                     const SizedBox(height: 12),
                     const Divider(),
                     const SizedBox(height: 10),

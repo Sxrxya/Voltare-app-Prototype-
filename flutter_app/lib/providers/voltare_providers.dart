@@ -6,7 +6,9 @@ import 'package:firebase_auth/firebase_auth.dart' as firebase;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/config/app_config.dart';
 import '../data/demo_database.dart';
+import '../models/career_article.dart';
 import '../models/voltare_models.dart';
+import '../services/career_reads_service.dart';
 import '../services/fcm_notification_service.dart';
 import '../services/fcm_token_registration_client.dart';
 import '../services/admin_service.dart';
@@ -25,6 +27,11 @@ final dioClientProvider = Provider<VoltareDioClient>((ref) {
   final client = VoltareDioClient();
   ref.onDispose(client.dispose);
   return client;
+});
+
+final careerReadsProvider =
+    FutureProvider.autoDispose<List<CareerArticle>>((ref) {
+  return CareerReadsService(ref.watch(dioClientProvider)).load();
 });
 
 final adminServiceProvider = Provider<AdminService>((ref) {
@@ -628,7 +635,8 @@ class AuthController extends StateNotifier<AuthSessionState> {
         await _ref.read(dioClientProvider).raw.post<Map<String, dynamic>>(
           '/api/auth/logout',
           data: {
-            if (sessionId != null && sessionId.isNotEmpty) 'sessionId': sessionId,
+            if (sessionId != null && sessionId.isNotEmpty)
+              'sessionId': sessionId,
           },
         );
       } catch (_) {}
@@ -650,8 +658,8 @@ class AuthController extends StateNotifier<AuthSessionState> {
     if (!AppConfig.demoMode && AppConfig.hasBackendUrl) {
       try {
         await _ref.read(dioClientProvider).raw.post<Map<String, dynamic>>(
-          '/api/auth/logout-all',
-        );
+              '/api/auth/logout-all',
+            );
       } catch (_) {}
     }
     await signOut();
@@ -684,11 +692,12 @@ class AuthController extends StateNotifier<AuthSessionState> {
     }
   }
 
-  Future<bool> signInAsAdmin(String email, String password,{String? authenticatorCode}) async {
+  Future<bool> signInAsAdmin(String email, String password,
+      {String? authenticatorCode}) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final result = await _repo.authAdapter.signInWithAdminEmail(
-        authenticatorCode:authenticatorCode,
+        authenticatorCode: authenticatorCode,
         email: email,
         password: password,
       );
@@ -805,8 +814,8 @@ class VoltareDataController extends StateNotifier<VoltareDataState> {
         return;
       }
 
-      if(!AppConfig.demoMode && user.role==UserRole.college){
-        state=state.copyWith(isLoading:false);
+      if (!AppConfig.demoMode && user.role == UserRole.college) {
+        state = state.copyWith(isLoading: false);
         return;
       }
       final apps = await _repo

@@ -1,6 +1,27 @@
 import 'package:material_ui/material_ui.dart';
 import '../core/theme/voltare_theme.dart';
 
+/// The official VOLTARE symbol, extracted from the launcher icon artwork
+/// (`voltare_app_icon.png`) and tinted with [color].
+class VoltareSymbol extends StatelessWidget {
+  const VoltareSymbol({super.key, this.height, required this.color});
+
+  final double? height;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Image.asset(
+      'assets/images/voltare_symbol.png',
+      height: height,
+      fit: BoxFit.contain,
+      color: color,
+      filterQuality: FilterQuality.medium,
+      semanticLabel: 'Voltare',
+    );
+  }
+}
+
 /// Exact VOLTARE winged emblem rendered via CustomPainter matching `#voltare-wings`
 /// from the updated HTML prototype (viewBox 0 0 200 185).
 class VoltareWingedLogo extends StatelessWidget {

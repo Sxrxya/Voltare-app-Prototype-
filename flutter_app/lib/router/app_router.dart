@@ -9,6 +9,7 @@ import '../screens/admin_shell.dart';
 import '../screens/auth_screens.dart';
 import '../screens/candidate_profile_screen.dart';
 import '../screens/candidate_shell.dart';
+import '../screens/career_reads_screen.dart';
 import '../screens/college_shell.dart';
 import '../screens/job_detail_screen.dart';
 import '../screens/recruiter_shell.dart';
@@ -128,6 +129,15 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/candidate/edit-profile',
         builder: (context, state) => const CandidateEditProfileScreen(),
+      ),
+      GoRoute(
+        path: '/candidate/career-reads',
+        builder: (context, state) => const CareerReadsScreen(),
+      ),
+      GoRoute(
+        path: '/candidate/career-reads/:id',
+        builder: (context, state) =>
+            CareerArticleScreen(articleId: state.pathParameters['id'] ?? ''),
       ),
       GoRoute(
         path: '/college',

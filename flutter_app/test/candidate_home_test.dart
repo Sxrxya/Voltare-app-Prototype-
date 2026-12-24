@@ -5,6 +5,7 @@ import 'package:voltare_app/core/theme/voltare_theme.dart';
 import 'package:voltare_app/models/voltare_models.dart';
 import 'package:voltare_app/providers/voltare_providers.dart';
 import 'package:voltare_app/screens/candidate_shell.dart';
+import 'package:voltare_app/widgets/voltare_logo.dart';
 
 class _TestAuthController extends AuthController {
   _TestAuthController(super.ref, AuthUser user) {
@@ -126,7 +127,8 @@ void main() {
       expect(find.text('DEMO MODE'), findsNothing);
 
       // Header & Hero
-      expect(find.text('VOLTARE'), findsOneWidget);
+      expect(find.text('VOLTARE'), findsNothing);
+      expect(find.byType(VoltareSymbol), findsOneWidget);
       expect(find.text('YOUR NEXT'), findsOneWidget);
       expect(find.text('Opportunity\nAwaits'), findsOneWidget);
       expect(find.text('Explore jobs. Build your career.'), findsOneWidget);
@@ -161,18 +163,24 @@ void main() {
       expect(find.text('VCI'), findsOneWidget);
 
       // Verify 3 nav destinations have equal width
-      final homeBox = tester.getSize(find.ancestor(
-        of: find.text('Home'),
-        matching: find.byType(InkWell),
-      ).first);
-      final jobsBox = tester.getSize(find.ancestor(
-        of: find.text('Jobs'),
-        matching: find.byType(InkWell),
-      ).first);
-      final vciBox = tester.getSize(find.ancestor(
-        of: find.text('VCI'),
-        matching: find.byType(InkWell),
-      ).first);
+      final homeBox = tester.getSize(find
+          .ancestor(
+            of: find.text('Home'),
+            matching: find.byType(InkWell),
+          )
+          .first);
+      final jobsBox = tester.getSize(find
+          .ancestor(
+            of: find.text('Jobs'),
+            matching: find.byType(InkWell),
+          )
+          .first);
+      final vciBox = tester.getSize(find
+          .ancestor(
+            of: find.text('VCI'),
+            matching: find.byType(InkWell),
+          )
+          .first);
       expect((homeBox.width - jobsBox.width).abs(), lessThan(1.5));
       expect((jobsBox.width - vciBox.width).abs(), lessThan(1.5));
 
