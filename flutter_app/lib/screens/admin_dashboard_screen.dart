@@ -1,4 +1,5 @@
 import 'portal_panels.dart';
+import 'user_export.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -477,6 +478,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               ],
             ),
           ),
+          Align(alignment: Alignment.centerRight, child: UserExport(future)),
           Expanded(
             child: FutureBuilder<List<AdminManagedUser>>(
               future: future,
@@ -548,6 +550,33 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     );
   }
 
+  // Adds a pending college account as another officer of an approved college.
+  Future<void> _approveOfficer(AdminManagedUser officer, List<AdminManagedUser> all) async {
+    final primary = await showDialog<AdminManagedUser>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text('Approve ${officer.email} as an officer at'),
+        children: [
+          for (final p in all.where((u) => u.collegeApprovalStatus == 'approved' && u.id != officer.id))
+            SimpleDialogOption(onPressed: () => Navigator.pop(ctx, p), child: Text('${p.collegeName} · ${p.email}')),
+          SimpleDialogOption(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        ],
+      ),
+    );
+    if (primary == null || !mounted) return;
+    try {
+      await ref.read(dioClientProvider).raw.put(
+          '/api/admin/colleges/${Uri.encodeComponent(primary.id)}/officers',
+          data: {'officer': officer.id});
+      if (mounted) {
+        _showMessage('Officer approved for ${primary.collegeName}.');
+        _refreshAll();
+      }
+    } catch (error) {
+      if (mounted) _showMessage(adminApiError(error), isError: true);
+    }
+  }
+
   Widget _collegeContent() {
     return _page(
       FutureBuilder<List<AdminManagedUser>>(
@@ -584,6 +613,9 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               ...colleges.map(
                 (college) => Column(children:[
                   _CollegeCard(college:college,onSetApproval:_setCollegeApproval),
+                  if(college.collegeApprovalStatus=='pending')TextButton(
+                    onPressed:()=>_approveOfficer(college,snapshot.requireData),
+                    child:const Text('Approve as additional placement officer')),
                   if(college.collegeApprovalStatus=='approved')TextButton(onPressed:()=>showDialog(context:context,builder:(ctx)=>AlertDialog(actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text("Close"))],title:Text(college.collegeName),content:SizedBox(width:520,child:SingleChildScrollView(child:PortalPanel('admin/colleges/${college.id}/students',college:college.id))))),child:const Text('View students')),
                 ]),
               ),

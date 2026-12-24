@@ -33,6 +33,18 @@ const linkIds = (value) => (Array.isArray(value) ? value : [value])
   .map((item) => (typeof item === 'string' ? item : item?.id)).filter(Boolean);
 const refFor = (db, uid) => db.collection('voltareCandidateLinks').doc(documentKey(uid));
 
+// Teable's `is` operator is case-sensitive and 80 master rows store mixed-case
+// emails. `contains` is case-insensitive; the exact normalized comparison below
+// discards superstring matches, so ownership still requires an exact email.
+async function rowsByEmail(tableId, fieldId, email) {
+  const { records } = await queryRecords(tableId, {
+    ...fieldIds, take: 100, forceRefresh: true,
+    filter: { conjunction: 'and', filterSet: [{ fieldId, operator: 'contains', value: email }] },
+  });
+  if (records.length >= 100) throw workflowError(409, 'CANDIDATE_MATCH_AMBIGUOUS', 'Candidate identity needs review.');
+  return records.filter((row) => normalizeEmail(row.fields[fieldId]) === email);
+}
+
 function verifiedEmail(user) {
   if (!user.emailVerified || !normalizeEmail(user.email)) {
     throw workflowError(403, 'EMAIL_VERIFICATION_REQUIRED', 'Verify your Firebase email and sign in again to access applications.');
@@ -65,27 +77,21 @@ async function resolveCandidate(user, { createFields } = {}) {
   const uidRef = refFor(db, user.uid);
   const binding = (await uidRef.get()).data();
   async function findExisting() {
-    const {records}=await queryRecords(table.candidates,{
-      ...fieldIds,filter:exact(candidateField.email,email),take:100,forceRefresh:true,
-    });
+    const records = await rowsByEmail(table.candidates, candidateField.email, email);
     if (!records.length) {
       // Both Applications fields are lookups. Only a verified link to the master
       // can establish ownership. Never adopt an ID from an unlinked row.
-      const apps = await queryRecords(table.applications, {
-        ...fieldIds, filter:exact('fldw3QYV88RTG7Ddl3k',email), take:100, forceRefresh:true
-      });
+      const apps = await rowsByEmail(table.applications, 'fldw3QYV88RTG7Ddl3k', email);
       const links = new Set();
-      for (const app of apps.records) {
+      for (const app of apps) {
         const ids = linkIds(app.fields[appField.candidate]);
         if (ids.length!==1) throw workflowError(409,'CANDIDATE_MATCH_AMBIGUOUS','Check the website candidate link.');
         links.add(ids[0]);
       }
       for (const id of links) records.push(await getRecord(table.candidates,id,fieldIds));
       if (!records.length) {
-        const secondary = await queryRecords(table.candidates, {
-          ...fieldIds, filter:exact('fldbXnn9YAQ7pCO1G0f',email), take:1, forceRefresh:true
-        });
-        if (secondary.records.length) throw workflowError(409,'CANDIDATE_MATCH_AMBIGUOUS','Confirm your primary email with recruitment.');
+        const secondary = await rowsByEmail(table.candidates, 'fldbXnn9YAQ7pCO1G0f', email);
+        if (secondary.length) throw workflowError(409,'CANDIDATE_MATCH_AMBIGUOUS','Confirm your primary email with recruitment.');
       }
     }
     if(binding&&!records.length)throw workflowError(409,'CANDIDATE_EMAIL_CHANGED','Contact recruitment to review your email.');
@@ -217,7 +223,7 @@ async function getCandidateReport(candidate, keyType = 'name', releasedId = null
 }
 
 module.exports = {
-  table, roleField, candidateField, appField, fieldIds, exact, linkIds, verifiedEmail, sameOwner, canonicalCandidate,
+  table, roleField, candidateField, appField, fieldIds, exact, linkIds, verifiedEmail, rowsByEmail, normalizeEmail, sameOwner, canonicalCandidate,
   resolveCandidate, validateLinks, toRole, loadRoles, mapPrimary, roleSelection, getCandidateApplications,
   applicationResponse, getCandidateReport,
 };

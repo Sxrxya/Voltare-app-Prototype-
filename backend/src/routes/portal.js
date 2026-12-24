@@ -120,63 +120,107 @@ router.put('/admin/colleges/:id/officers',...admin,run(async req=>{
   await db().runTransaction(async tx=>{
     const college=(await tx.get(primary)).data();
     const p=(await tx.get(officer)).data();
-    if(!approvedCollege(college)||p?.role!=='college'||p.collegeApprovalStatus!=='pending'||p.institutionId)deny();
-    tx.update(officer,{institutionId:college.institutionId,collegeApprovalStatus:'approved',assignedBy:req.user.uid,
+    // Registration gives every college a provisional institutionId. A pending
+    // account cannot submit rosters or hold students, so it is safe to replace.
+    if(!approvedCollege(college)||p?.role!=='college'||p.collegeApprovalStatus!=='pending')deny();
+    tx.update(officer,{institutionId:college.institutionId,provisionalInstitutionId:p.institutionId||null,
+      collegeApprovalStatus:'approved',assignedBy:req.user.uid,
       collegeName:college.collegeName||college.institutionName||''});
   });
   return {approved:true};
 }));
+// Batched roster: a fixed number of Teable requests per 20 students instead of
+// ~5 + one per application for every student. Authorization checks match the
+// per-student path (verified, enabled, bound record, exclusive owner, unique report).
+const rosterStatus=f=>{
+  const result=f[appField.round2]||f[appField.round1]||f[appField.decision];
+  if(result==='Rejected') return 'Rejected';
+  if(result==='Placed') return 'Placed';
+  if(['Selected','Shortlisted'].includes(result)||['Round 1','Round 2'].includes(f[appField.stage])) return 'Shortlisted';
+  return 'Submitted';
+};
+async function getAllDocs(refs){
+  const out=[];
+  for(let i=0;i<refs.length;i+=100) if(refs.slice(i,i+100).length) out.push(...await db().getAll(...refs.slice(i,i+100)));
+  return out;
+}
 async function roster(collegeId){
+  const {queryAnyOf}=require('../services/teable/teableService');
+  const {table,linkIds,normalizeEmail,canonicalCandidate,sameOwner}=require('../services/recruitment');
   const profiles=db().collection(config.profileCollection);
   const college=(await profiles.doc(collegeId).get()).data();
   if(college?.role!=='college'||college.collegeApprovalStatus!=='approved'||!college.institutionId)deny();
-  const rows=await profiles.where ('institutionId','==',college.institutionId).get();
-  const students=[], totals={};
-  for(let i=0;i<rows.docs.length;i+=4){
-    await Promise.all(rows.docs.slice(i,i+4).map(async doc=>{
-      if(doc.data().role!=='candidate')return;
-      if(!doc.data().candidateUniqueId){
-        students.push({name:doc.data().fullName,statuses:[],applications:0});
-        return;
-      }
-      const student={name:doc.data().fullName,id:doc.data().candidateUniqueId,statuses:[],applications:0};
-      students.push(student);
-      if(doc.data().identityReview||doc.data().status==='inactive'){student.unavailable=true;return;}
-      try{
-      const c=await verifiedStudent(doc.id);
-      if(c.id!==doc.data().candidateRecord||c.fields[candidateField.uniqueId]!==doc.data().candidateUniqueId)deny();
-      const apps=await getCandidateApplications(c);
-      const statuses=new Set(apps.map(({fields:f})=>{
-        const result=f[appField.round2]||f[appField.round1]||f[appField.decision];
-        if(result==='Rejected') return 'Rejected';
-        if(result==='Placed') return 'Placed';
-        if(['Selected','Shortlisted'].includes(result)||['Round 1','Round 2'].includes(f[appField.stage])) return 'Shortlisted';
-        return 'Submitted';
-      }));
-      if(apps.length){
-        const placements=await db().getAll(...apps.map(a=>db().collection('confirmedPlacements').doc(a.id)));
-        if(placements.some(p=>p.data()?.candidate===c.id))statuses.add('Placed');
-      }
-      Object.assign(student,{name:c.fields[candidateField.name],statuses:[...statuses],applications:apps.length});
-      const account=await findAccountByFirebaseUid(doc.id);
-      if(account?.fields.has_completed_vci!==true)return;
-      const release=(await db().collection('vciReleases').doc(doc.id).get()).data();
-      const report=await getCandidateReport(c,'name',release?.reportId);
-      if(!report)return;
-      const {scores,aggregate}=scorecard(report.fields);
-      if(aggregate!=null)scores.Aggregate=aggregate;
-      for(const [key,value] of Object.entries(scores)){
-        const item=totals[key]??={sum:0,count:0};
-        item.sum+=value;
-        item.count++;
-      }
-      }catch{student.unavailable=true;}
-    }));
+  const docs=(await profiles.where('institutionId','==',college.institutionId).get()).docs.filter(d=>d.data().role==='candidate');
+  const students=new Map(docs.map(d=>{const p=d.data();
+    return [d.id,{name:p.fullName,...(p.candidateUniqueId?{id:p.candidateUniqueId}:{}),statuses:[],applications:0}];}));
+  const auth=new Map();
+  for(let i=0;i<docs.length;i+=100){
+    const {users}=await getFirebaseAdmin().auth().getUsers(docs.slice(i,i+100).map(d=>({uid:d.id})));
+    users.forEach(u=>auth.set(u.uid,u));
+  }
+  const eligible=docs.filter(d=>{const p=d.data(),u=auth.get(d.id);
+    if(!p.candidateUniqueId)return false;
+    const ok=u&&u.emailVerified&&!u.disabled&&normalizeEmail(u.email)&&p.candidateRecord&&!p.identityReview&&p.status!=='inactive';
+    if(!ok)students.get(d.id).unavailable=true;
+    return ok;});
+  const emailOf=id=>normalizeEmail(auth.get(id).email);
+  const [candidateRows,appRows,accounts]=await Promise.all([
+    queryAnyOf(table.candidates,candidateField.email,eligible.map(d=>emailOf(d.id)),{operator:'contains',fieldKeyType:'id'}),
+    queryAnyOf(table.applications,'fldw3QYV88RTG7Ddl3k',eligible.map(d=>emailOf(d.id)),{operator:'contains',fieldKeyType:'id'}),
+    queryAnyOf(config.teableTableAppAccounts,'fldX7y32q8dr4HPAAfo',eligible.map(d=>d.id)),
+  ]);
+  const group=(rows,field)=>{const m=new Map();for(const r of rows){const e=normalizeEmail(r.fields[field]);if(e)m.set(e,[...(m.get(e)||[]),r]);}return m;};
+  const candidatesByEmail=group(candidateRows,candidateField.email), appsByEmail=group(appRows,'fldw3QYV88RTG7Ddl3k');
+  const released=new Set(accounts.filter(a=>a.fields.has_completed_vci===true&&a.fields.firebase_uid).map(a=>a.fields.firebase_uid));
+  const owners=new Map((await getAllDocs(candidateRows.map(r=>db().collection('voltareCandidateOwners').doc(r.id)))).map(d=>[d.id,d.data()?.uid]));
+  const resolved=[];
+  for(const d of eligible){
+    const p=d.data(),student=students.get(d.id);
+    try{
+      const c=canonicalCandidate(candidatesByEmail.get(emailOf(d.id))||[],emailOf(d.id),p.candidateRecord);
+      if(!c||c.fields[candidateField.uniqueId]!==p.candidateUniqueId)deny();
+      const records=[c,...c.aliases];
+      if(records.some(r=>owners.get(r.id)&&owners.get(r.id)!==d.id))deny();
+      const ids=new Set(records.map(r=>r.id));
+      const apps=(appsByEmail.get(emailOf(d.id))||[]).filter(a=>linkIds(a.fields[appField.candidate]).some(id=>ids.has(id)));
+      Object.assign(student,{name:c.fields[candidateField.name],statuses:[...new Set(apps.map(a=>rosterStatus(a.fields)))],applications:apps.length});
+      resolved.push({uid:d.id,candidate:c,apps});
+    }catch{student.unavailable=true;}
+  }
+  const allApps=resolved.flatMap(r=>r.apps);
+  const placed=new Map((await getAllDocs(allApps.map(a=>db().collection('confirmedPlacements').doc(a.id)))).map(x=>[x.id,x.data()?.candidate]));
+  for(const r of resolved) if(r.apps.some(a=>placed.get(a.id)===r.candidate.id)){
+    const s=students.get(r.uid); if(!s.statuses.includes('Placed'))s.statuses.push('Placed');
+  }
+  // Aggregate VCI only for released, uniquely matched reports owned by one email.
+  const withVci=resolved.filter(r=>released.has(r.uid));
+  const vciIds=withVci.map(r=>r.candidate.fields[candidateField.uniqueId]);
+  const [reports,sharers,releases]=await Promise.all([
+    queryAnyOf(table.vci,'fldUhMjn5z6Qv7M1sLW',vciIds),
+    queryAnyOf(table.candidates,candidateField.uniqueId,vciIds,{fieldKeyType:'id'}),
+    getAllDocs(withVci.map(r=>db().collection('vciReleases').doc(r.uid))),
+  ]);
+  const releaseOf=new Map(releases.map(x=>[x.id,x.data()]));
+  const totals={};
+  for(const r of withVci){
+    const id=r.candidate.fields[candidateField.uniqueId];
+    if(!sameOwner(sharers.filter(c=>c.fields[candidateField.uniqueId]===id),r.candidate))continue;
+    const mine=reports.filter(x=>String(x.fields['Unique ID']||'').trim()===id);
+    const reportId=releaseOf.get(r.uid)?.reportId;
+    const report=reportId?mine.find(x=>x.id===reportId):(mine.length===1?mine[0]:null);
+    if(!report)continue;
+    const {scores,aggregate}=scorecard(report.fields);
+    if(aggregate!=null)scores.Aggregate=aggregate;
+    for(const [key,value] of Object.entries(scores)){
+      const item=totals[key]??={sum:0,count:0};
+      item.sum+=value;
+      item.count++;
+    }
   }
   const averages=Object.entries(totals).map(([skill,t])=>({skill,count:t.count,mean:+(t.sum/t.count).toFixed(2)})).sort((a,b)=>a.mean-b.mean);
   const submissions=await suggestions().where('institutionId','==',college.institutionId).get();
   const invites=submissions.docs.map(d=>d.data()).filter(r=>['Pending','Invited'].includes(r.status)).map(({email,status})=>({email,status}));
-  return {students:students.sort((a,b)=>String(a.name).localeCompare(String(b.name))),averages,invites};
+  return {students:[...students.values()].sort((a,b)=>String(a.name).localeCompare(String(b.name))),averages,invites};
 }
 router.get('/admin/colleges/:uid/students',...admin,run(req=>roster(uid.parse(req.params.uid))));
 router.get(['/college/dashboard','/college/students'],requireFirebaseAuth,run(async req=>{
@@ -228,7 +272,15 @@ router.post('/identity/corrections',requireFirebaseAuth,run(async req=>{
   return {requested:true};
 }));
 router.get('/admin/identity-reviews',...admin,run(async()=>{
-  const docs=await db().collection('identityReviews').limit(250).get();
-  return {items:docs.docs.map(doc=>({uid:doc.id,...doc.data()}))};
+  const [docs,queue]=await Promise.all([
+    db().collection('identityReviews').limit(250).get(),
+    db().collection('candidateSyncQueue').limit(250).get(),
+  ]);
+  const describe=r=>r?Object.entries(r).map(([k,v])=>k+' → '+v).join(', '):'';
+  return {items:[
+    ...docs.docs.map(doc=>{const d=doc.data();return {uid:doc.id,email:d.email,reason:d.reason||'CORRECTION_REQUEST',
+      details:[d.details,describe(d.requested)].filter(Boolean).join('\n'),requestedAt:d.requestedAt||d.updatedAt};}),
+    ...queue.docs.map(doc=>({uid:doc.id,reason:'MASTER_SYNC_PENDING',details:'Last error: '+doc.data().error,requestedAt:doc.data().updatedAt})),
+  ]};
 }));
 module.exports=router;

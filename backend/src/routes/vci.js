@@ -117,12 +117,17 @@ router.patch('/admin/reviews/:uid',...admin,run(async req=>{
   return {status};
 }));
 
+// Verified against 2,196 live VCI rows: Report Status is 'Generated' (the
+// Firestore request lifecycle uses 'Completed' separately); Overall Score is the
+// sum of the ten competencies (1815/1816 rows); Final Score is assessment/40 +
+// 0.6 x Overall (2188/2189). Interview Total and Screening Total are blank on
+// every row and their calculation is unconfirmed, so they are never written.
 function reportFields(candidateId,data) {
   const row={'Unique ID':candidateId,...data.scores,'Assessment Score (Max 40)':data.assessment,
-    'Data Warnings':data.warnings,'Report Status':'Completed'};
+    ...(data.warnings?{'Data Warnings':data.warnings}:{}),'Report Status':'Generated'};
   const result=scorecard(row);
-  return {...row,'Interview Total':result.core,'Screening Total':result.matrix-result.core,
-    'Final Score':result.final,'Overall Score':result.aggregate};
+  if (result.matrix==null || result.final==null) throw workflowError(400,'INVALID_VCI','All ten scores and the assessment are required.');
+  return {...row,'Final Score':result.final,'Overall Score':result.matrix};
 }
 router.post('/admin/reviews/:uid/complete',...admin,run(async req=>{
   const id=uid.parse(req.params.uid);

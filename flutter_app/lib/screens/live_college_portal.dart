@@ -96,7 +96,7 @@ class _CollegeState extends ConsumerState<LiveCollegePortal>{
        OutlinedButton.icon(onPressed:busy?null:upload,icon:const Icon(Icons.upload_file),label:const Text('Submit CSV or Excel roster')),
        const Text('Include an Email column. Membership requires admin approval.'),
        for(final invite in snap.data?['invites']??[])ListTile(title:Text(invite['email']),subtitle:Text(invite['status']),trailing:invite['status']=='Invited'?TextButton(onPressed:()async{
-         final uri=Uri(scheme:'mailto',path:invite['email'],query:'subject=VOLTARE%20invitation&body='+Uri.encodeComponent('Please sign up in the VOLTARE app and verify this email for placement support at ${user.collegeName}.'));
+         final uri=Uri(scheme:'mailto',path:invite['email'],query:'subject=VOLTARE%20invitation&body=${Uri.encodeComponent('Please sign up in the VOLTARE app and verify this email for placement support at ${user.collegeName}.')}');
          if(!await launchUrl(uri))message('No email app available.');
        },child:const Text('Draft invite')):null),
        TextField(decoration:const InputDecoration(labelText:'Find by name or ID',prefixIcon:Icon(Icons.search)),onChanged:(s)=>setState(()=>query=s.toLowerCase().trim())),

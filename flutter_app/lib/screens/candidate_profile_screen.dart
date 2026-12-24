@@ -604,9 +604,13 @@ class _CandidateEditProfileScreenState
             ),
           );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Profile updated successfully!')),
-        );
+        final sync = ref.read(voltareRepositoryProvider).lastMasterSync;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+          sync == 'review'
+              ? 'Profile saved. Name or degree changes were sent to recruitment for approval.'
+              : sync == 'pending'
+                  ? 'Profile saved. Your recruitment record will update shortly.'
+                  : 'Profile updated successfully!')));
         if (context.canPop()) context.pop();
       }
     } finally {

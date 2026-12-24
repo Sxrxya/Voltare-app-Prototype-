@@ -76,6 +76,20 @@ Future<bool> editVci(BuildContext context,Dio api, Map request,List fields)async
       crossAxisAlignment:CrossAxisAlignment.start,children:[
         SelectableText('Unique ID · ${request['candidateId']}'),
         Text(request['email']??''),Text('Report Status · ${request['status']}'),
+        if(request['type']=='Initial')TextButton(onPressed:busy?null:()async{
+          update(()=>busy=true);
+          try{
+            final info=(await api.get<Map>('/api/admin/candidates/${Uri.encodeComponent(request['uid'])}/vci')).data!;
+            if(!ctx.mounted)return;
+            if(info['report']==null){update((){busy=false;error='No single matching report. Verify the candidate ID before creating one.';});return;}
+            final ok=await showDialog<bool>(context:ctx,builder:(modal)=>AlertDialog(title:const Text('Release existing VCI?'),scrollable:true,
+              content:Text((info['report'] as Map).entries.where((e)=>e.value!=null).map((e)=>'${e.key} · ${e.value}').join('\n')),
+              actions:[TextButton(onPressed:()=>Navigator.pop(modal),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(modal,true),child:const Text('Release existing report'))]));
+            if(ok!=true){if(ctx.mounted)update(()=>busy=false);return;}
+            await api.patch('/api/admin/candidates/${Uri.encodeComponent(request['uid'])}/vci',data:{'released':true,'requestedAt':request['requestedAt']});
+            if(ctx.mounted)Navigator.pop(ctx,true);
+          }catch(e){if(ctx.mounted)update((){busy=false;error=adminApiError(e);});}
+        },child:const Text('Preview existing report')),
         TextButton.icon(icon:const Icon(Icons.upload_file),label:const Text('Import Teable JSON'),onPressed:busy?null:()async{
           try{
             final files=await FilePicker.platform.pickFiles(type:FileType.custom,allowedExtensions:['json'],withData:true);
@@ -88,7 +102,7 @@ Future<bool> editVci(BuildContext context,Dio api, Map request,List fields)async
         Wrap(spacing:12,runSpacing:10,children:[for(final e in controls.entries) SizedBox(width:extras.contains(e.key)?540:250,child:TextField(
           controller:e.value,enabled:!busy,maxLength:extras.contains(e.key)?1500:null,
           onChanged:(_)=>update((){}),decoration:InputDecoration(labelText:fields.contains(e.key)?'${e.key} / 10':e.key)))]),
-        if(valid)Text('Interview Total  $core   ·   Screening Total  $technical\nOverall Score  ${(core!+test*1.25).toStringAsFixed(2)}   ·   Final Score  ${(test+(core+technical!)*.6).toStringAsFixed(2)}'),
+        if(valid)Text('Overall Score  ${(core!+technical!).toStringAsFixed(2)} / 100   ·   Final Score  ${(test+(core+technical)*.6).toStringAsFixed(2)} / 100\nSaved to Teable with Report Status: Generated'),
         if(error.isNotEmpty)Text(error,style:TextStyle(color:Theme.of(ctx).colorScheme.error)),
       ])),actions:[
         TextButton(onPressed:busy?null:()=>Navigator.pop(ctx),child:const Text('Close')),

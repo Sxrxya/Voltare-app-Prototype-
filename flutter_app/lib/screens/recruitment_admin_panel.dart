@@ -38,6 +38,11 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
 
   Future<Map<String, dynamic>> _load() async {
     if (_section == 'VCI') return {};
+    if (_section == 'Identity reviews' || _section == 'Roster approvals') {
+      final result = await _api.get<Map<String, dynamic>>(
+          _section == 'Identity reviews' ? '/api/admin/identity-reviews' : '/api/admin/roster');
+      return result.data ?? {};
+    }
     final result = await _api.get<Map<String, dynamic>>(
       _section == 'Applications' ? '/api/admin/applications' : '/api/admin/role-mappings',
       queryParameters: _section == 'Applications' ? {'offset': _offset} : null,
@@ -69,7 +74,7 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
     return Column(children: [
       for (final row in rows)
         Card(child: ListTile(
-          title: Text('${row['jobTitleSnapshot']} · ${row['candidateName']}'),
+          title: Text('${row['linked'] == true ? row['jobTitleSnapshot'] : 'Link needs review'} · ${row['candidateName']}'),
           subtitle: Text('${row['candidateEmail']}\n${row['stage']}  ${row['decision']}'),
           isThreeLine: true,
           trailing: PopupMenuButton<String>(
@@ -130,7 +135,7 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
       const Text('Teable roles'),
       for (final role in roles)
         ListTile(
-          title: Text('${role['title']}'),
+          title: Text(role['jobId'] == '' ? 'Needs mapping · ${role['title']} · ${role['id']}' : '${role['title']}'),
           subtitle: Text('${role['company']} · ${role['jobId']} · ${role['status']}'),
           trailing: TextButton(
             onPressed: _working || role['jobId']=='' ? null : () => _action(() async {
@@ -140,6 +145,48 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
             child: Text(role['status'] == 'Open' ? 'Close applications' : 'Open applications'),
           ),
         ),
+    ]);
+  }
+
+  // Identity reviews never merge or edit records: they open the VCI lookup for
+  // the account so an admin can verify or issue its candidate ID.
+  Widget _queue(Map<String, dynamic> data) {
+    final identity = _section == 'Identity reviews';
+    final items = (data['items'] as List? ?? []).whereType<Map<String, dynamic>>().toList();
+    if (items.isEmpty) return const Text('No pending requests.');
+    return Column(children: [
+      for (final item in items)
+        Card(child: ListTile(
+          title: SelectableText('${item['email'] ?? 'No email'}'),
+          subtitle: SelectableText(identity
+              ? '${item['uid']} · ${item['reason'] ?? 'Correction request'}\n${item['details'] ?? ''}'
+              : '${item['college']} · ${item['status']}'),
+          trailing: identity
+              ? IconButton(
+                  tooltip: 'Look up candidate',
+                  icon: const Icon(Icons.person_search),
+                  onPressed: () => setState(() {
+                    _uid.text = '${item['uid']}';
+                    _vci = null;
+                    _section = 'VCI';
+                    _future = _load();
+                  }))
+              : Wrap(children: [
+                  for (final approve in [true, false])
+                    TextButton(
+                      onPressed: _working ? null : () => _action(() async {
+                        final id = Uri.encodeComponent('${item['id']}');
+                        final result = await _api.put('/api/admin/roster/$id', data: {'approve': approve});
+                        final status = '${result.data['status']}';
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(status == 'Invited'
+                              ? 'Invitation approved. Membership is added after the student registers and verifies this email.'
+                              : 'Roster entry $status.')));
+                        }
+                      }),
+                      child: Text(approve ? 'Approve' : 'Reject')),
+                ]),
+        )),
     ]);
   }
 
@@ -221,7 +268,7 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
   Widget build(BuildContext context) {
     return ListView(padding: const EdgeInsets.all(20), children: [
       Wrap(spacing: 8, children: [
-        for (final section in ['Applications', 'Role mappings', 'VCI'])
+        for (final section in ['Applications', 'Role mappings', 'VCI', 'Identity reviews', 'Roster approvals'])
           ChoiceChip(label: Text(section), selected: _section == section,
             onSelected: _working ? null : (_) => setState(() {
               _section = section;
@@ -240,6 +287,7 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
           }
           if (snapshot.hasError) return Text(adminApiError(snapshot.error!));
           final data = snapshot.data ?? {};
+          if (_section == 'Identity reviews' || _section == 'Roster approvals') return _queue(data);
           return _section == 'Applications' ? _applications(data) : _mappings(data);
         },
       ),

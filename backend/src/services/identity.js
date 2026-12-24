@@ -16,11 +16,14 @@ function degreeCode(value) {
   return ({BTECH:'BTK',BACHELOROFTECHNOLOGY:'BTK',BE:'BEN',BACHELOROFENGINEERING:'BEN',
     BCOM:'BCM',BA:'BAR',BSC:'BSC',BBA:'BBA',BCA:'BCA'})[normalized] || normalized;
 }
+// All 347 existing IND rows store Degree_Abbreviation as the candidate typed it
+// and leave Specialization blank (the formula renders NA). degreeCode() is only
+// used to compare equivalent spellings, never written to Teable.
 function independentDefaults(profile, date = new Date()) {
   const ist = new Date(date.getTime() + 330 * 60000);
-  const degree = degreeCode(profile.degree);
+  const degree = String(profile.degree || '').trim().replace(/\s+/g, ' ').slice(0, 100);
   return {year:String(ist.getUTCFullYear()), type:'IND', cycle:ist.getUTCMonth()<5?'B2':'B1',
-    degree:/^[A-Z]{2,6}$/.test(degree) ? degree : 'NA', specialization:'NA'};
+    degree, specialization:''};
 }
 async function matches(id) {
   return (await queryRecords(table.candidates,{...fieldIds,filter:exact(f.uniqueId,id),take:100,forceRefresh:true})).records;
@@ -82,8 +85,9 @@ async function issue(user, approved, db, ref) {
     candidate = await resolveCandidate(user,{createFields:{
       [yearField]:inputs.year,[typeField]:inputs.type,
       ...(inputs.cycle?{fld1Zd9Vh3iLX0r4HRM:inputs.cycle}:{}),
-      fldmvuj1L5P3zT4KWkX:inputs.specialization||'NA',
-      [f.name]:profile.fullName||user.fullName||'Candidate',[f.roll]:inputs.roll,[f.degree]:inputs.degree,
+      ...(inputs.specialization&&inputs.specialization!=='NA'?{fldmvuj1L5P3zT4KWkX:inputs.specialization}:{}),
+      ...(inputs.degree&&inputs.degree!=='NA'?{[f.degree]:inputs.degree}:{}),
+      [f.name]:profile.fullName||user.fullName||'Candidate',[f.roll]:inputs.roll,
       ...(profile.collegeName?{[f.college]:profile.collegeName}:{}),
     }});
     const fresh = await getRecord(table.candidates,candidate.id,fieldIds);
@@ -116,6 +120,8 @@ async function assignIdentity(user, approved) {
     return await issue(user,approved,db,ref);
   } catch (error) {
     if (!['ID_REVIEW','CANDIDATE_MATCH_AMBIGUOUS','CANDIDATE_LINK_CONFLICT','CANDIDATE_EMAIL_CHANGED','WRITE_PENDING_REVIEW'].includes(error.publicCode)) throw error;
+    // Without a profile there is nothing to flag; never create one from here.
+    if (!(await ref.get()).exists) throw conflict();
     const batch = db.batch();
     batch.update(ref,{identityReview:true});
     batch.set(db.collection('identityReviews').doc(user.uid),{

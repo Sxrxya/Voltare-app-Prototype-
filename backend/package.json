@@ -6,7 +6,8 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "test:e2e": "firebase emulators:exec --config test/e2e/firebase.json --only auth,firestore --project demo-voltare-e2e \"node --test --test-concurrency=1 test/e2e/journeys.e2e.js\""
   },
   "engines": {
     "node": ">=20.0.0"

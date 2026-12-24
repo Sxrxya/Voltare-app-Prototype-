@@ -132,6 +132,9 @@ class VoltareRepository {
     );
   }
 
+  /// Result of the last master-record sync: synced, review, pending or skipped.
+  String? lastMasterSync;
+
   Future<AuthUser> updateProfile(AuthUser updatedUser) async {
     if (AppConfig.demoMode) {
       return demoDb.updateUserProfile(updatedUser);
@@ -145,8 +148,10 @@ class VoltareRepository {
         'department': updatedUser.department,
         'graduationYear': updatedUser.graduationYear,
         'linkedinUrl': updatedUser.linkedinUrl,
+        'skills': updatedUser.skills,
       },
     );
+    lastMasterSync = res.data?['masterSync'] as String?;
     return AuthUser.fromJson(res.data?['user'] as Map<String, dynamic>);
   }
 
