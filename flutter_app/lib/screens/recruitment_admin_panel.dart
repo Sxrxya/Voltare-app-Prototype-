@@ -1,12 +1,12 @@
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../providers/voltare_providers.dart';
 import '../services/admin_service.dart';
+import '../services/file_saver.dart';
 
 class RecruitmentAdminPanel extends ConsumerStatefulWidget {
   const RecruitmentAdminPanel({super.key});
@@ -90,10 +90,10 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
                   options: Options(responseType: ResponseType.bytes));
                 final bytes = response.data;
                 if (bytes != null) {
-                  await FilePicker.platform.saveFile(
-                    fileName: (row['resumeName'] as String?)?.isNotEmpty == true
+                  await saveBytes(
+                    (row['resumeName'] as String?)?.isNotEmpty == true
                         ? row['resumeName'] as String : 'resume.pdf',
-                    bytes: Uint8List.fromList(bytes),
+                    Uint8List.fromList(bytes),
                   );
                 }
               } else {

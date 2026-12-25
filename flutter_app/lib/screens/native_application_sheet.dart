@@ -40,6 +40,7 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
   bool _accepted = false;
   bool _verificationRequired = false;
   PlatformFile? _resume;
+  Map<String, dynamic>? _recordResume;
 
   @override
   void initState() {
@@ -73,6 +74,8 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
               queryParameters: {'wixRecordId': widget.job.wixRecordId},
             )).data!;
       if (!mounted) return;
+      final applicant = data['applicant'];
+      if (applicant is Map<String, dynamic>) _prefill(applicant);
       final roles = (data['roles'] as List).whereType<Map<String, dynamic>>().toList();
       final primary = data['primary'] as Map<String, dynamic>;
       setState(() {
@@ -96,6 +99,37 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  /// Website candidates see the details recruitment already holds. Anything the
+  /// candidate has typed or saved in their profile is left alone.
+  void _prefill(Map<String, dynamic> applicant) {
+    void fill(TextEditingController field, String key, {String? replacing}) {
+      final known = (applicant[key] ?? '').toString().trim();
+      final current = field.text.trim();
+      if (known.isNotEmpty && (current.isEmpty || current == replacing?.trim())) field.text = known;
+    }
+    fill(_name, 'name', replacing: widget.user.fullName);
+    fill(_registration, 'registrationNumber');
+    fill(_phone, 'phone');
+    fill(_college, 'collegeName');
+    fill(_degree, 'degree', replacing: widget.user.degree);
+    _recordResume = applicant['resume'] as Map<String, dynamic>?;
+  }
+
+  bool get _hasResume => _resume != null || widget.user.resumeId != null || _recordResume != null;
+
+  Map<String, dynamic> get _resumePayload {
+    if (_resume != null) return {'fileName': _resume!.name, 'contentBase64': base64Encode(_resume!.bytes!)};
+    if (widget.user.resumeId != null) return {'savedResumeId': widget.user.resumeId};
+    return {'recordResumeId': _recordResume!['id']};
+  }
+
+  String _roleName(Object? id) {
+    for (final role in _roles) {
+      if (role['id'] == id) return role['title'].toString();
+    }
+    return 'Selected role';
   }
 
   Future<void> _pickResume() async {
@@ -125,7 +159,7 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
 
   Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
-    if (!_accepted || (_resume == null && widget.user.resumeId == null)) {
+    if (!_accepted || !_hasResume) {
       setState(() => _error = 'Attach a resume and confirm the disclaimer.');
       return;
     }
@@ -154,9 +188,7 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
             if (_preferences[1] != null) 'second': _preferences[1],
             if (_preferences[2] != null) 'third': _preferences[2],
           },
-          'resume': _resume == null
-              ? {'savedResumeId': widget.user.resumeId}
-              : {'fileName': _resume!.name, 'contentBase64': base64Encode(_resume!.bytes!)},
+          'resume': _resumePayload,
         };
         final payload = jsonEncode(body);
         if (_lastPayload != payload) {
@@ -168,21 +200,25 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
           options: Options(receiveTimeout: const Duration(minutes: 3)),
         );
         final results = (response.data?['results'] as List? ?? const []).whereType<Map<String, dynamic>>();
-        if (results.any((item) => item['status'] == 'submitted')) {
-          await notifier.refreshAll();
-        }
+        // Show confirmed rows at once, then reload the full history.
+        notifier.addApplications(results
+            .where((item) => item['status'] == 'submitted')
+            .map((item) => item['application'])
+            .whereType<Map<String, dynamic>>()
+            .map(ApplicationRecord.fromJson));
+        await notifier.refreshAll();
         if (results.isEmpty || results.any((item) => item['status'] != 'submitted')) {
           if (!mounted) return;
           setState(() {
             _error = results.map((item) {
               final state = switch (item['status']) {
                 'submitted' => 'submitted',
-                'already_applied' => 'you already applied',
-                'ineligible' => 'no longer available',
-                'pending_review' => 'awaiting confirmation',
+                'already_applied' => 'you have already applied for this role',
+                'ineligible' => 'no longer accepting applications',
+                'pending_review' => 'not confirmed yet. Wait two minutes, then submit again to check',
                 _ => item['message']?.toString() ?? 'could not submit',
               };
-              return 'Role ${item['rank']}: $state';
+              return '${_roleName(item['roleId'])}: $state';
             }).join('\n');
             if (_error!.isEmpty) _error = 'No applications were confirmed.';
           });
@@ -197,7 +233,9 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
         _verificationRequired = data is Map && data['error'] == 'EMAIL_VERIFICATION_REQUIRED';
         _error = data is Map && data['message'] is String
             ? data['message'] as String
-            : 'The submission could not be confirmed. Retry to check the result.';
+            : error.response?.statusCode == 429
+                ? 'Too many requests. Wait a minute, then submit again.'
+                : 'The submission could not be confirmed. Submit again to check it. You will not be entered twice.';
       });
     } catch (_) {
       if (mounted) setState(() => _error = 'The submission could not be confirmed. Please retry.');
@@ -362,7 +400,7 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
 
   @override
   Widget build(BuildContext context) {
-    final resumeName = _resume?.name ?? widget.user.resumeName;
+    final resumeName = _resume?.name ?? widget.user.resumeName ?? _recordResume?['name']?.toString();
     return Container(
       decoration: const BoxDecoration(
         color: VoltareColors.cream,
@@ -518,7 +556,9 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
                   if (!AppConfig.demoMode) ...[
                     const SizedBox(height: 6),
                     Text(
-                      'Uses your saved Voltare resume unless you attach a new PDF.',
+                      widget.user.resumeId == null && _recordResume != null
+                          ? 'Uses the resume from your earlier Voltare application unless you attach a new PDF.'
+                          : 'Uses your saved Voltare resume unless you attach a new PDF.',
                       style: VoltareTheme.bodySans(
                         fontSize: 11.5,
                         color: VoltareColors.inkSecondary,
@@ -526,16 +566,20 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
                     ),
                   ],
                   const SizedBox(height: 8),
-                  CheckboxListTile(
-                    value: _accepted,
-                    contentPadding: EdgeInsets.zero,
-                    activeColor: VoltareColors.maroon,
-                    onChanged: _submitting
-                        ? null
-                        : (value) => setState(() => _accepted = value ?? false),
-                    title: Text(
-                      'I confirm that my details are accurate and consent to their use for Voltare recruitment.',
-                      style: VoltareTheme.bodySans(fontSize: 12.5),
+                  // The card paints its own colour, so the tile needs a Material for ink.
+                  Material(
+                    type: MaterialType.transparency,
+                    child: CheckboxListTile(
+                      value: _accepted,
+                      contentPadding: EdgeInsets.zero,
+                      activeColor: VoltareColors.maroon,
+                      onChanged: _submitting
+                          ? null
+                          : (value) => setState(() => _accepted = value ?? false),
+                      title: Text(
+                        'I confirm that my details are accurate and consent to their use for Voltare recruitment.',
+                        style: VoltareTheme.bodySans(fontSize: 12.5),
+                      ),
                     ),
                   ),
                 ],

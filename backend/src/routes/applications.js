@@ -1,16 +1,25 @@
+const { randomUUID } = require('node:crypto');
 const express = require('express');
 const { z } = require('zod');
 const { requireFirebaseAuth, getFirebaseAdmin } = require('../middleware/auth');
 const { findAccountByFirebaseUid } = require('../services/teableClient');
 const { createRecords, getRecord, updateRecord } = require('../services/teable/teableService');
+const { resolveApplicant } = require('../services/identity');
+const { planMasterSync } = require('../services/candidateSync');
+const { rollMatches, completeRoll } = require('../services/applicantMatch');
 const { documentKey, guardedCreate, workflowError, definiteRejection } = require('../services/operationGuard');
 const { queryAllJobs } = require('../services/wixClient');
+const { logFailure } = require('../services/requestErrors');
 const { pdf, readAttachment, replaceAttachment } = require('../services/recruitmentFiles');
 const {
   table, candidateField, appField, fieldIds, linkIds, resolveCandidate, toRole, loadRoles,
   roleSelection, getCandidateApplications, applicationResponse, verifiedEmail,
 } = require('../services/recruitment');
 
+// A crashed instance must not lock a candidate out, and an unconfirmed Teable
+// create may be repeated once an accepted one would certainly be readable.
+const LOCK_LEASE_MS = 5 * 60 * 1000;
+const UNCONFIRMED_AFTER_MS = 2 * 60 * 1000;
 const router = express.Router();
 router.use(['/applications','/application-roles'],requireFirebaseAuth,(req,res,next)=>req.user.role==='candidate'?next():res.sendStatus(403));
 const recordId = z.string().regex(/^rec[a-zA-Z0-9]{10,30}$/);
@@ -26,6 +35,7 @@ const bodySchema = z.object({
   disclaimerAccepted: z.literal(true),
   resume: z.union([
     z.object({ savedResumeId: z.string().min(1).max(100) }).strict(),
+    z.object({ recordResumeId: z.string().min(1).max(100) }).strict(),
     z.object({
       fileName: z.string().trim().min(1).max(160),
       contentBase64: z.string().min(1).max(6990508).regex(/^[A-Za-z0-9+/]+={0,2}$/),
@@ -33,11 +43,32 @@ const bodySchema = z.object({
   ]),
 }).strict();
 
+// The signed-in owner's own record, so a website candidate does not have to
+// retype (or re-upload) what recruitment already holds. Never blocks the form.
+async function applicantDetails(user) {
+  try {
+    const candidate = await resolveCandidate(user);
+    if (!candidate) return null;
+    const f = candidate.fields;
+    const resume = f[candidateField.resume]?.[0];
+    return {
+      name: f[candidateField.name] || '', registrationNumber: completeRoll(f[candidateField.roll]),
+      phone: f[candidateField.phone] ? String(f[candidateField.phone]) : '',
+      collegeName: f[candidateField.college] || '', degree: f[candidateField.degree] || '',
+      resume: resume ? { id: resume.id, name: resume.name } : null,
+    };
+  } catch (error) {
+    if (!error.publicCode) logFailure(error, {}, 'APPLICANT_PREFILL');
+    return null;
+  }
+}
+
 router.get('/application-roles', async (req, res, next) => {
   try {
     const wixId = z.string().trim().min(1).max(120).parse(req.query.wixRecordId);
     res.set('Cache-Control', 'no-store');
-    return res.json(await roleSelection(wixId));
+    const [selection, applicant] = await Promise.all([roleSelection(wixId), applicantDetails(req.user)]);
+    return res.json({ ...selection, applicant });
   } catch (error) {
     if (error instanceof z.ZodError) return res.status(400).json({ error: 'WIX_RECORD_REQUIRED' });
     return next(error);
@@ -80,6 +111,57 @@ async function resumeFile(input, user) {
   return pdf(attachment.name, await readAttachment(attachment));
 }
 
+// Checks the typed details against the owned record, then fills blank contact
+// fields and saves the resume. Roll number and degree feed the permanent
+// Unique ID, so a difference is queued for recruitment and never written.
+async function prepareCandidate(db, user, candidate, data) {
+  try {
+    const master = candidate.fields;
+    const independent = master.fldH3OH8JVWagOFTK8y === 'IND';
+    const owned = [candidate, ...(candidate.aliases || [])];
+    if (!independent && !owned.some((row) => rollMatches(row.fields[candidateField.roll], data.registrationNumber))) {
+      await queueReview(db, user, candidate, 'REGISTRATION_CONFLICT', { registrationNumber: data.registrationNumber });
+      const known = completeRoll(master[candidateField.roll]);
+      throw workflowError(409, 'CANDIDATE_DETAILS_CONFLICT',
+        'This registration number does not match the one Voltare has on file' + (known ? ' (ending ' + known.slice(-4) + ')' : '') +
+        '. Correct it and submit again, or wait for recruitment to review the change.');
+    }
+    if (independent) {
+      await db.collection('candidateRegistrations').doc(user.uid).set({
+        registrationNumber: data.registrationNumber, degree: data.degree, submissionId: data.submissionId,
+      }, { merge: true });
+    }
+    const { patch, corrections } = planMasterSync(master, {
+      fullName: data.name, collegeName: data.collegeName, phone: data.phone, degree: data.degree,
+    });
+    // Applying completes a record; changing a recorded value belongs to Edit Profile.
+    for (const key of Object.keys(patch)) if (master[key]) delete patch[key];
+    if (Object.keys(corrections).length) await queueReview(db, user, candidate, 'PROFILE_CORRECTION', corrections);
+    const onRecord = 'recordResumeId' in data.resume;
+    if (onRecord && !master[candidateField.resume]?.some((item) => item.id === data.resume.recordResumeId)) {
+      throw workflowError(409, 'SAVED_RESUME_CHANGED', 'Your resume on file has changed. Tap Refresh or upload a PDF.');
+    }
+    const file = onRecord ? null : await resumeFile(data.resume, user);
+    if (Object.keys(patch).length) {
+      await updateRecord(table.candidates, candidate.id, patch, { ...fieldIds, typecast: false, actor: user });
+    }
+    if (file) {
+      await replaceAttachment(table.candidates, await getRecord(table.candidates, candidate.id, fieldIds), candidateField.resume, file, user);
+    }
+  } catch (error) {
+    if (error.publicMessage) throw Object.assign(error, { stage: 'prepare' });
+    logFailure(error, {}, 'APPLICATION_DETAILS');
+    throw Object.assign(workflowError(502, 'DETAILS_NOT_SAVED', 'Your details or resume could not be saved, so nothing was submitted. Please submit again.'),
+      { stage: 'prepare' });
+  }
+}
+
+function queueReview(db, user, candidate, reason, requested) {
+  return db.collection('identityReviews').doc(user.uid).set({
+    email: user.email, reason, requested, candidateRecord: candidate.id, requestedAt: new Date().toISOString(),
+  }, { merge: true });
+}
+
 async function submit(req, data, choices) {
   const db = getFirebaseAdmin().firestore();
   const receipt = db.collection('voltareApplicationSubmissions').doc(documentKey(req.user.uid, data.submissionId));
@@ -91,9 +173,13 @@ async function submit(req, data, choices) {
   if (previous?.complete) return previous.results;
 
   const lock = db.collection('voltareApplicationLocks').doc(documentKey(req.user.uid));
+  const lease = randomUUID();
   await db.runTransaction(async (tx) => {
-    if ((await tx.get(lock)).exists) throw workflowError(409, 'WRITE_IN_PROGRESS', 'An application is already being submitted.');
-    tx.create(lock, { startedAt: new Date().toISOString() });
+    const held = (await tx.get(lock)).data();
+    if (held && Date.now() - Date.parse(held.startedAt) < LOCK_LEASE_MS) {
+      throw workflowError(409, 'WRITE_IN_PROGRESS', 'Your previous submission is still being processed. Wait a moment, then check My Applications.');
+    }
+    tx.set(lock, { startedAt: new Date().toISOString(), lease });
   });
 
   try {
@@ -124,17 +210,16 @@ async function submit(req, data, choices) {
       await receipt.set({ results, complete: true }, { merge: true });
       return results;
     }
-    const fields = {
-      [candidateField.name]: data.name, [candidateField.roll]: data.registrationNumber,
-      [candidateField.college]: data.collegeName, [candidateField.degree]: data.degree,
-      [candidateField.phone]: Number(data.phone.replace(/\D/g, '')),
-    };
-    const candidate=await require('../services/identity').assignIdentity(req.user);
-    if(!candidate)throw workflowError(409,'ID_PENDING','Please contact recruitment to verify your candidate ID before applying.');
-    let file;
+    const candidate = await resolveApplicant(req.user);
     const readCandidate = () => getRecord(table.candidates, candidate.id, fieldIds);
     const priorRows = await getCandidateApplications(candidate);
-    let savedResume = current?.resumePrepared === true;
+    let prepared = current?.resumePrepared === true;
+    const prepare = async () => {
+      if (prepared) return;
+      await prepareCandidate(db, req.user, candidate, data);
+      await receipt.set({ resumePrepared: true }, { merge: true });
+      prepared = true;
+    };
 
     for (const choice of pending) {
       const { roleId } = choice;
@@ -142,9 +227,14 @@ async function submit(req, data, choices) {
       const rowsForRole = priorRows.filter((row) => linkIds(row.fields[appField.role]).includes(roleId));
       const previousIds = rowsForRole.map((row) => row.id).sort();
       const attemptRef = receipt.collection('roles').doc(roleId);
-      const attempt = (await attemptRef.get()).data();
+      let attempt = (await attemptRef.get()).data();
       let result;
       try {
+        if (attempt && !(Date.now() - Date.parse(attempt.startedAt) <= UNCONFIRMED_AFTER_MS) &&
+            rowsForRole.every((row) => attempt.before.includes(row.id))) {
+          await attemptRef.delete();
+          attempt = undefined;
+        }
         if (attempt) {
           const previousSet = new Set(attempt.before);
           const newer = rowsForRole.filter((row) => !previousSet.has(row.id));
@@ -164,28 +254,7 @@ async function submit(req, data, choices) {
           if (rowsForRole.length && !canReapply) {
             result = { status: 'already_applied' };
           } else {
-            if (!savedResume) {
-              const {degreeCode} = require('../services/identity');
-              const existingDegree = degreeCode(candidate.fields[candidateField.degree]);
-              const existingRoll = String(candidate.fields[candidateField.roll] || '').trim().toUpperCase();
-              const independent = candidate.fields.fldH3OH8JVWagOFTK8y === 'IND';
-              const mismatch = !independent && existingRoll && existingRoll !== data.registrationNumber.trim().toUpperCase();
-              if (mismatch || (existingDegree && existingDegree !== 'NA' && existingDegree !== degreeCode(data.degree))) {
-                throw workflowError(409,'CANDIDATE_DETAILS_CONFLICT', 'Request a correction in Profile for your ' + (mismatch ? 'registration number.' : 'degree.'));
-              }
-              if (independent) {
-                await db.collection('candidateRegistrations').doc(req.user.uid).set({
-                  registrationNumber:data.registrationNumber,degree:data.degree,submissionId:data.submissionId
-                },{merge:true});
-              }
-              file ||= await resumeFile(data.resume, req.user);
-              delete fields[candidateField.roll];
-              delete fields[candidateField.degree];
-              await updateRecord(table.candidates, candidate.id, fields, { ...fieldIds, typecast: false, actor: req.user });
-              await replaceAttachment(table.candidates, await readCandidate(), candidateField.resume, file, req.user);
-              await receipt.set({ resumePrepared: true }, { merge: true });
-              savedResume = true;
-            }
+            await prepare();
             const latestRole = toRole(await getRecord(table.roles, roleId, fieldIds));
             if (latestRole.status !== 'Open' || !latestRole.title) {
               result = { status: 'ineligible' };
@@ -193,6 +262,7 @@ async function submit(req, data, choices) {
               const before = new Set(previousIds);
               const operation = documentKey('application', candidate.id, roleId, previousIds);
               const row = await guardedCreate(db, operation, {
+                staleAfterMs: UNCONFIRMED_AFTER_MS,
                 findExisting: async () => {
                   const rows = (await getCandidateApplications(await readCandidate())).filter((item) =>
                     linkIds(item.fields[appField.role]).includes(roleId) && !before.has(item.id));
@@ -200,7 +270,7 @@ async function submit(req, data, choices) {
                   return rows[0];
                 },
                 create: async () => {
-                  await attemptRef.create({ before: previousIds, rank: choice.rank });
+                  await attemptRef.create({ before: previousIds, rank: choice.rank, startedAt: new Date().toISOString() });
                   try {
                     return (await createRecords(table.applications, [{
                       [appField.candidate]: { id: candidate.id }, [appField.role]: { id: roleId },
@@ -217,10 +287,14 @@ async function submit(req, data, choices) {
           }
         }
       } catch (error) {
+        // Nothing can be created for any role until these details are resolved,
+        // so report them once as the request's error instead of once per role.
+        if (error.stage === 'prepare' && !results.some((item) => item.status === 'submitted')) throw error;
+        logFailure(error, req, 'APPLICATION_ROLE');
         const hasAttempt = (await attemptRef.get()).exists;
         result = hasAttempt
-          ? { status: 'retry', message: 'Teable has not confirmed this role. Retry to check its result.' }
-          : { status: 'retry', message: error.publicMessage || 'This role could not be saved. Please retry.' };
+          ? { status: 'retry', message: 'Not confirmed yet. Wait two minutes, then submit again to check.' }
+          : { status: 'retry', message: error.publicMessage || 'This role could not be saved. Please submit again.' };
       }
       if (oldResult < 0) results.push({ ...choice, ...result });
       else results[oldResult] = { ...choice, ...result };
@@ -230,7 +304,9 @@ async function submit(req, data, choices) {
     await receipt.set({ results, complete: results.every((result) => !['retry', 'pending_review'].includes(result.status)) }, { merge: true });
     return results;
   } finally {
-    await lock.delete();
+    await db.runTransaction(async (tx) => {
+      if ((await tx.get(lock)).data()?.lease === lease) tx.delete(lock);
+    });
   }
 }
 
