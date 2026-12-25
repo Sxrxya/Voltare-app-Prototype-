@@ -56,8 +56,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> submit(WidgetTester tester) async {
-    await tester.tap(find.text('Submit Application'));
+  Future<void> submit(WidgetTester tester, {String button = 'Submit Application'}) async {
+    await tester.tap(find.text(button));
     await tester.pumpAndSettle();
   }
 
@@ -84,7 +84,7 @@ void main() {
     ]);
     await submit(tester);
     expect(find.text('This registration number does not match.'), findsOneWidget);
-    await submit(tester);
+    await submit(tester, button: 'Retry');
     expect(find.text('Data Analyst: submitted\nQA Engineer: you have already applied for this role'), findsOneWidget);
     final ids = api.sent('POST', '/api/applications').map((c) => (c.data as Map)['submissionId']).toSet();
     expect(ids, hasLength(1));

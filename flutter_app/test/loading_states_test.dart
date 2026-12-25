@@ -353,7 +353,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
           find.text('Your application could not be submitted'), findsOneWidget);
-      expect(find.text('Role 1: no longer available'), findsOneWidget);
+      expect(find.text('Analyst: no longer accepting applications'), findsOneWidget);
       expect(find.text('Application Submitted!'), findsNothing);
     }, skip: AppConfig.demoMode);
 
