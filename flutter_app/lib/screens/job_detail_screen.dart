@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +25,21 @@ class JobDetailScreen extends ConsumerStatefulWidget {
 class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
   bool _showSuccessScreen = false;
   bool _formOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // The card below shows the application's status, so check it is current.
+    Future.microtask(() {
+      if (!mounted) return;
+      final data = ref.read(voltareDataProvider);
+      final job = _findJob(data.jobs);
+      if (job != null &&
+          data.applications.any((a) => a.wixJobRecordId == job.wixRecordId)) {
+        unawaited(ref.read(voltareDataProvider.notifier).refreshApplications());
+      }
+    });
+  }
 
   JobRecord? _findJob(List<JobRecord> jobs) {
     for (final j in jobs) {
@@ -452,7 +469,10 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'Submitted ${formatShortDate(app.submittedAt)}',
+                [
+                  'Submitted ${formatShortDate(app.submittedAt)}',
+                  ...app.resultLines,
+                ].join('\n'),
                 style: VoltareTheme.bodySans(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,

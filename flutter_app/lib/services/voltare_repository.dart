@@ -69,7 +69,10 @@ class VoltareRepository {
     return jobsAdapter.toggleJobStatus(wixRecordId, isOpen);
   }
 
-  Future<List<ApplicationRecord>> loadApplications({AuthUser? forUser}) async {
+  Future<List<ApplicationRecord>> loadApplications({
+    AuthUser? forUser,
+    bool inlineErrors = false,
+  }) async {
     if (AppConfig.demoMode) {
       await demoDb.ensureInitialized();
       if (forUser != null && forUser.role == UserRole.candidate) {
@@ -84,7 +87,10 @@ class VoltareRepository {
     final endpoint = (forUser?.role == UserRole.candidate)
         ? '/api/applications'
         : '/api/admin/overview';
-    final res = await dioClient.raw.get<Map<String, dynamic>>(endpoint);
+    final res = await dioClient.raw.get<Map<String, dynamic>>(
+      endpoint,
+      options: inlineErrors ? VoltareDioClient.inlineErrors() : null,
+    );
     final raw =
         (res.data?['items'] ?? res.data?['applications']) as List<dynamic>? ??
             [];

@@ -29,6 +29,26 @@ test('historical lookup requires verified Firebase email and reads the live link
   assert.equal(view.applicationStatus, 'Rejected');
 });
 
+test('every stage and decision used in Teable maps to the right candidate status', () => {
+  const status = (stage, screening, round1, round2, uid = 'u1') => applicationResponse({ id: 'a1', fields: {
+    [appField.stage]: stage, [appField.decision]: screening, [appField.round1]: round1, [appField.round2]: round2,
+  } }, null, null, uid);
+  const cases = [
+    [[], 'Submitted'], [['Screening'], 'Under Review'],
+    [[undefined, 'Rejected'], 'Rejected'], [['Screening', 'Rejected'], 'Rejected'],
+    [[undefined, 'Selected'], 'Shortlisted'], [['Screening', 'Selected'], 'Shortlisted'],
+    [[undefined, 'BackUp'], 'Under Review'], [['Screening', 'BackUp'], 'Under Review'],
+    [['Round 1'], 'Shortlisted'], [['Round 1', 'Selected', 'Selected'], 'Shortlisted'],
+    [['Round 1', 'Selected', 'Rejected'], 'Rejected'], [[undefined, undefined, 'Selected'], 'Shortlisted'],
+    [['Round 2', 'Selected', 'Selected', 'Selected'], 'Selected'], [['Round 2', 'Selected', 'Selected', 'Rejected'], 'Rejected'],
+  ];
+  for (const [input, expected] of cases) assert.equal(status(...input).applicationStatus, expected, JSON.stringify(input));
+  const own = status('Screening', 'BackUp');
+  assert.ok(!JSON.stringify(own).includes('BackUp'), 'internal wording never reaches the candidate');
+  assert.deepEqual(own.results, { screening: 'Under Review', round1: '', round2: '' });
+  assert.equal(status('Screening', 'BackUp', undefined, undefined, null).decision, 'BackUp', 'admins keep the Teable value');
+});
+
 test('an uncertain Teable create cannot be repeated and can be reconciled on a retry', async () => {
   const docs = new Map();
   const db = {

@@ -186,15 +186,21 @@ async function getCandidateApplications(candidate) {
   return rows;
 }
 
+// "BackUp" is recruitment's own shortlist wording; candidates read it as pending.
+const publicResult = (value) => (value === 'BackUp' ? 'Under Review' : value || '');
+
+/** Called with [uid] for the candidate's own list and without it for admins. */
 function applicationResponse(row, role, candidate, uid) {
   const fields = row.fields || {};
   const stage = fields[appField.stage] || '';
   const decision = fields[appField.round2] || fields[appField.round1] || fields[appField.decision];
+  // Recruiters often set the decision without a stage, so either one counts.
   let applicationStatus = 'Submitted';
   if (decision === 'Rejected') applicationStatus = 'Rejected';
   else if (fields[appField.round2] === 'Selected') applicationStatus = 'Selected';
-  else if (stage === 'Round 1' || stage === 'Round 2') applicationStatus = 'Under Review';
-  else if (stage === 'Screening') applicationStatus = 'Under Review';
+  else if (decision === 'Selected' || stage === 'Round 1' || stage === 'Round 2') applicationStatus = 'Shortlisted';
+  else if (stage || decision) applicationStatus = 'Under Review';
+  const shown = uid ? publicResult : (value) => value || '';
 
   return {
     applicationId: row.id, applicationNumber: fields[appField.number] ?? null,
@@ -203,7 +209,8 @@ function applicationResponse(row, role, candidate, uid) {
     roleId: role?.id || '', wixJobRecordId: '', jobId: role?.jobId || '',
     jobTitleSnapshot: role?.title || fields[appField.role]?.title || 'Role unavailable',
     companyNameSnapshot: role?.company || '', resumeName: fields[appField.resume]?.[0]?.name || '',
-    stage, decision: decision || '', applicationStatus,
+    stage, decision: shown(decision), applicationStatus,
+    results: { screening: shown(fields[appField.decision]), round1: shown(fields[appField.round1]), round2: shown(fields[appField.round2]) },
     submissionSource: fields[appField.websiteSubmission] ? 'fillout_external' : '',
     submittedAt: row.createdTime || '', updatedAt: row.lastModifiedTime || row.createdTime || '',
   };
@@ -228,5 +235,5 @@ async function getCandidateReport(candidate, keyType = 'name', releasedId = null
 module.exports = {
   table, roleField, candidateField, appField, fieldIds, exact, linkIds, verifiedEmail, rowsByEmail, normalizeEmail, sameOwner, canonicalCandidate,
   resolveCandidate, validateLinks, toRole, loadRoles, mapPrimary, roleSelection, getCandidateApplications,
-  applicationResponse, getCandidateReport,
+  applicationResponse, publicResult, getCandidateReport,
 };

@@ -894,6 +894,34 @@ class VoltareDataController extends StateNotifier<VoltareDataState> {
     }
   }
 
+  DateTime? _applicationsCheckedAt;
+
+  /// Picks up decisions recruitment made in Teable without reloading jobs and
+  /// everything else. Returns false when the list could not be refreshed; the
+  /// one on screen stays.
+  Future<bool> refreshApplications({bool force = false}) async {
+    final user = _ref.read(authProvider).user;
+    if (user?.role != UserRole.candidate) return true;
+    final now = DateTime.now();
+    final last = _applicationsCheckedAt;
+    if (!force &&
+        last != null &&
+        now.difference(last) < const Duration(seconds: 15)) {
+      return true;
+    }
+    _applicationsCheckedAt = now;
+    try {
+      final latest =
+          await _repo.loadApplications(forUser: user, inlineErrors: true);
+      if (mounted && _ref.read(authProvider).user?.id == user!.id) {
+        state = state.copyWith(applications: latest);
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Adds confirmed submissions without waiting for the next full reload.
   void addApplications(Iterable<ApplicationRecord> confirmed) {
     final added = {for (final item in confirmed) item.applicationId: item};

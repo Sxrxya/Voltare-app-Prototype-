@@ -3,7 +3,7 @@ const {z} = require('zod');
 const {requireFirebaseAuth,requireAdmin,requireBrowserOrigin,getFirebaseAdmin} = require('../middleware/auth');
 const {findAccountByFirebaseUid,updateAccount,ensureTeableAccount} = require('../services/teableClient');
 const {assignIdentity} = require('../services/identity');
-const {getCandidateReport,getCandidateApplications,table,candidateField,appField,exact,linkIds,toRole,fieldIds} = require('../services/recruitment');
+const {getCandidateReport,getCandidateApplications,publicResult,table,candidateField,appField,exact,linkIds,toRole,fieldIds} = require('../services/recruitment');
 const {createRecords,queryRecords,getRecord} = require('../services/teable/teableService');
 const {behavior,profile,scorecard,reviewDate,releaseFor} = require('../services/scorecard');
 const {workflowError,guardedCreate,documentKey} = require('../services/operationGuard');
@@ -68,7 +68,7 @@ async function reportContext(candidate) {
     const [latest]=(await getCandidateApplications(candidate)).sort((a,b)=>String(b.createdTime||'').localeCompare(String(a.createdTime||'')));
     if (!latest) return details;
     const a=latest.fields;
-    const rounds={screening:a[appField.decision]||null,round1:a[appField.round1]||null,round2:a[appField.round2]||null};
+    const rounds={screening:publicResult(a[appField.decision])||null,round1:a[appField.round1]||null,round2:a[appField.round2]||null};
     const [roleId]=linkIds(a[appField.role]);
     const role=roleId?toRole(await getRecord(table.roles,roleId,fieldIds)):null;
     return {...details,position:role?.title||'',
