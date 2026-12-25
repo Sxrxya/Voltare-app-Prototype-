@@ -58,13 +58,14 @@ router.get('/admin/applications', ...adminOnly, handle(async (req, res) => {
   const query = z.object({ offset: z.coerce.number().int().min(0).default(0) }).parse(req.query);
   const [{ records }, roles] = await Promise.all([
     queryRecords(table.applications, { ...fieldIds, take: 25, skip: query.offset, forceRefresh: true }),
-    loadRoles({ openOnly: false }),
+    loadRoles({ openOnly: false, refresh:false }),
   ]);
   const byId = new Map(roles.map((role) => [role.id, role]));
   return res.json({ items: records.map((row) => {
     const role = byId.get(linkIds(row.fields[appField.role])[0]);
     return {
       ...applicationResponse(row, role),
+      linked:!!(role?.jobId&&role.title)&&linkIds(row.fields[appField.role]).length===1&&linkIds(row.fields[appField.candidate]).length===1,
       candidateName: row.fields.fldL93o9Us7adQ6stsX || row.fields[appField.candidate]?.title || '',
       candidateEmail: row.fields.fldw3QYV88RTG7Ddl3k || '',
     };
@@ -75,6 +76,7 @@ router.patch('/admin/applications/:id/stage', ...adminOnly, handle(async (req, r
   const id = recordId.parse(req.params.id);
   const { stage } = stageSchema.parse(req.body);
   const app = await getRecord(table.applications, id, fieldIds);
+  await require('../services/recruitment').validateLinks(app);
   if (stage === app.fields[appField.stage]) return res.json({ stage, changed: false });
   const updated = await updateRecord(table.applications, id, { [appField.stage]: stage }, {
     ...fieldIds, typecast: false, actor: req.user,
@@ -93,6 +95,7 @@ router.patch('/admin/applications/:id/stage', ...adminOnly, handle(async (req, r
 router.post('/admin/applications/:id/reapplication', ...adminOnly, handle(async (req, res) => {
   const id = recordId.parse(req.params.id);
   const app = await getRecord(table.applications, id, fieldIds);
+  await require('../services/recruitment').validateLinks(app);
   const candidateId = linkIds(app.fields[appField.candidate])[0];
   const roleId = linkIds(app.fields[appField.role])[0];
   if (!candidateId || !roleId) throw workflowError(409, 'APPLICATION_LINKS_MISSING', 'This application has no candidate or role link.');
@@ -109,6 +112,7 @@ router.post('/admin/applications/:id/reapplication', ...adminOnly, handle(async 
 router.get('/admin/applications/:id/resume', ...adminOnly, handle(async (req, res) => {
   const id = recordId.parse(req.params.id);
   const app = await getRecord(table.applications, id, fieldIds);
+  await require('../services/recruitment').validateLinks(app);
   const attachment = app.fields[appField.resume]?.[0];
   const buffer = await readAttachment(attachment);
   await audit(req, 'application_resume_downloaded', id);
@@ -124,7 +128,8 @@ async function getUserReport(uid) {
   const candidate = bound ? await getRecord(table.candidates, bound.candidateId, fieldIds) : null;
   const matches = candidate && owner.emailVerified && owner.email &&
     String(candidate.fields[candidateField.email] || '').trim().toLowerCase() === owner.email.trim().toLowerCase();
-  return { account, candidate: matches?candidate:null, report: matches ? await getCandidateReport(candidate) : null };
+  const release=(await admin.firestore().collection('vciReleases').doc(uid).get()).data();
+  return { account, candidate: matches?candidate:null, report: matches ? await getCandidateReport(candidate,'name',release?.reportId) : null };
 }
 
 router.get('/admin/candidates/:uid/vci', ...adminOnly, handle(async (req, res) => {
@@ -154,14 +159,35 @@ router.put('/admin/candidates/:uid/feedback',...adminOnly,handle(async(req,res)=
 
 router.patch('/admin/candidates/:uid/vci', ...adminOnly, handle(async (req, res) => {
   const uid = z.string().min(1).max(128).parse(req.params.uid);
-  const { released } = z.object({ released: z.boolean() }).strict().parse(req.body);
+  const { released, requestedAt } = z.object({
+    released: z.boolean(), requestedAt: z.string().datetime().optional(),
+  }).strict().parse(req.body);
   const { account, report } = await getUserReport(uid);
   if (released && !report) throw workflowError(409, 'VCI_NOT_FOUND', 'A unique report and verified candidate link are required.');
-  if ((account.fields.has_completed_vci === true) === released) return res.json({ released });
+  // Releasing an existing report answers a pending first-assessment request.
+  const closeRequest = async () => {
+    if (!released || !report) return;
+    const db = getFirebaseAdmin().firestore();
+    const ref = db.collection('vciRequests').doc(uid);
+    await db.runTransaction(async (tx) => {
+      const row = (await tx.get(ref)).data();
+      if (!row || !['Pending', 'Approved', 'Scheduled'].includes(row.status)) {
+        if (requestedAt) throw workflowError(409, 'VCI_CHANGED', 'Refresh the request and try again.');
+        return;
+      }
+      if (requestedAt && row.requestedAt !== requestedAt) throw workflowError(409, 'VCI_CHANGED', 'Refresh the request and try again.');
+      tx.update(ref, { status: 'Completed', reportId: report.id, completedAt: new Date().toISOString(), reviewer: req.user.uid });
+    });
+  };
+  if ((account.fields.has_completed_vci === true) === released) {
+    await closeRequest();
+    return res.json({ released });
+  }
   const release = getFirebaseAdmin().firestore().collection('vciReleases').doc(uid);
   if (released) await release.set({reportId:report.id,vciReleasedAt:new Date().toISOString()});
   await updateAccount(account.id, { has_completed_vci: released });
   if (!released) await release.delete();
+  await closeRequest();
   const eventId = await audit(req, released ? 'vci_released' : 'vci_withdrawn', uid);
   if (released) await publishNotification({ uid, eventId, title: 'VCI report available',
     body: 'Your Voltare Competency Index report is ready.', type: 'VCI_AVAILABLE' });

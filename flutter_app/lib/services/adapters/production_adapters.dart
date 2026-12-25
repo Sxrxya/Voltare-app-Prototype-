@@ -782,7 +782,7 @@ class ProductionWixCmsAdapter implements JobsCmsAdapter {
   Future<JobRecord> updateJob(JobRecord updated) async {
     final res = await _dioClient.raw.patch<Map<String, dynamic>>(
       '/api/admin/jobs/${Uri.encodeComponent(updated.wixRecordId)}',
-      data: updated.toJson(),
+      data: updated.toJson()..remove('isOpen'),
     );
 
     return JobRecord.fromJson(

@@ -39,6 +39,8 @@ function mapManagedUser(user, profile = {}) {
   return {
     id: user.uid,
     email: user.email || '',
+    candidateUniqueId: profile.candidateUniqueId || '',
+    identityReview: !!profile.identityReview,
     fullName: profile.fullName || user.displayName || '',
     role,
     status: user.disabled || profile.status === 'inactive' ? 'inactive' : 'active',

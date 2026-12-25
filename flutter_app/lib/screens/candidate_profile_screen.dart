@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/services.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,9 +14,9 @@ import 'notifications_sheet.dart';
 import 'vci_report_view.dart';
 
 /// Max resume size accepted by the backend (`POST /api/resumes/upload`).
-final _identityProvider=FutureProvider.autoDispose.family<String?,String>((ref,uid)async{
+final _identityProvider=FutureProvider.autoDispose.family<Map,String>((ref,uid)async{
  final response=await ref.watch(dioClientProvider).raw.get<Map>('/api/candidate-id');
- return response.data?['id'] as String?;
+ return response.data!;
 });
 const int _maxResumeBytes = 5 * 1024 * 1024;
 
@@ -315,7 +316,25 @@ class _CandidateProfileScreenState
           padding: const EdgeInsets.only(bottom: 24),
           children: [
             if(!AppConfig.demoMode)Center(child:ref.watch(_identityProvider(user.id)).when(
-              data:(id)=>SelectableText(id==null?'Candidate ID pending verification':'Candidate ID · $id'),
+              data:(data)=>Column(children:[
+               ListTile(title:SelectableText(data['review']==true?'Candidate ID under admin review':data['id']==null?'Candidate ID pending verification':'Candidate ID · ${data['id']}'),
+                 trailing:data['id']==null?null:IconButton(tooltip:'Copy candidate ID',icon:const Icon(Icons.copy),onPressed:(){
+                   Clipboard.setData(ClipboardData(text:data['id']));_showSnack(context,'Candidate ID copied');
+                 })),
+               TextButton(onPressed:()async{
+                 var details='';
+                 final api=ref.read(dioClientProvider).raw;
+                 final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+                   title:const Text('Request a correction'),
+                   content:TextField(maxLength:500,maxLines:4,onChanged:(v)=>details=v.trim(),decoration:const InputDecoration(hintText:'Describe the correct registration number or degree.')),
+                   actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Send for review'))]));
+                 if(ok!=true||!context.mounted)return;
+                 if(details.length<5){_showSnack(context,'Provide more details.');return;}
+                 try{await api.post('/api/identity/corrections',data:{'details':details});
+                   if(context.mounted)_showSnack(context,'Request sent to recruitment.');
+                 }catch(_){if(context.mounted)_showSnack(context,'Unable to send your request. Try again.');}
+               },child:const Text('Correct registration or degree'))
+              ]),
               loading:()=>const LinearProgressIndicator(),
               error:(_,__)=>TextButton(onPressed:()=>ref.invalidate(_identityProvider(user.id)),child:const Text('Retry candidate ID')))),
             _ProfileHeader(
@@ -585,9 +604,13 @@ class _CandidateEditProfileScreenState
             ),
           );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Profile updated successfully!')),
-        );
+        final sync = ref.read(voltareRepositoryProvider).lastMasterSync;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+          sync == 'review'
+              ? 'Profile saved. Name or degree changes were sent to recruitment for approval.'
+              : sync == 'pending'
+                  ? 'Profile saved. Your recruitment record will update shortly.'
+                  : 'Profile updated successfully!')));
         if (context.canPop()) context.pop();
       }
     } finally {

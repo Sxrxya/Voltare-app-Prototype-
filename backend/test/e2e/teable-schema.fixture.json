@@ -1,0 +1,1264 @@
+{
+ "tbljkkKvmd3BdKTuXA0": {
+  "name": "app_accounts",
+  "views": [
+   {
+    "id": "viwrStxZ1ZUuF7W9onI",
+    "filter": null
+   }
+  ],
+  "fields": [
+   {
+    "id": "fldX7y32q8dr4HPAAfo",
+    "name": "firebase_uid",
+    "type": "singleLineText",
+    "primary": true
+   },
+   {
+    "id": "fldov2TcVudVnoFQM49",
+    "name": "email",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldmg4aRYhgGGaUWNCO",
+    "name": "role",
+    "type": "singleSelect",
+    "choices": [
+     "candidate",
+     "college",
+     "recruiter",
+     "superAdmin"
+    ]
+   },
+   {
+    "id": "fldfZScWlBkwVCyDqLr",
+    "name": "full_name",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldvBpjc7mJ7PD6QXYp",
+    "name": "phone",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldWu789uNoSREKR6lw",
+    "name": "profile_pic",
+    "type": "attachment"
+   },
+   {
+    "id": "fldf3Wh3FPvKUrzg5dd",
+    "name": "college_name",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldEoZ2DZiwoXNKChGr",
+    "name": "department",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldZLwNxIYXvjHjxn3N",
+    "name": "graduation_year",
+    "type": "number"
+   },
+   {
+    "id": "fldgcsTJaRHcQyWV5Jp",
+    "name": "linkedin_url",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldcOKbkWFSZ2Jt3P2u",
+    "name": "skills",
+    "type": "longText"
+   },
+   {
+    "id": "fldbwY9bQ8eNpnpI6yE",
+    "name": "resume",
+    "type": "attachment"
+   },
+   {
+    "id": "fldiOU0MSQDmCRdSTNO",
+    "name": "has_completed_vci",
+    "type": "checkbox"
+   },
+   {
+    "id": "fldNbPQCrSklf9fywGe",
+    "name": "degree",
+    "type": "singleSelect",
+    "choices": [
+     "B.tech",
+     "Bsc",
+     "B.arch",
+     "B.com",
+     "BCA",
+     "B.E",
+     "BA"
+    ]
+   }
+  ]
+ },
+ "tblaMUYwqZsneaXslMn": {
+  "name": "blogs",
+  "views": [
+   {
+    "id": "viw3a5UAbOysWb4gMeB",
+    "filter": null
+   }
+  ],
+  "fields": [
+   {
+    "id": "fldnbQwOKZhLFc1RYbu",
+    "name": "Label",
+    "type": "longText",
+    "primary": true
+   },
+   {
+    "id": "fldmRl8ntWd4oDOVEY5",
+    "name": "Published",
+    "type": "checkbox"
+   },
+   {
+    "id": "fldpwSRgNK9ihJn3Jf7",
+    "name": "URL",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldd9j4puhlPav61p5E",
+    "name": "Published At",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldMRrVofovpE7ubGt9",
+    "name": "Status",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldiNL0G5AQkxtQQEW5",
+    "name": "Body",
+    "type": "longText"
+   }
+  ]
+ },
+ "tblbZoYPRJX9a974Ksn": {
+  "name": "Roles",
+  "views": [
+   {
+    "id": "viwQtj42QZMwjHWNWgc",
+    "filter": {
+     "conjunction": "and",
+     "filterSet": [
+      {
+       "fieldId": "fldXhx1a5kyySX0vPwF",
+       "value": "Open",
+       "operator": "is"
+      }
+     ]
+    }
+   }
+  ],
+  "fields": [
+   {
+    "id": "fld1acWpTyELOc96HZp",
+    "name": "Role_ID",
+    "type": "formula",
+    "computed": true,
+    "primary": true,
+    "expression": "CONCATENATE({fld0nFG3OAvOdNBvkiO}, \"_\", LEFT({fldqNjVnafDdl7xcPUp}, 2), \"_\", LEFT({fldnhByP5CIsVJ1Vfoj}, 5), \"_\", AUTO_NUMBER())"
+   },
+   {
+    "id": "fldXhx1a5kyySX0vPwF",
+    "name": "Status",
+    "type": "singleSelect",
+    "choices": [
+     "Open",
+     "Closed"
+    ]
+   },
+   {
+    "id": "fldnhByP5CIsVJ1Vfoj",
+    "name": "Role_Name",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldqNjVnafDdl7xcPUp",
+    "name": "Company_Name",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldd0bLkNifK2VswD1a",
+    "name": "Location_Of_Company",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldksYSeJ1PwmSaRMzd",
+    "name": "Availability_Status_Of_Role",
+    "type": "singleSelect",
+    "choices": [
+     "Yes",
+     "No"
+    ]
+   },
+   {
+    "id": "fldAxYF4AIKx2F8GoLX",
+    "name": "Number_of _Openings",
+    "type": "number"
+   },
+   {
+    "id": "fldXbrbnE20d1j2zABk",
+    "name": "Shortlisted_Status",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldUCSERQCJOKRv57fp",
+    "name": "Round1_Selection",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldDd4bQM5xjpvE8kCH",
+    "name": "Round1_Rejection",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldrw1x7OP1RURTVaMc",
+    "name": "Round2_Selection",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldPhSa58tyJ7yjw7mi",
+    "name": "Offer_letter_status",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldpZDJsCEqy9ba9uXa",
+    "name": "Number_of_Applications",
+    "type": "number"
+   },
+   {
+    "id": "fldWkMuq7L3eH8tsVXM",
+    "name": "CTC_Bachelors",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldtqL1jPWuwpPchQC8",
+    "name": "CTC_Masters",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldTvVeEUc7GBbnM9a0",
+    "name": "CTC_Ph.D",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldcb0c41kJ5Q74c8w4",
+    "name": "Role_Opening_Date",
+    "type": "date"
+   },
+   {
+    "id": "fldPnbWpZzG79Pt7kRS",
+    "name": "Role_Closing_Date",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldpjNYKioHFNPwFCJB",
+    "name": "JD_Drive_Link",
+    "type": "attachment"
+   },
+   {
+    "id": "fldsnuw73KZXBlLA3CS",
+    "name": "Applications",
+    "type": "link",
+    "link": {
+     "table": "tblOQzfqKH2JZ30Tbpy",
+     "rel": "oneMany",
+     "lookupField": "fldeJ6pPQY011F0kbP9"
+    }
+   },
+   {
+    "id": "fld0nFG3OAvOdNBvkiO",
+    "name": "Year",
+    "type": "number"
+   },
+   {
+    "id": "fldRM6tfLbiW5SXSeij",
+    "name": "Department",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldJpB3GAcNfJxA2KIK",
+    "name": "Job ID",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldpErg5Ey1gLWicDlZ",
+    "name": "Role Flag",
+    "type": "checkbox"
+   },
+   {
+    "id": "fldR17zmVLRIfOURCjW",
+    "name": "JD_Text",
+    "type": "longText"
+   },
+   {
+    "id": "fldVKXVVb9BrZpuaiOF",
+    "name": "Checklist_Status",
+    "type": "singleSelect",
+    "choices": [
+     "Draft",
+     "Generate Checklist",
+     "Needs Review",
+     "Approved",
+     "Error"
+    ]
+   },
+   {
+    "id": "fld7byNJcuPgfzvq4a1",
+    "name": "JD_Checklist",
+    "type": "longText"
+   },
+   {
+    "id": "fldDEYVpfgd0XAiW9CP",
+    "name": "Screening_Profile",
+    "type": "singleSelect",
+    "choices": [
+     "experienced",
+     "fresher"
+    ]
+   },
+   {
+    "id": "fldz9mVW1n9pPhUUtzl",
+    "name": "Weights_Override",
+    "type": "longText"
+   },
+   {
+    "id": "fldGVETpFkXSCiVE2lS",
+    "name": "Checklist_Open_Questions",
+    "type": "longText"
+   },
+   {
+    "id": "fldvbmAWymQhWppg6pq",
+    "name": "JD_Last_Modified",
+    "type": "lastModifiedTime",
+    "computed": true,
+    "expression": "LAST_MODIFIED_TIME()"
+   }
+  ]
+ },
+ "tblbUWLPd10UbY025q0": {
+  "name": "Master Candidate Table",
+  "views": [
+   {
+    "id": "viwGeqIMjsHIZ2XJPIu",
+    "filter": {
+     "conjunction": "and",
+     "filterSet": [
+      {
+       "fieldId": "fldH3OH8JVWagOFTK8y",
+       "value": "IND",
+       "operator": "is"
+      }
+     ]
+    }
+   }
+  ],
+  "fields": [
+   {
+    "id": "fldw9AAsR5vj14fJJDq",
+    "name": "Unique ID",
+    "type": "formula",
+    "computed": true,
+    "primary": true,
+    "expression": "CONCATENATE(\n  {fldyIOYprlPWL0vcYJV}, \"-\",\n  {fldH3OH8JVWagOFTK8y}, \"-\",\n  IF({fld1Zd9Vh3iLX0r4HRM}, {fld1Zd9Vh3iLX0r4HRM}, \"NA\"), \"-\",\n  IF({fldRvutafUEBAaPEzaP}, {fldRvutafUEBAaPEzaP}, \"NA\"), \"-\",\n  IF({fldmvuj1L5P3zT4KWkX}, {fldmvuj1L5P3zT4KWkX}, \"NA\"), \"-\",\n  RIGHT(\n    UPPER(TRIM({fldh0jMSwso4mdpimm8} & \"\")),\n    4\n  )\n)"
+   },
+   {
+    "id": "fld4fN9oqdDwI0zkRl1",
+    "name": "Candidate Name",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldGHyLItthaCYXZ886",
+    "name": "Candidate_Status",
+    "type": "singleSelect",
+    "choices": [
+     "To do",
+     "In progress",
+     "Done",
+     "\ud83d\udfe1 Active",
+     "\ud83d\udd34 Inactive",
+     "\ud83d\udeab Blacklisted",
+     "\ud83d\udfe2 Selected"
+    ]
+   },
+   {
+    "id": "fldyIOYprlPWL0vcYJV",
+    "name": "Recruitment_Year",
+    "type": "singleSelect",
+    "choices": [
+     "2025",
+     "2026",
+     "2027",
+     "2028"
+    ]
+   },
+   {
+    "id": "fldH3OH8JVWagOFTK8y",
+    "name": "Candidate_Type",
+    "type": "singleSelect",
+    "choices": [
+     "IITM",
+     "SREC",
+     "ANNU",
+     "SRMC",
+     "VELT",
+     "GJEC",
+     "GSBT",
+     "SRMR",
+     "AVKC",
+     "SSNU",
+     "VITU",
+     "ADEC",
+     "JCOE",
+     "GKMC",
+     "ASET",
+     "NNCT",
+     "RLSB",
+     "SSMU",
+     "ANMU",
+     "IND",
+     "SLMC",
+     "KCGC",
+     "TGIT",
+     "SAEC",
+     "CIET",
+     "KCOT",
+     "RCOE",
+     "KCLAS",
+     "SIET",
+     "AVSE",
+     "NPRC",
+     "ASIM",
+     "RPIT",
+     "TNCO",
+     "RIOT",
+     "SIST",
+     "VTU",
+     "VTMT",
+     "VTHT",
+     "GESR",
+     "VTRSA",
+     "PPGC",
+     "HIST",
+     "EASA"
+    ]
+   },
+   {
+    "id": "fldb5RhYbiWnE06XtKd",
+    "name": "Candidate_College",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldh0jMSwso4mdpimm8",
+    "name": "Roll_Number",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldlonW3XmI88nxZJlK",
+    "name": "Department_Name",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldRvutafUEBAaPEzaP",
+    "name": "Degree_Abbreviation",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldmvuj1L5P3zT4KWkX",
+    "name": "Specialization",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fld1Zd9Vh3iLX0r4HRM",
+    "name": "Placement_Cycle",
+    "type": "singleSelect",
+    "choices": [
+     "B1",
+     "B2"
+    ]
+   },
+   {
+    "id": "fldYJcE9XsUcYV5nyJQ",
+    "name": "E-Mail",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldR6JMwpNUICUar2GK",
+    "name": "%SSLC",
+    "type": "number"
+   },
+   {
+    "id": "fldSryYYQnDDxQZeg22",
+    "name": "%HSC",
+    "type": "number"
+   },
+   {
+    "id": "fldVMT55PrLD3ftBWgk",
+    "name": "CGPA",
+    "type": "number"
+   },
+   {
+    "id": "fldpu05DRyIncXg744E",
+    "name": "Gender",
+    "type": "singleSelect",
+    "choices": [
+     "M",
+     "F"
+    ]
+   },
+   {
+    "id": "fldDbBOnKYVJRzVeIoC",
+    "name": "Phone_Number",
+    "type": "number"
+   },
+   {
+    "id": "fld9EIuRJYwdWCMik56",
+    "name": "Assigned To Screen",
+    "type": "user"
+   },
+   {
+    "id": "fld7E5bV6im7nC1Iu8i",
+    "name": "Resume",
+    "type": "attachment"
+   },
+   {
+    "id": "fldwyIlOX5qFZYNOH8D",
+    "name": "DOB",
+    "type": "date"
+   },
+   {
+    "id": "fldqfXp36f90lZjpj3y",
+    "name": "Applications (linked)",
+    "type": "link",
+    "link": {
+     "table": "tblOQzfqKH2JZ30Tbpy",
+     "rel": "oneMany",
+     "lookupField": "fldeJ6pPQY011F0kbP9"
+    }
+   },
+   {
+    "id": "fldOmWaol2u6AqdUlCn",
+    "name": "Blacklist/Selection_Status",
+    "type": "multipleSelect",
+    "choices": [
+     "Blacklisted",
+     "Got selected by some other company",
+     "Got placed by Voltare"
+    ]
+   },
+   {
+    "id": "fldttDL6jmXLcUp79cu",
+    "name": "Number Of Arrears",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldbXnn9YAQ7pCO1G0f",
+    "name": "Secondary Email",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldMPdZXnklyOUXbeFr",
+    "name": "ROE",
+    "type": "attachment"
+   }
+  ]
+ },
+ "tblOQzfqKH2JZ30Tbpy": {
+  "name": "Applications",
+  "views": [
+   {
+    "id": "viwh88VTlNh2TzB5Gaj",
+    "filter": {
+     "conjunction": "and",
+     "filterSet": [
+      {
+       "fieldId": "fld0Fcz8LsN3HOHlYXp",
+       "value": "IND",
+       "operator": "is"
+      }
+     ]
+    }
+   },
+   {
+    "id": "viwL0fM0NEU1OnkELDb",
+    "filter": {
+     "conjunction": "and",
+     "filterSet": [
+      {
+       "fieldId": "fldTHGnf7WgoimKznDD",
+       "value": "recVo8w09NYpOASKXP8",
+       "operator": "is"
+      },
+      {
+       "fieldId": "fld6pZElN5DgoTIWAM6",
+       "value": [
+        "BackUp",
+        "Selected"
+       ],
+       "operator": "isAnyOf"
+      }
+     ]
+    }
+   },
+   {
+    "id": "viwJywohzTE6x09Bml5",
+    "filter": {
+     "conjunction": "and",
+     "filterSet": [
+      {
+       "fieldId": "fld0Fcz8LsN3HOHlYXp",
+       "value": "IND",
+       "operator": "is"
+      },
+      {
+       "fieldId": "fld0Fcz8LsN3HOHlYXp",
+       "value": null,
+       "operator": "is"
+      }
+     ]
+    }
+   },
+   {
+    "id": "viwSYJw4VzgC9I8XyFn",
+    "filter": null
+   }
+  ],
+  "fields": [
+   {
+    "id": "fldeJ6pPQY011F0kbP9",
+    "name": "Name",
+    "type": "formula",
+    "computed": true,
+    "primary": true,
+    "expression": "{fldl9TO1q70bMSV2o8k}"
+   },
+   {
+    "id": "fldTHGnf7WgoimKznDD",
+    "name": "Roles",
+    "type": "link",
+    "link": {
+     "table": "tblbZoYPRJX9a974Ksn",
+     "rel": "manyOne",
+     "lookupField": "fldnhByP5CIsVJ1Vfoj"
+    }
+   },
+   {
+    "id": "flde5IBtZLaeLfvj3db",
+    "name": "Assigned To Screen",
+    "type": "user",
+    "computed": true,
+    "lookup": true,
+    "lookupOptions": {
+     "linkFieldId": "fldl9TO1q70bMSV2o8k",
+     "lookupFieldId": "fld9EIuRJYwdWCMik56",
+     "foreignTableId": "tblbUWLPd10UbY025q0",
+     "relationship": "manyOne",
+     "fkHostTableName": "bsesUY9Q271AsPSQxd9.tblOQzfqKH2JZ30Tbpy",
+     "selfKeyName": "__id",
+     "foreignKeyName": "__fk_fldl9TO1q70bMSV2o8k"
+    }
+   },
+   {
+    "id": "fldgso6B4Bau7OkCgV0",
+    "name": "Resume",
+    "type": "attachment",
+    "computed": true,
+    "lookup": true,
+    "lookupOptions": {
+     "linkFieldId": "fldl9TO1q70bMSV2o8k",
+     "lookupFieldId": "fld7E5bV6im7nC1Iu8i",
+     "foreignTableId": "tblbUWLPd10UbY025q0",
+     "relationship": "manyOne",
+     "fkHostTableName": "bsesUY9Q271AsPSQxd9.tblOQzfqKH2JZ30Tbpy",
+     "selfKeyName": "__id",
+     "foreignKeyName": "__fk_fldl9TO1q70bMSV2o8k"
+    }
+   },
+   {
+    "id": "fld5k8h2L7Chqv1RvVH",
+    "name": "Resume Flag",
+    "type": "singleSelect",
+    "choices": [
+     "Yes"
+    ]
+   },
+   {
+    "id": "fld6pZElN5DgoTIWAM6",
+    "name": "Screening Decision",
+    "type": "singleSelect",
+    "choices": [
+     "Rejected",
+     "BackUp",
+     "Selected"
+    ]
+   },
+   {
+    "id": "fldA1oorJmXejYa10gK",
+    "name": "Stages",
+    "type": "singleSelect",
+    "choices": [
+     "Screening",
+     "Round 1",
+     "Round 2"
+    ]
+   },
+   {
+    "id": "fldQZWT9T54ue2Sc5o2",
+    "name": "Interviewer 1",
+    "type": "user"
+   },
+   {
+    "id": "fldkJkOoBSLtfF5ErOG",
+    "name": "Interviewer 2",
+    "type": "user"
+   },
+   {
+    "id": "fldGyNBNbOqC7ZIts9c",
+    "name": "Round 1 Result",
+    "type": "singleSelect",
+    "choices": [
+     "Selected",
+     "Rejected"
+    ]
+   },
+   {
+    "id": "fldBj2gdroUrvYLrAza",
+    "name": "Round 2 Result",
+    "type": "singleSelect",
+    "choices": [
+     "Selected",
+     "Rejected"
+    ]
+   },
+   {
+    "id": "fldkzG5CcaMYAGRWGhu",
+    "name": "Remarks On Candidate",
+    "type": "longText"
+   },
+   {
+    "id": "fldLGesjWSXcVoAvu2b",
+    "name": "Application Remark",
+    "type": "longText"
+   },
+   {
+    "id": "fldmK1cj5kNZN0XuzaE",
+    "name": "Application_ID",
+    "type": "autoNumber",
+    "computed": true,
+    "expression": "AUTO_NUMBER()"
+   },
+   {
+    "id": "fldl9TO1q70bMSV2o8k",
+    "name": "Candidate",
+    "type": "link",
+    "link": {
+     "table": "tblbUWLPd10UbY025q0",
+     "rel": "manyOne",
+     "lookupField": "fldw9AAsR5vj14fJJDq"
+    }
+   },
+   {
+    "id": "fldKPpecL7TZ7ivFUWF",
+    "name": "Leadership - Screening (Max 2.5)",
+    "type": "number"
+   },
+   {
+    "id": "fldeMPh5FfrUAHhXmrj",
+    "name": "Professionalism - Screening (Max 2)",
+    "type": "number"
+   },
+   {
+    "id": "fld16yXto626kg89enb",
+    "name": "Skills - Screening (Max 8)",
+    "type": "number"
+   },
+   {
+    "id": "fld6qQyIl446ztXdPnH",
+    "name": "Role Fit - Screening (Max 4)",
+    "type": "number"
+   },
+   {
+    "id": "fld9nhrUY96tXgBT4i8",
+    "name": "Academic - Screening (Max 10)",
+    "type": "number"
+   },
+   {
+    "id": "fldXA3BV57BfZH5iYC1",
+    "name": "Experience - Screening (Max 4)",
+    "type": "number"
+   },
+   {
+    "id": "fld8pwvmn00ur787wFR",
+    "name": "Projects - Screening (Max 3)",
+    "type": "number"
+   },
+   {
+    "id": "fldtabYzexVeyTQ0a6o",
+    "name": "Unique ID",
+    "type": "formula",
+    "computed": true,
+    "lookup": true,
+    "lookupOptions": {
+     "linkFieldId": "fldl9TO1q70bMSV2o8k",
+     "lookupFieldId": "fldw9AAsR5vj14fJJDq",
+     "foreignTableId": "tblbUWLPd10UbY025q0",
+     "relationship": "manyOne",
+     "fkHostTableName": "bsesUY9Q271AsPSQxd9.tblOQzfqKH2JZ30Tbpy",
+     "selfKeyName": "__id",
+     "foreignKeyName": "__fk_fldl9TO1q70bMSV2o8k"
+    }
+   },
+   {
+    "id": "fldL93o9Us7adQ6stsX",
+    "name": "Names",
+    "type": "singleLineText",
+    "computed": true,
+    "lookup": true,
+    "lookupOptions": {
+     "linkFieldId": "fldl9TO1q70bMSV2o8k",
+     "lookupFieldId": "fld4fN9oqdDwI0zkRl1",
+     "foreignTableId": "tblbUWLPd10UbY025q0",
+     "relationship": "manyOne",
+     "fkHostTableName": "bsesUY9Q271AsPSQxd9.tblOQzfqKH2JZ30Tbpy",
+     "selfKeyName": "__id",
+     "foreignKeyName": "__fk_fldl9TO1q70bMSV2o8k"
+    }
+   },
+   {
+    "id": "fldw3QYV88RTG7Ddl3k",
+    "name": "Email",
+    "type": "singleLineText",
+    "computed": true,
+    "lookup": true,
+    "lookupOptions": {
+     "linkFieldId": "fldl9TO1q70bMSV2o8k",
+     "lookupFieldId": "fldYJcE9XsUcYV5nyJQ",
+     "foreignTableId": "tblbUWLPd10UbY025q0",
+     "relationship": "manyOne",
+     "fkHostTableName": "bsesUY9Q271AsPSQxd9.tblOQzfqKH2JZ30Tbpy",
+     "selfKeyName": "__id",
+     "foreignKeyName": "__fk_fldl9TO1q70bMSV2o8k"
+    }
+   },
+   {
+    "id": "fld0Fcz8LsN3HOHlYXp",
+    "name": "College Name",
+    "type": "singleSelect",
+    "computed": true,
+    "lookup": true,
+    "choices": [
+     "IITM",
+     "SREC",
+     "ANNU",
+     "SRMC",
+     "VELT",
+     "GJEC",
+     "GSBT",
+     "SRMR",
+     "AVKC",
+     "SSNU",
+     "VITU",
+     "ADEC",
+     "JCOE",
+     "GKMC",
+     "ASET",
+     "NNCT",
+     "RLSB",
+     "SSMU",
+     "ANMU",
+     "IND",
+     "SLMC",
+     "KCGC",
+     "TGIT",
+     "SAEC",
+     "CIET",
+     "KCOT",
+     "RCOE",
+     "KCLAS",
+     "SIET",
+     "AVSE",
+     "NPRC",
+     "ASIM",
+     "RPIT",
+     "TNCO",
+     "RIOT",
+     "SIST",
+     "VTU",
+     "VTMT",
+     "VTHT",
+     "GESR",
+     "VTRSA",
+     "PPGC",
+     "HIST",
+     "EASA"
+    ],
+    "lookupOptions": {
+     "linkFieldId": "fldl9TO1q70bMSV2o8k",
+     "lookupFieldId": "fldH3OH8JVWagOFTK8y",
+     "foreignTableId": "tblbUWLPd10UbY025q0",
+     "relationship": "manyOne",
+     "fkHostTableName": "bsesUY9Q271AsPSQxd9.tblOQzfqKH2JZ30Tbpy",
+     "selfKeyName": "__id",
+     "foreignKeyName": "__fk_fldl9TO1q70bMSV2o8k"
+    }
+   },
+   {
+    "id": "fldkU7G124Qo9ang6Pe",
+    "name": "Department",
+    "type": "singleLineText",
+    "computed": true,
+    "lookup": true,
+    "lookupOptions": {
+     "linkFieldId": "fldl9TO1q70bMSV2o8k",
+     "lookupFieldId": "fldlonW3XmI88nxZJlK",
+     "foreignTableId": "tblbUWLPd10UbY025q0",
+     "relationship": "manyOne",
+     "fkHostTableName": "bsesUY9Q271AsPSQxd9.tblOQzfqKH2JZ30Tbpy",
+     "selfKeyName": "__id",
+     "foreignKeyName": "__fk_fldl9TO1q70bMSV2o8k"
+    }
+   },
+   {
+    "id": "fldMz1eu7F0UKRy7zxD",
+    "name": "Interviewer Lead",
+    "type": "user"
+   },
+   {
+    "id": "fldt1LgflbRcNMb6BWO",
+    "name": "AI Score",
+    "type": "number"
+   },
+   {
+    "id": "fldLTr1rp11S8EjFXsQ",
+    "name": "AI Screening Decision",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldcdkYZEtWwvqZwxLE",
+    "name": "AI Feedback",
+    "type": "longText"
+   },
+   {
+    "id": "fld3cIIEQndZNWrn4BA",
+    "name": "Phone No",
+    "type": "number",
+    "computed": true,
+    "lookup": true,
+    "lookupOptions": {
+     "linkFieldId": "fldl9TO1q70bMSV2o8k",
+     "lookupFieldId": "fldDbBOnKYVJRzVeIoC",
+     "foreignTableId": "tblbUWLPd10UbY025q0",
+     "relationship": "manyOne",
+     "fkHostTableName": "bsesUY9Q271AsPSQxd9.tblOQzfqKH2JZ30Tbpy",
+     "selfKeyName": "__id",
+     "foreignKeyName": "__fk_fldl9TO1q70bMSV2o8k"
+    }
+   },
+   {
+    "id": "fldEd69l9ida132x2gE",
+    "name": "AI Review Queue",
+    "type": "singleSelect",
+    "choices": [
+     "Needs Human Review",
+     "Shortlist - Spot Check",
+     "Reviewed"
+    ]
+   },
+   {
+    "id": "fldoJHAVXHj7stkpSps",
+    "name": "AI Flags",
+    "type": "multipleSelect",
+    "choices": [
+     "injection_suspected",
+     "parse_low",
+     "evidence_not_found",
+     "must_have_not_met",
+     "hard_rule_failed",
+     "invalid_ai_output",
+     "no_jd_checklist",
+     "overqualified",
+     "keyword_stuffing",
+     "tenure_pattern",
+     "career_gap",
+     "no_agent_results"
+    ]
+   },
+   {
+    "id": "fldwVQyUNGTqrZZGvvr",
+    "name": "AI Must-Haves",
+    "type": "longText"
+   },
+   {
+    "id": "fldxqklvV2WGJLqDv7t",
+    "name": "AI Matrix Evidence",
+    "type": "longText"
+   },
+   {
+    "id": "fldpOUxYlaDQ0zcPqUu",
+    "name": "AI Gaps",
+    "type": "longText"
+   },
+   {
+    "id": "fldJl5h3VNipihSM9Bu",
+    "name": "AI Profile Used",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldCp2fVe5KPDPuAdHn",
+    "name": "AI Run ID",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldTyFCs5hvs6qklMZB",
+    "name": "AI Versions",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldIGbv3FHzl7JDFeAY",
+    "name": "Fillout Submission ID",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldYkAnjWFhLcdMpTzJ",
+    "name": "Human Override Reason",
+    "type": "longText"
+   },
+   {
+    "id": "fldPbYLqAbRyKWBBsf5",
+    "name": "AI L \u00b7 Skills",
+    "type": "number"
+   },
+   {
+    "id": "fldtGMnF05QeCMTYK4j",
+    "name": "AI L \u00b7 Experience",
+    "type": "number"
+   },
+   {
+    "id": "fldvJhi5TVfboPFGk3U",
+    "name": "AI L \u00b7 Role fit",
+    "type": "number"
+   },
+   {
+    "id": "fldMZsJzx58sDf7BCDQ",
+    "name": "AI L \u00b7 Projects",
+    "type": "number"
+   },
+   {
+    "id": "fldNWL7SY2HaQHapiCu",
+    "name": "AI L \u00b7 Academic",
+    "type": "number"
+   },
+   {
+    "id": "fldaxQBkpNElIDFQxoh",
+    "name": "AI L \u00b7 Reasoning",
+    "type": "number"
+   },
+   {
+    "id": "fldOrFrCIc1VjIJ5Mzt",
+    "name": "AI L \u00b7 Communication",
+    "type": "number"
+   },
+   {
+    "id": "fldQ2n0Hr093ZikQGuJ",
+    "name": "AI L \u00b7 Professionalism",
+    "type": "number"
+   },
+   {
+    "id": "fldZK61TDRmdwj2huDe",
+    "name": "AI L \u00b7 Leadership",
+    "type": "number"
+   },
+   {
+    "id": "fld5O8TVHU0dsElasao",
+    "name": "AI L \u00b7 Aptitude",
+    "type": "number"
+   },
+   {
+    "id": "fldfRwmHTd9r2CZy5B6",
+    "name": "AI Total (33.5)",
+    "type": "number"
+   },
+   {
+    "id": "fldvT2ISdAkLorfWegr",
+    "name": "AI Mark Reasons",
+    "type": "longText"
+   },
+   {
+    "id": "fldi65vhtCvjfcMBc3O",
+    "name": "Screen with AI",
+    "type": "checkbox"
+   },
+   {
+    "id": "fldbxlqY2Lc5Zl98VgR",
+    "name": "Backup Role",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldmHpr4vEqjka98Vpf",
+    "name": "Applied Date",
+    "type": "date"
+   },
+   {
+    "id": "fldB3FynwNARIiUjdH4",
+    "name": "Applied Timestamp",
+    "type": "date"
+   },
+   {
+    "id": "fldNhOBVFstfDDgiA0T",
+    "name": "Applied Date Source",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldY1NWtuAVZrFa1eXZ",
+    "name": "College name",
+    "type": "singleLineText",
+    "computed": true,
+    "lookup": true,
+    "lookupOptions": {
+     "linkFieldId": "fldl9TO1q70bMSV2o8k",
+     "lookupFieldId": "fldb5RhYbiWnE06XtKd",
+     "foreignTableId": "tblbUWLPd10UbY025q0",
+     "relationship": "manyOne",
+     "fkHostTableName": "bsesUY9Q271AsPSQxd9.tblOQzfqKH2JZ30Tbpy",
+     "selfKeyName": "__id",
+     "foreignKeyName": "__fk_fldl9TO1q70bMSV2o8k"
+    }
+   },
+   {
+    "id": "fldjxh8llZT5J5xMmEu",
+    "name": "Screened By",
+    "type": "lastModifiedBy",
+    "computed": true
+   },
+   {
+    "id": "fldDY5wDqLXwwWnPPZU",
+    "name": "Screened At",
+    "type": "lastModifiedTime",
+    "computed": true,
+    "expression": "LAST_MODIFIED_TIME()"
+   }
+  ]
+ },
+ "tblLTbFYqs8BVfQNwtJ": {
+  "name": "VCI_Report",
+  "views": [
+   {
+    "id": "viwvnSdOzJ5Nrtd3mNB",
+    "filter": {
+     "conjunction": "and",
+     "filterSet": [
+      {
+       "fieldId": "fldUhMjn5z6Qv7M1sLW",
+       "value": null,
+       "operator": "is"
+      },
+      {
+       "fieldId": "fldUhMjn5z6Qv7M1sLW",
+       "value": null,
+       "operator": "is"
+      }
+     ]
+    }
+   }
+  ],
+  "fields": [
+   {
+    "id": "fldUhMjn5z6Qv7M1sLW",
+    "name": "Unique ID",
+    "type": "singleLineText",
+    "primary": true
+   },
+   {
+    "id": "fldCiISDx3jebG0NSJA",
+    "name": "Leadership",
+    "type": "number"
+   },
+   {
+    "id": "fldPIT8u2FXQFIvlrFF",
+    "name": "Professionalism",
+    "type": "number"
+   },
+   {
+    "id": "fld6Wybv4YbSh8xIVTp",
+    "name": "Aptitude",
+    "type": "number"
+   },
+   {
+    "id": "fldBxxDY9TztZluOPN2",
+    "name": "Reasoning",
+    "type": "number"
+   },
+   {
+    "id": "fldtnW6bFrtwllr6SVD",
+    "name": "Communication",
+    "type": "number"
+   },
+   {
+    "id": "fldqCYIf5DLDRODeFtx",
+    "name": "Skills",
+    "type": "number"
+   },
+   {
+    "id": "fldLeou5sHITPzrz46q",
+    "name": "Role Fit",
+    "type": "number"
+   },
+   {
+    "id": "fld4MhruG7yw2UY03aU",
+    "name": "Academic",
+    "type": "number"
+   },
+   {
+    "id": "fldnKG6EafSrKoPwCxn",
+    "name": "Experience",
+    "type": "number"
+   },
+   {
+    "id": "fldbHgI8ihh70s1ClKG",
+    "name": "Projects",
+    "type": "number"
+   },
+   {
+    "id": "flduxwliRpGPKcKF6qX",
+    "name": "Final Score",
+    "type": "number"
+   },
+   {
+    "id": "fldmwvfmVngTuxucnz8",
+    "name": "Report Status",
+    "type": "singleLineText"
+   },
+   {
+    "id": "fldnw9ODhTxsATfZMXY",
+    "name": "Interview Total",
+    "type": "number"
+   },
+   {
+    "id": "fldxf7tOnAjHh2L1tfi",
+    "name": "Screening Total",
+    "type": "number"
+   },
+   {
+    "id": "fldYyXKBZpSMCccD29i",
+    "name": "Assessment Score (Max 40)",
+    "type": "number"
+   },
+   {
+    "id": "fldnyNkBjdhV3x5hjax",
+    "name": "Data Warnings",
+    "type": "longText"
+   },
+   {
+    "id": "flddOURWxyRwKCQpY5j",
+    "name": "Overall Score",
+    "type": "number"
+   }
+  ]
+ }
+}

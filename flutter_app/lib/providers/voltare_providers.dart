@@ -845,7 +845,9 @@ class VoltareDataController extends StateNotifier<VoltareDataState> {
       }
 
       if (!AppConfig.demoMode && user.role == UserRole.college) {
-        state = state.copyWith(isLoading: false);
+        final notices=await _repo.loadNotifications(user.id);
+        if(_ref.read(authProvider).user?.id!=user.id)return;
+        state = VoltareDataState(jobs:jobs,notifications:notices,isLoading: false);
         return;
       }
       final apps = await _repo

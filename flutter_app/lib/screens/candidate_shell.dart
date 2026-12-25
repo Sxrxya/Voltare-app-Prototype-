@@ -841,7 +841,7 @@ class _PrototypeJobCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 ElevatedButton(
-                  onPressed: onTap,
+                  onPressed: job.canApply ? onTap : null,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: _burgundy,
                     foregroundColor: _ivory,
@@ -859,7 +859,7 @@ class _PrototypeJobCard extends StatelessWidget {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  child: const Text('Apply Now'),
+                  child: Text(job.canApply?'Apply Now':'Unavailable'),
                 ),
               ],
             ),

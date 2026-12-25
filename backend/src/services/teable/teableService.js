@@ -16,6 +16,7 @@ function getCacheEntry(key) {
 }
 
 function setCacheEntry(key, value, ttlMs = DEFAULT_CACHE_TTL_MS) {
+  if (tableCache.size >= 256) tableCache.delete(tableCache.keys().next().value);
   tableCache.set(key, { value, expiresAt: Date.now() + ttlMs });
 }
 
@@ -89,7 +90,7 @@ async function queryRecords(
     offset: data.offset || skip + records.length,
     total: typeof data.total === 'number' ? data.total : undefined,
   };
-  setCacheEntry(cacheKey, result, cacheTtlMs);
+  if (!filter && !search) setCacheEntry(cacheKey, result, cacheTtlMs);
   return result;
 }
 
@@ -101,16 +102,21 @@ async function fetchAllRecords(
     search,
     viewId,
     fieldKeyType = 'name',
-    pageSize = 200,
-    maxPages = 50,
+    pageSize = 100,
+    maxPages = 300,
     forceRefresh = false,
   } = {}
 ) {
+  // Teable rejects take > 100 with HTTP 400 (verified against the live API).
+  const take = Math.min(Math.max(1, pageSize), 100);
   const all = [];
   let skip = 0;
-  for (let p = 0; p < maxPages; p++) {
+  for (let p = 0; ; p++) {
+    if (p >= maxPages) {
+      throw Object.assign(new Error('Teable result exceeds the page limit.'), { name: 'TeableError', code: 'TOO_MANY_RECORDS' });
+    }
     const page = await queryRecords(tableId, {
-      take: pageSize,
+      take,
       skip,
       filter,
       orderBy,
@@ -120,10 +126,29 @@ async function fetchAllRecords(
       forceRefresh,
     });
     all.push(...page.records);
-    if (page.records.length < pageSize) break;
+    if (page.records.length < take) break;
     skip += page.records.length;
   }
   return all;
+}
+
+/**
+ * Batched lookup: rows whose field matches any of `values`, using OR filters of
+ * `chunk` values per request instead of one request per value. Results are
+ * de-duplicated; callers must still apply their own exact comparison when
+ * using the case-insensitive `contains` operator.
+ */
+async function queryAnyOf(tableId, fieldId, values, { operator = 'is', fieldKeyType = 'name', chunk = 20 } = {}) {
+  const unique = [...new Set(values.filter((v) => v != null && v !== ''))];
+  const groups = [];
+  for (let i = 0; i < unique.length; i += chunk) groups.push(unique.slice(i, i + chunk));
+  const pages = await Promise.all(groups.map((group) => fetchAllRecords(tableId, {
+    filter: { conjunction: 'or', filterSet: group.map((value) => ({ fieldId, operator, value })) },
+    fieldKeyType, forceRefresh: true,
+  })));
+  const byId = new Map();
+  for (const row of pages.flat()) byId.set(row.id, row);
+  return [...byId.values()];
 }
 
 async function getRecord(tableId, recordId, { fieldKeyType = 'name' } = {}) {
@@ -221,6 +246,7 @@ async function uploadAttachment(
 }
 
 module.exports = {
+  queryAnyOf,
   queryRecords,
   fetchAllRecords,
   getRecord,

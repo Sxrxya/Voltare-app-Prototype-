@@ -1,4 +1,5 @@
 import 'portal_panels.dart';
+import 'user_export.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -151,27 +152,6 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     }
   }
 
-  Future<void> _deleteAccount(AdminManagedUser user) async {
-    final confirmed = await _confirm(
-      title: 'Permanently remove account?',
-      message:
-          'This removes ${user.email} from Firebase Authentication and deletes its Voltare profile. The action cannot be undone. Existing records outside these two stores are not changed.',
-      confirmLabel: 'Delete account',
-      destructive: true,
-    );
-    if (!confirmed) return;
-
-    try {
-      await _service.deleteUser(user.id);
-      if (mounted) {
-        _showMessage('Account removed.');
-        _refreshAfterMutation();
-      }
-    } catch (error) {
-      if (mounted) _showMessage(adminApiError(error), isError: true);
-    }
-  }
-
   Future<void> _showUserDetails(AdminManagedUser user) async {
     await showDialog<void>(
       context: context,
@@ -184,6 +164,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if(user.role=='candidate') _DetailLine(label: 'Candidate / VCI ID', value: user.candidateUniqueId.isEmpty?'Awaiting verification':user.candidateUniqueId),
                 _DetailLine(label: 'Firebase user ID', value: user.id),
                 _DetailLine(label: 'Email', value: user.email),
                 _DetailLine(label: 'Role', value: user.role),
@@ -413,9 +394,9 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                     label: 'Approved colleges',
                     value: overview.approvedColleges,
                   ),
-                  const _MetricCard(
+                  _MetricCard(
                     label: 'Active jobs',
-                    valueLabel: 'Schema pending',
+                    valueLabel: overview.activeJobs?.toString() ?? '—',
                   ),
                 ],
               ),
@@ -497,6 +478,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               ],
             ),
           ),
+          Align(alignment: Alignment.centerRight, child: UserExport(future)),
           Expanded(
             child: FutureBuilder<List<AdminManagedUser>>(
               future: future,
@@ -522,7 +504,6 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                                   user: user,
                                   onView: _showUserDetails,
                                   onStatusChange: _changeAccountStatus,
-                                  onDelete: _deleteAccount,
                                 ))
                             .toList(),
                       );
@@ -552,7 +533,6 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                                   user: user,
                                   onView: _showUserDetails,
                                   onStatusChange: _changeAccountStatus,
-                                  onDelete: _deleteAccount,
                                 ),
                               ),
                             ],
@@ -568,6 +548,33 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
         ],
       ),
     );
+  }
+
+  // Adds a pending college account as another officer of an approved college.
+  Future<void> _approveOfficer(AdminManagedUser officer, List<AdminManagedUser> all) async {
+    final primary = await showDialog<AdminManagedUser>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text('Approve ${officer.email} as an officer at'),
+        children: [
+          for (final p in all.where((u) => u.collegeApprovalStatus == 'approved' && u.id != officer.id))
+            SimpleDialogOption(onPressed: () => Navigator.pop(ctx, p), child: Text('${p.collegeName} · ${p.email}')),
+          SimpleDialogOption(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        ],
+      ),
+    );
+    if (primary == null || !mounted) return;
+    try {
+      await ref.read(dioClientProvider).raw.put(
+          '/api/admin/colleges/${Uri.encodeComponent(primary.id)}/officers',
+          data: {'officer': officer.id});
+      if (mounted) {
+        _showMessage('Officer approved for ${primary.collegeName}.');
+        _refreshAll();
+      }
+    } catch (error) {
+      if (mounted) _showMessage(adminApiError(error), isError: true);
+    }
   }
 
   Widget _collegeContent() {
@@ -606,7 +613,10 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               ...colleges.map(
                 (college) => Column(children:[
                   _CollegeCard(college:college,onSetApproval:_setCollegeApproval),
-                  if(college.collegeApprovalStatus=='approved')TextButton(onPressed:()=>showDialog(context:context,builder:(_)=>AlertDialog(title:Text(college.collegeName),content:SizedBox(width:520,child:SingleChildScrollView(child:PortalPanel('admin/colleges/${college.id}/students',college:college.id))))),child:const Text('View students')),
+                  if(college.collegeApprovalStatus=='pending')TextButton(
+                    onPressed:()=>_approveOfficer(college,snapshot.requireData),
+                    child:const Text('Approve as additional placement officer')),
+                  if(college.collegeApprovalStatus=='approved')TextButton(onPressed:()=>showDialog(context:context,builder:(ctx)=>AlertDialog(actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text("Close"))],title:Text(college.collegeName),content:SizedBox(width:520,child:SingleChildScrollView(child:PortalPanel('admin/colleges/${college.id}/students',college:college.id))))),child:const Text('View students')),
                 ]),
               ),
             ],
@@ -969,13 +979,11 @@ class _UserCard extends StatelessWidget {
     required this.user,
     required this.onView,
     required this.onStatusChange,
-    required this.onDelete,
   });
 
   final AdminManagedUser user;
   final Future<void> Function(AdminManagedUser) onView;
   final Future<void> Function(AdminManagedUser, String) onStatusChange;
-  final Future<void> Function(AdminManagedUser) onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -1009,7 +1017,6 @@ class _UserCard extends StatelessWidget {
               user: user,
               onView: onView,
               onStatusChange: onStatusChange,
-              onDelete: onDelete,
             ),
           ],
         ),
@@ -1023,13 +1030,11 @@ class _AccountActions extends StatelessWidget {
     required this.user,
     required this.onView,
     required this.onStatusChange,
-    required this.onDelete,
   });
 
   final AdminManagedUser user;
   final Future<void> Function(AdminManagedUser) onView;
   final Future<void> Function(AdminManagedUser, String) onStatusChange;
-  final Future<void> Function(AdminManagedUser) onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -1043,15 +1048,9 @@ class _AccountActions extends StatelessWidget {
         TextButton(
           onPressed: () =>
               onStatusChange(user, user.isActive ? 'inactive' : 'active'),
-          child: Text(user.isActive ? 'Deactivate' : 'Reactivate'),
+          child: Text(user.isActive ? 'Suspend' : 'Reactivate'),
         ),
-        TextButton(
-          onPressed: () => onDelete(user),
-          style: TextButton.styleFrom(
-            foregroundColor: const Color(0xFFB3261E),
-          ),
-          child: const Text('Remove'),
-        ),
+
       ],
     );
   }

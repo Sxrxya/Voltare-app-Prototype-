@@ -1,3 +1,4 @@
+import 'vci_actions.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,6 +29,16 @@ class _PortalState extends ConsumerState<PortalPanel> {
     title.dispose();
     body.dispose();
     super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(PortalPanel oldWidget){
+    super.didUpdateWidget(oldWidget);
+    if(oldWidget.path!=widget.path || oldWidget.manage!=widget.manage){
+      title.clear();
+      body.clear();
+      result=load();
+    }
   }
 
   Future<Map> load() async =>
@@ -166,18 +177,17 @@ class _PortalState extends ConsumerState<PortalPanel> {
             if (review) {
               return Column(children: [
                 if (items.isEmpty) const Text('No requests waiting'),
-                for (final item in items)
-                  ListTile(
-                      title: SelectableText(item['uid']),
-                      subtitle: Text(item['requestedAt']),
-                      trailing: TextButton(
-                          onPressed: busy
-                              ? null
-                              : () => change(
-                                  'POST',
-                                  '/api/admin/reviews/${item["uid"]}/complete',
-                                  {'requestedAt': item['requestedAt']}),
-                          child: const Text('Complete')))
+                for(final type in ['Initial','Reassessment'])
+                  if(items.any((row)=>row['type']==type)) ...[
+                    ListTile(title:Text(type=='Initial'?'First assessments':'Reassessments')),
+                    for(final item in items.where((row)=>row['type']==type))
+                      Card(child:ListTile(title:Text(item['email']??item['uid']),
+                        subtitle:Text('${item['candidateId']??"ID pending"} · ${item['status']} · ${item['requestedAt'].toString().split("T").first}'),
+                        trailing:const Icon(Icons.chevron_right),onTap:()async{
+                          final saved=await editVci(context,ref.read(dioClientProvider).raw,item,data['scoreFields']);
+                          if(saved&&mounted)setState(()=>result=load());
+                        }))
+                  ]
               ]);
             }
             final students = data['students'] as List;
@@ -208,6 +218,7 @@ class _PortalState extends ConsumerState<PortalPanel> {
                           selected: filter == key,
                           onSelected: (_) => setState(() => filter = key))
                   ]),
+                  if(students.isEmpty)const Text('No students assigned to this college yet.'),
                   for (final student in students)
                     if (filter == 'All' || student['statuses'].contains(filter))
                       ListTile(

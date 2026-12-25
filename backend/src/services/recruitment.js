@@ -33,6 +33,18 @@ const linkIds = (value) => (Array.isArray(value) ? value : [value])
   .map((item) => (typeof item === 'string' ? item : item?.id)).filter(Boolean);
 const refFor = (db, uid) => db.collection('voltareCandidateLinks').doc(documentKey(uid));
 
+// Teable's `is` operator is case-sensitive and 80 master rows store mixed-case
+// emails. `contains` is case-insensitive; the exact normalized comparison below
+// discards superstring matches, so ownership still requires an exact email.
+async function rowsByEmail(tableId, fieldId, email) {
+  const { records } = await queryRecords(tableId, {
+    ...fieldIds, take: 100, forceRefresh: true,
+    filter: { conjunction: 'and', filterSet: [{ fieldId, operator: 'contains', value: email }] },
+  });
+  if (records.length >= 100) throw workflowError(409, 'CANDIDATE_MATCH_AMBIGUOUS', 'Candidate identity needs review.');
+  return records.filter((row) => normalizeEmail(row.fields[fieldId]) === email);
+}
+
 function verifiedEmail(user) {
   if (!user.emailVerified || !normalizeEmail(user.email)) {
     throw workflowError(403, 'EMAIL_VERIFICATION_REQUIRED', 'Verify your Firebase email and sign in again to access applications.');
@@ -65,9 +77,23 @@ async function resolveCandidate(user, { createFields } = {}) {
   const uidRef = refFor(db, user.uid);
   const binding = (await uidRef.get()).data();
   async function findExisting() {
-    const {records}=await queryRecords(table.candidates,{
-      ...fieldIds,filter:exact(candidateField.email,email),take:100,forceRefresh:true,
-    });
+    const records = await rowsByEmail(table.candidates, candidateField.email, email);
+    if (!records.length) {
+      // Both Applications fields are lookups. Only a verified link to the master
+      // can establish ownership. Never adopt an ID from an unlinked row.
+      const apps = await rowsByEmail(table.applications, 'fldw3QYV88RTG7Ddl3k', email);
+      const links = new Set();
+      for (const app of apps) {
+        const ids = linkIds(app.fields[appField.candidate]);
+        if (ids.length!==1) throw workflowError(409,'CANDIDATE_MATCH_AMBIGUOUS','Check the website candidate link.');
+        links.add(ids[0]);
+      }
+      for (const id of links) records.push(await getRecord(table.candidates,id,fieldIds));
+      if (!records.length) {
+        const secondary = await rowsByEmail(table.candidates, 'fldbXnn9YAQ7pCO1G0f', email);
+        if (secondary.length) throw workflowError(409,'CANDIDATE_MATCH_AMBIGUOUS','Confirm your primary email with recruitment.');
+      }
+    }
     if(binding&&!records.length)throw workflowError(409,'CANDIDATE_EMAIL_CHANGED','Contact recruitment to review your email.');
     return canonicalCandidate(records,email,binding?.candidateId);
   }
@@ -102,9 +128,9 @@ function toRole(record) {
   };
 }
 
-async function loadRoles({ openOnly = true } = {}) {
+async function loadRoles({ openOnly = true, refresh = true } = {}) {
   const records = await fetchAllRecords(table.roles, {
-    ...fieldIds, pageSize: 100, forceRefresh: true,
+    ...fieldIds, pageSize: 100, forceRefresh: refresh,
     ...(openOnly ? { viewId: config.teableRolesViewId } : {}),
   });
   const roles = records.map(toRole);
@@ -135,6 +161,17 @@ async function roleSelection(wixRecordId) {
     return { roles, primary: { status: 'ineligible', jobId: primary.jobId } };
   }
   return { roles, primary };
+}
+
+async function validateLinks(row) {
+  const roles = linkIds(row.fields[appField.role]);
+  const candidates = linkIds(row.fields[appField.candidate]);
+  if (roles.length!==1 || candidates.length!==1) {
+    throw workflowError(409,'APPLICATION_LINKS_MISSING','Review the role and candidate links first.');
+  }
+  const role=toRole(await getRecord(table.roles,roles[0],fieldIds));
+  if (!role.title || !role.jobId) throw workflowError(409,'ROLE_UNAVAILABLE','Map the job before updating this application.');
+  return role;
 }
 
 async function getCandidateApplications(candidate) {
@@ -172,19 +209,21 @@ function applicationResponse(row, role, candidate, uid) {
   };
 }
 
-async function getCandidateReport(candidate, keyType = 'name') {
+async function getCandidateReport(candidate, keyType = 'name', releasedId = null) {
   const uniqueId = candidate?.fields?.[candidateField.uniqueId];
   if (!uniqueId || uniqueId.endsWith('-') || uniqueId.startsWith('-') || uniqueId.includes('--')) return null;
   const [candidates, reports] = await Promise.all([
     queryRecords(table.candidates, { ...fieldIds, filter: exact(candidateField.uniqueId, uniqueId), take: 100, forceRefresh: true }),
-    queryRecords(table.vci, { fieldKeyType: keyType, filter: exact('fldUhMjn5z6Qv7M1sLW', uniqueId), take: 2, forceRefresh: true }),
+    releasedId ? getRecord(table.vci, releasedId, {fieldKeyType:keyType}).then(row=>({records:[row]})) :
+      queryRecords(table.vci, { fieldKeyType: keyType, filter: exact('fldUhMjn5z6Qv7M1sLW', uniqueId), take: 2, forceRefresh: true }),
   ]);
   if (!sameOwner(candidates.records,candidate) || reports.records.length !== 1) return null;
+  if (String(reports.records[0].fields[keyType==='id'?'fldUhMjn5z6Qv7M1sLW':'Unique ID']||'').trim()!==uniqueId) return null;
   return reports.records[0];
 }
 
 module.exports = {
-  table, roleField, candidateField, appField, fieldIds, exact, linkIds, verifiedEmail, sameOwner, canonicalCandidate,
-  resolveCandidate, toRole, loadRoles, mapPrimary, roleSelection, getCandidateApplications,
+  table, roleField, candidateField, appField, fieldIds, exact, linkIds, verifiedEmail, rowsByEmail, normalizeEmail, sameOwner, canonicalCandidate,
+  resolveCandidate, validateLinks, toRole, loadRoles, mapPrimary, roleSelection, getCandidateApplications,
   applicationResponse, getCandidateReport,
 };

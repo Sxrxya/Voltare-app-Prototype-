@@ -69,8 +69,19 @@ router.patch('/profile', requireFirebaseAuth, async (req, res, next) => {
         ? await updateAccount(record.id, teableFields)
         : record;
 
+    const db = require('../middleware/auth').getFirebaseAdmin().firestore();
+    const ref = db.collection(config.profileCollection).doc(req.user.uid);
+    const profile = (await ref.get()).data();
+    let masterSync = 'skipped';
+    if (profile?.role === 'candidate' && Object.keys(parsed.data).length) {
+      await ref.update(parsed.data);
+      masterSync = (await require('../services/candidateSync').syncMasterProfile({
+        db, user: req.user, profile, input: parsed.data,
+      })).status;
+    }
     return res.json({
       user: mapTeableAccountToAuthUser(updated, req.user),
+      masterSync,
     });
   } catch (err) {
     return next(err);
