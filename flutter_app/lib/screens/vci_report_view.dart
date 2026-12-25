@@ -6,6 +6,9 @@ import '../core/config/app_config.dart';
 import '../core/theme/voltare_theme.dart';
 import '../models/voltare_models.dart';
 import '../providers/voltare_providers.dart';
+import '../services/vci_pdf.dart';
+
+part 'vci_live_report.dart';
 
 final liveVciProvider = FutureProvider.autoDispose.family<Map<String, dynamic>, String>((ref, uid) async {
   final response = await ref.watch(dioClientProvider).raw.get<Map<String, dynamic>>('/api/vci');
@@ -29,53 +32,30 @@ class VciReportView extends ConsumerWidget {
         )),
         data: (value) {
           final report = value['report'];
+          void reload() => ref.invalidate(liveVciProvider(user.id));
+          final button = VciRequestButton(ref.read(dioClientProvider).raw, reload, initial: report == null);
           if (value['status'] != 'available' || report is! Map<String, dynamic>) {
             return ListView(
               padding: const EdgeInsets.all(24),
               children: [
                 Text('Voltare Competency Index',style:Theme.of(context).textTheme.headlineSmall),
                 const SizedBox(height:16),
-                if(value['requested']==true) Text('Assessment requested · ${value['requestStatus']??'Pending'}')
-                else if(value['status']=='pending') ...[
+                VciRequestStatus(value),
+                if(value['status']=='id_review')
+                  const Text('Your candidate ID is being verified by recruitment. You can request a VCI assessment as soon as it is confirmed. You can still apply for jobs.')
+                else if(value['requested']!=true && value['status']=='pending') ...[
                   const Text('Request an assessment or ask the team to release an existing report.'),
                   const SizedBox(height:16),
-                  VciRequestButton(ref.read(dioClientProvider).raw,()=>ref.invalidate(liveVciProvider(user.id)),initial:true),
-                ] else const Text('Your report needs a verified match. Contact recruitment.'),
-                TextButton(onPressed:()=>ref.invalidate(liveVciProvider(user.id)),child:const Text('Refresh status'))
+                  button,
+                ] else if(value['requested']!=true) const Text('Your report needs a verified match. Contact recruitment.'),
+                TextButton(onPressed:reload,child:const Text('Refresh status'))
               ],
             );
           }
-          final scores=report['scores'] as Map;
-          final date=DateTime.tryParse(value['reviewAfter']??'');
-          return RefreshIndicator(onRefresh:()async{ref.invalidate(liveVciProvider(user.id));await ref.read(liveVciProvider(user.id).future);},child:ListView(
-            physics:const AlwaysScrollableScrollPhysics(),
-            padding:const EdgeInsets.all(16),children:[
-             _VciCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-              const _VciSectionHeader('CANDIDATE PERFORMANCE'),
-              Text(user.fullName),SelectableText(value['candidateId']??''),
-              Text([user.collegeName,user.department,user.degree].whereType<String>().join(' · ')),
-              for(final item in const {'assessment':'Assessment / 40','weightedMatrix':'Screening & interview / 60','final':'Final / 100','core':'Behaviour / 50','test':'Scaled assessment / 50','aggregate':'Report aggregate / 100','composite':'Profile / 100'}.entries)
-                _VciMetaRow(item.value, (report[item.key] as num?)?.toStringAsFixed(2)??'—'),
-             ])),
-             CompetencyChart('Behavioural competencies',const ['Professionalism','Communication','Reasoning','Aptitude','Leadership'],scores),
-             CompetencyChart('Profile competencies',const ['Skills','Academic','Projects','Experience','Role Fit'],scores,scale:2),
-             for(final section in const {'remarks':'Evaluator remarks','strengths':'Strengths','improvements':'Areas for improvement'}.entries)
-               if((value['feedback']?[section.key]??'').toString().trim().isNotEmpty)
-                 _VciCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-                   _VciSectionHeader(section.value),Text(value['feedback'][section.key])])),
-             OutlinedButton.icon(icon:const Icon(Icons.download),label:const Text('Download VCI PDF'),
-               onPressed:()=>downloadVci(context,value['candidateId'],report,value['feedback'],value['releasedAt'])),
-             for(final old in value['history'] as List? ?? [])
-               ExpansionTile(title:Text('Previous report · ${old['vciReleasedAt'].toString().split('T').first}'),
-                 children:[
-                   for(final entry in (old['report']['scores'] as Map).entries)
-                     _VciMetaRow(entry.key,'${entry.value} → ${scores[entry.key]??"—"}'),
-                   TextButton(onPressed:()=>downloadVci(context,value['candidateId'],old['report'],old['feedback'],old['vciReleasedAt']),child:const Text('Download previous PDF'))]),
-             if(value['requested']==true)Text('Review requested · ${value['requestStatus']??"Pending"}')
-             else if(date!=null && !date.isAfter(DateTime.now()))
-               VciRequestButton(ref.read(dioClientProvider).raw,()=>ref.invalidate(liveVciProvider(user.id)),initial:false)
-             else Text(date==null?'Review date awaiting confirmation':'Review available ${date.toLocal().toString().split(" ").first}')
-            ]));
+          return RefreshIndicator(
+            onRefresh: () async { reload(); await ref.read(liveVciProvider(user.id).future); },
+            child: LiveVciReport(data: value, user: user, requestButton: button),
+          );
         },
       );
     }

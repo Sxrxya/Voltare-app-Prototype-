@@ -36,12 +36,12 @@ R = read; W = write, subject to server authorization. IDs and field types were c
 | Profile resume | `resumeId`, `resumeName` | App accounts `fldbwY9bQ8eNpnpI6yE` | Attachment / R,W | PDF up to 5 MB. Saved resume ID must belong to the UID |
 | VCI release | `released` / `hasCompletedVci` | App accounts `fldiOU0MSQDmCRdSTNO` | Checkbox / R,W admin | Release requires a uniquely matched report |
 | Application name | `name` | Master Candidates `fld4fN9oqdDwI0zkRl1` | Text / R,W | Required, trimmed, up to 120 |
-| Registration | `registrationNumber` | Master Candidates `fldh0jMSwso4mdpimm8` | Text / R,W | Required. Existing conflicting roll numbers require review |
+| Registration | `registrationNumber` | Master Candidates `fldh0jMSwso4mdpimm8` | Text / R,W | Required. Blank, truncated (`9999`) and spreadsheet-mangled (`4.21E+11`) stored values accept a matching full number. A different number returns `CANDIDATE_DETAILS_CONFLICT`, writes nothing and queues an identity review |
 | Email | Firebase token | Master Candidates `fldYJcE9XsUcYV5nyJQ` | Text / R,W server | Verified, normalized; client cannot write it |
 | Application phone | `phone` | Master Candidates `fldDbBOnKYVJRzVeIoC` | Number / R,W | 7–15 digits, strips formatting and loses leading zeroes in this numeric field |
 | Application college | `collegeName` | Master Candidates `fldb5RhYbiWnE06XtKd` | Text / R,W | Required, up to 180 |
-| Degree | `degree` | Master Candidates `fldRvutafUEBAaPEzaP` | Text / R,W | Required, up to 100; distinct from Department. Existing conflicts require review |
-| Master resume | `resume` | Master Candidates `fld7E5bV6im7nC1Iu8i` | Attachment / R,W | Main PDF, or copy an owned app account resume |
+| Degree | `degree` | Master Candidates `fldRvutafUEBAaPEzaP` | Text / R,W | Required, up to 100; distinct from Department. Spelling variants (B.Tech, B-TECH) are equal. A real difference keeps the stored value and queues a correction without blocking the application |
+| Master resume | `resume` | Master Candidates `fld7E5bV6im7nC1Iu8i` | Attachment / R,W | Uploaded PDF, an owned app account resume, or the resume already on this record (`recordResumeId`, no write) |
 | Candidate report key | Internal | Master Candidates `fldw9AAsR5vj14fJJDq` | Formula / R | Computed by Teable from candidate fields |
 | Reverse applications | Internal | Master Candidates `fldqfXp36f90lZjpj3y` | Link / R | Teable populates from Applications.Candidate |
 | Role title and company | `title`, `company` | Roles `fldnhByP5CIsVJ1Vfoj`, `fldqNjVnafDdl7xcPUp` | Text / R | Require nonblank title; company distinguishes similar roles |
@@ -55,17 +55,21 @@ R = read; W = write, subject to server authorization. IDs and field types were c
 | Decisions | `decision` | Applications `fld6pZElN5DgoTIWAM6`, `fldGyNBNbOqC7ZIts9c`, `fldBj2gdroUrvYLrAza` | Select / R | Use latest available round outcome, then screening decision |
 | Legacy Fillout reference | `submissionSource` | Applications `fldIGbv3FHzl7JDFeAY` | Text / R | Native submission never sets a Fillout identifier |
 | Application name, email, resume | Display only | Applications `fldL93o9Us7adQ6stsX`, `fldw3QYV88RTG7Ddl3k`, `fldgso6B4Bau7OkCgV0` | Computed lookups / R | Populated through the Candidate relationship |
-| VCI join | Internal | VCI `fldUhMjn5z6Qv7M1sLW` | Text / R | Match computed Candidate Unique ID uniquely |
+| VCI join | Internal | VCI `fldUhMjn5z6Qv7M1sLW` | Text / R,W admin | Match computed Candidate Unique ID uniquely. Never matched by email |
 | VCI status and totals | `report` | VCI Report Status `fldmwvfmVngTuxucnz8`, Final `flduxwliRpGPKcKF6qX`, Overall `flddOURWxyRwKCQpY5j`, interview `fldnw9ODhTxsATfZMXY`, screening `fldxf7tOnAjHh2L1tfi`, assessment `fldYyXKBZpSMCccD29i` | Text or number / R | Display actual values. Missing values remain absent |
 
 Application disclaimer acceptance is required in the request and tied to the submission fingerprint. Preference rank is recorded in the backend submission receipt and returned per role. The production Teable schema is unchanged. A replacement Master Candidate PDF is reflected in historical Applications that look up that Candidate’s current resume. Per-role alternate files and immutable snapshots are deferred.
+
+A Candidate with an incomplete or shared Unique ID can still apply: applications link to the Candidate record ID. VCI stays unavailable (`id_review`) until recruitment confirms the ID, so nobody can see a report stored under someone else's ID.
+
+VCI requests live in Firestore `vciRequests`; releases and their history in `vciReleases`. `PUT /api/admin/reviews/:uid/draft` saves an unfinished assessment in Firestore only. `POST …/complete` writes one VCI_Report row, sets `has_completed_vci`, notifies the candidate and then marks the request Completed. The candidate PDF follows pages 1 and 2 of the Voltare report and shows "Voltare Assessment Team" instead of the evaluator's name.
 
 ## Verification and rollout
 
 - Local emulator build uses `http://10.0.2.2:3000`. The existing Android debug manifest permits HTTP. The physical-device build requires the deployed HTTPS URL.
 - Admin setup accepts `ADMIN_UIDS` or verified `ADMIN_EMAILS`. The Admin web app uses the existing approved-origin guard. For local Chrome use a fixed web port such as 8080 and add its origin to backend `ALLOWED_ORIGINS`.
 - Firebase Admin service identity is required for Firestore bindings, cross-instance write guards, privileged APIs and FCM sending. Keep credentials on the server. The backend and Flutter templates already show the applicable settings.
-- If Teable does not confirm a create, review the linked Candidate and Applications rows before clearing a stranded `voltarePendingCreates` or `voltareApplicationLocks` document. No automatic retry can safely assume the earlier create failed. Native guards do not coordinate with independent Teable or website writers.
+- If Teable does not confirm a create, the next attempt first looks for the row. When it is still absent two minutes later the create is tried again. Submission locks expire after five minutes, so a crashed request does not need manual clearing. Native guards do not coordinate with independent Teable or website writers.
 - Native writes do not call the external Fillout POST action. Verify the downstream screening trigger with the owner of that workflow before enabling it for app submissions. No external Fillout API credential is required for native submission.
 - Assessment and interview tables link by text Unique ID. No verified assignment or interview schedule fields, transitions or candidate-facing next-action rules were established. Complete those workflows after confirming the external identifiers, scheduling owner and invitation rules.
 - Application stage, VCI release and targeted announcements can publish an inbox entry and attempt FCM delivery. External Wix/Teable changes, assessment/interview events, and automatic resume-builder PDF return require separate integrations. Inbox deduplication does not guarantee exactly-once device delivery.

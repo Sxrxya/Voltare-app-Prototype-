@@ -894,6 +894,16 @@ class VoltareDataController extends StateNotifier<VoltareDataState> {
     }
   }
 
+  /// Adds confirmed submissions without waiting for the next full reload.
+  void addApplications(Iterable<ApplicationRecord> confirmed) {
+    final added = {for (final item in confirmed) item.applicationId: item};
+    if (added.isEmpty) return;
+    state = state.copyWith(applications: [
+      ...added.values,
+      ...state.applications.where((item) => !added.containsKey(item.applicationId)),
+    ]);
+  }
+
   Future<JobRecord> createJob(JobRecord draft) async {
     final created = await _repo.createJob(draft);
     await refreshAll();

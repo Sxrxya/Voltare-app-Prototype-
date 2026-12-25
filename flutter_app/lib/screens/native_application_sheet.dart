@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -11,38 +10,29 @@ import '../core/config/app_config.dart';
 import '../core/theme/voltare_theme.dart';
 import '../models/voltare_models.dart';
 import '../providers/voltare_providers.dart';
-import '../services/dio_client.dart';
-import '../widgets/voltare_loading.dart';
 
 class NativeApplicationSheet extends ConsumerStatefulWidget {
-  const NativeApplicationSheet(
-      {super.key, required this.job, required this.user});
+  const NativeApplicationSheet({super.key, required this.job, required this.user});
 
   final JobRecord job;
   final AuthUser user;
 
   @override
-  ConsumerState<NativeApplicationSheet> createState() =>
-      _NativeApplicationSheetState();
+  ConsumerState<NativeApplicationSheet> createState() => _NativeApplicationSheetState();
 }
 
-class _NativeApplicationSheetState
-    extends ConsumerState<NativeApplicationSheet> {
+class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet> {
   final _form = GlobalKey<FormState>();
-  final _scroll = ScrollController();
   final _preferences = List<String?>.filled(3, null);
   late final _name = TextEditingController(text: widget.user.fullName);
   late final _phone = TextEditingController(text: widget.user.phone);
-  late final _college =
-      TextEditingController(text: widget.user.collegeName ?? '');
+  late final _college = TextEditingController(text: widget.user.collegeName ?? '');
   final _registration = TextEditingController();
   late final _degree = TextEditingController(text: widget.user.degree ?? '');
   List<Map<String, dynamic>> _roles = [];
   String? _recommended;
   String? _mapping;
   String? _error;
-  // Set only when a submission failed, not for incomplete form fields.
-  String? _failureTitle;
   String? _submissionId;
   String? _lastPayload;
   bool _loading = true;
@@ -50,6 +40,7 @@ class _NativeApplicationSheetState
   bool _accepted = false;
   bool _verificationRequired = false;
   PlatformFile? _resume;
+  Map<String, dynamic>? _recordResume;
 
   @override
   void initState() {
@@ -59,63 +50,33 @@ class _NativeApplicationSheetState
 
   @override
   void dispose() {
-    for (final controller in [
-      _name,
-      _phone,
-      _college,
-      _registration,
-      _degree
-    ]) {
+    for (final controller in [_name, _phone, _college, _registration, _degree]) {
       controller.dispose();
     }
-    _scroll.dispose();
     super.dispose();
-  }
-
-  /// Progress, errors and Retry are the last items, often below the fold.
-  void _revealOutcome() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
-      final end = _scroll.position.maxScrollExtent;
-      if (MediaQuery.disableAnimationsOf(context)) {
-        _scroll.jumpTo(end);
-      } else {
-        _scroll.animateTo(
-          end,
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOut,
-        );
-      }
-    });
   }
 
   Future<void> _refresh() async {
     setState(() {
       _loading = true;
       _error = null;
-      _failureTitle = null;
     });
     try {
       final data = AppConfig.demoMode
           ? {
               'roles': [
-                {
-                  'id': widget.job.jobId,
-                  'title': widget.job.jobTitle,
-                  'company': widget.job.companyName
-                }
+                {'id': widget.job.jobId, 'title': widget.job.jobTitle, 'company': widget.job.companyName}
               ],
               'primary': {'status': 'matched', 'roleId': widget.job.jobId},
             }
           : (await ref.read(dioClientProvider).raw.get<Map<String, dynamic>>(
-                    '/api/application-roles',
-                    queryParameters: {'wixRecordId': widget.job.wixRecordId},
-                    options: VoltareDioClient.inlineErrors(),
-                  ))
-              .data!;
+              '/api/application-roles',
+              queryParameters: {'wixRecordId': widget.job.wixRecordId},
+            )).data!;
       if (!mounted) return;
-      final roles =
-          (data['roles'] as List).whereType<Map<String, dynamic>>().toList();
+      final applicant = data['applicant'];
+      if (applicant is Map<String, dynamic>) _prefill(applicant);
+      final roles = (data['roles'] as List).whereType<Map<String, dynamic>>().toList();
       final primary = data['primary'] as Map<String, dynamic>;
       setState(() {
         _roles = roles;
@@ -134,35 +95,56 @@ class _NativeApplicationSheetState
         }
       });
     } catch (_) {
-      if (mounted) {
-        setState(
-          () => _error = 'Could not load roles. Tap Refresh to try again.',
-        );
-      }
+      if (mounted) setState(() => _error = 'Could not load roles. Tap Refresh to try again.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
+  /// Website candidates see the details recruitment already holds. Anything the
+  /// candidate has typed or saved in their profile is left alone.
+  void _prefill(Map<String, dynamic> applicant) {
+    void fill(TextEditingController field, String key, {String? replacing}) {
+      final known = (applicant[key] ?? '').toString().trim();
+      final current = field.text.trim();
+      if (known.isNotEmpty && (current.isEmpty || current == replacing?.trim())) field.text = known;
+    }
+    fill(_name, 'name', replacing: widget.user.fullName);
+    fill(_registration, 'registrationNumber');
+    fill(_phone, 'phone');
+    fill(_college, 'collegeName');
+    fill(_degree, 'degree', replacing: widget.user.degree);
+    _recordResume = applicant['resume'] as Map<String, dynamic>?;
+  }
+
+  bool get _hasResume => _resume != null || widget.user.resumeId != null || _recordResume != null;
+
+  Map<String, dynamic> get _resumePayload {
+    if (_resume != null) return {'fileName': _resume!.name, 'contentBase64': base64Encode(_resume!.bytes!)};
+    if (widget.user.resumeId != null) return {'savedResumeId': widget.user.resumeId};
+    return {'recordResumeId': _recordResume!['id']};
+  }
+
+  String _roleName(Object? id) {
+    for (final role in _roles) {
+      if (role['id'] == id) return role['title'].toString();
+    }
+    return 'Selected role';
+  }
+
   Future<void> _pickResume() async {
     final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: const ['pdf'],
-      withData: true,
+      type: FileType.custom, allowedExtensions: const ['pdf'], withData: true,
     );
     if (!mounted || result == null) return;
     final file = result.files.single;
     if (file.bytes == null || file.size == 0 || file.size > 5 * 1024 * 1024) {
-      setState(() {
-        _failureTitle = null;
-        _error = 'Choose a PDF resume of 5 MB or less.';
-      });
+      setState(() => _error = 'Choose a PDF resume of 5 MB or less.');
       return;
     }
     setState(() {
       _resume = file;
       _error = null;
-      _failureTitle = null;
     });
   }
 
@@ -176,124 +158,89 @@ class _NativeApplicationSheetState
   }
 
   Future<void> _submit() async {
-    if (_submitting || !_form.currentState!.validate()) return;
-    if (!_accepted || (_resume == null && widget.user.resumeId == null)) {
-      setState(() {
-        _failureTitle = null;
-        _error = 'Attach a resume and confirm the disclaimer.';
-      });
+    if (!_form.currentState!.validate()) return;
+    if (!_accepted || !_hasResume) {
+      setState(() => _error = 'Attach a resume and confirm the disclaimer.');
       return;
     }
     setState(() {
       _submitting = true;
       _error = null;
-      _failureTitle = null;
     });
-    _revealOutcome();
-    const notSubmitted = 'Your application could not be submitted';
-    var confirmed = false;
     try {
       final notifier = ref.read(voltareDataProvider.notifier);
       if (AppConfig.demoMode) {
         final file = _resume;
         if (file != null) {
           await ref.read(authProvider.notifier).uploadResume(
-                fileName: file.name,
-                mimeType: 'application/pdf',
-                bytes: file.bytes!,
-              );
+            fileName: file.name, mimeType: 'application/pdf', bytes: file.bytes!,
+          );
         }
         await notifier.submitApplication(widget.job);
       } else {
         final body = <String, dynamic>{
           'wixRecordId': widget.job.wixRecordId,
-          'name': _name.text.trim(),
-          'registrationNumber': _registration.text.trim(),
-          'phone': _phone.text.trim(),
-          'collegeName': _college.text.trim(),
-          'degree': _degree.text.trim(),
-          'disclaimerAccepted': _accepted,
+          'name': _name.text.trim(), 'registrationNumber': _registration.text.trim(),
+          'phone': _phone.text.trim(), 'collegeName': _college.text.trim(),
+          'degree': _degree.text.trim(), 'disclaimerAccepted': _accepted,
           'roles': {
             'first': _preferences[0],
             if (_preferences[1] != null) 'second': _preferences[1],
             if (_preferences[2] != null) 'third': _preferences[2],
           },
-          'resume': _resume == null
-              ? {'savedResumeId': widget.user.resumeId}
-              : {
-                  'fileName': _resume!.name,
-                  'contentBase64': base64Encode(_resume!.bytes!)
-                },
+          'resume': _resumePayload,
         };
         final payload = jsonEncode(body);
         if (_lastPayload != payload) {
           _lastPayload = payload;
           _submissionId = _newSubmissionId();
         }
-        final response =
-            await ref.read(dioClientProvider).raw.post<Map<String, dynamic>>(
-                  '/api/applications',
-                  data: {...body, 'submissionId': _submissionId},
-                  options: VoltareDioClient.inlineErrors(
-                    receiveTimeout: const Duration(minutes: 3),
-                  ),
-                );
-        final results = (response.data?['results'] as List? ?? const [])
-            .whereType<Map<String, dynamic>>();
-        if (results.any((item) => item['status'] == 'submitted')) {
-          // Updates the application status without holding back the result.
-          unawaited(notifier.refreshAll());
-        }
-        if (results.isEmpty ||
-            results.any((item) => item['status'] != 'submitted')) {
+        final response = await ref.read(dioClientProvider).raw.post<Map<String, dynamic>>(
+          '/api/applications', data: {...body, 'submissionId': _submissionId},
+          options: Options(receiveTimeout: const Duration(minutes: 3)),
+        );
+        final results = (response.data?['results'] as List? ?? const []).whereType<Map<String, dynamic>>();
+        // Show confirmed rows at once, then reload the full history.
+        notifier.addApplications(results
+            .where((item) => item['status'] == 'submitted')
+            .map((item) => item['application'])
+            .whereType<Map<String, dynamic>>()
+            .map(ApplicationRecord.fromJson));
+        await notifier.refreshAll();
+        if (results.isEmpty || results.any((item) => item['status'] != 'submitted')) {
           if (!mounted) return;
           setState(() {
-            _failureTitle = results.any((item) => item['status'] == 'submitted')
-                ? 'Some roles were not submitted'
-                : results.any((item) => item['status'] == 'pending_review')
-                    ? 'Your application is not confirmed yet'
-                    : notSubmitted;
             _error = results.map((item) {
               final state = switch (item['status']) {
                 'submitted' => 'submitted',
-                'already_applied' => 'you already applied',
-                'ineligible' => 'no longer available',
-                'pending_review' => 'awaiting confirmation',
+                'already_applied' => 'you have already applied for this role',
+                'ineligible' => 'no longer accepting applications',
+                'pending_review' => 'not confirmed yet. Wait two minutes, then submit again to check',
                 _ => item['message']?.toString() ?? 'could not submit',
               };
-              return 'Role ${item['rank']}: $state';
+              return '${_roleName(item['roleId'])}: $state';
             }).join('\n');
             if (_error!.isEmpty) _error = 'No applications were confirmed.';
           });
           return;
         }
       }
-      confirmed = true;
       if (mounted) Navigator.of(context).pop(true);
     } on DioException catch (error) {
       if (!mounted) return;
       final data = error.response?.data;
       setState(() {
-        _failureTitle = notSubmitted;
-        _verificationRequired =
-            data is Map && data['error'] == 'EMAIL_VERIFICATION_REQUIRED';
+        _verificationRequired = data is Map && data['error'] == 'EMAIL_VERIFICATION_REQUIRED';
         _error = data is Map && data['message'] is String
             ? data['message'] as String
-            : 'The submission could not be confirmed. Retry to check the result.';
+            : error.response?.statusCode == 429
+                ? 'Too many requests. Wait a minute, then submit again.'
+                : 'The submission could not be confirmed. Submit again to check it. You will not be entered twice.';
       });
     } catch (_) {
-      if (mounted) {
-        setState(() {
-          _failureTitle = notSubmitted;
-          _error = 'The submission could not be confirmed. Please retry.';
-        });
-      }
+      if (mounted) setState(() => _error = 'The submission could not be confirmed. Please retry.');
     } finally {
-      // After success the sheet is closing and must not accept another tap.
-      if (mounted && !confirmed) {
-        setState(() => _submitting = false);
-        _revealOutcome();
-      }
+      if (mounted) setState(() => _submitting = false);
     }
   }
 
@@ -439,12 +386,11 @@ class _NativeApplicationSheetState
               ),
             ),
         ],
-        onChanged:
-            _loading || _submitting || (index == 0 && _recommended != null)
-                ? null
-                : (value) => setState(
-                      () => _preferences[index] = value == '' ? null : value,
-                    ),
+        onChanged: _loading || _submitting || (index == 0 && _recommended != null)
+            ? null
+            : (value) => setState(
+                  () => _preferences[index] = value == '' ? null : value,
+                ),
         validator: index == 0
             ? (value) => value == null ? 'Choose an available role' : null
             : null,
@@ -454,273 +400,232 @@ class _NativeApplicationSheetState
 
   @override
   Widget build(BuildContext context) {
-    final resumeName = _resume?.name ?? widget.user.resumeName;
-    // Closing mid-request would hide the outcome and invite a second attempt.
-    // The sheet's own drag-to-close ignores PopScope, so absorb that too.
-    return PopScope(
-      canPop: !_submitting,
-      child: GestureDetector(
-        onVerticalDragUpdate: _submitting ? (_) {} : null,
-        child: Container(
-          decoration: const BoxDecoration(
-            color: VoltareColors.cream,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          padding: EdgeInsets.fromLTRB(
-            18,
-            12,
-            18,
-            24 + MediaQuery.of(context).viewInsets.bottom,
-          ),
-          child: SingleChildScrollView(
-            controller: _scroll,
-            child: Form(
-              key: _form,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+    final resumeName = _resume?.name ?? widget.user.resumeName ?? _recordResume?['name']?.toString();
+    return Container(
+      decoration: const BoxDecoration(
+        color: VoltareColors.cream,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      padding: EdgeInsets.fromLTRB(
+        18,
+        12,
+        18,
+        24 + MediaQuery.of(context).viewInsets.bottom,
+      ),
+      child: SingleChildScrollView(
+        child: Form(
+          key: _form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: VoltareColors.border,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.all(16),
+                margin: const EdgeInsets.only(bottom: 14),
+                decoration: BoxDecoration(
+                  color: VoltareColors.maroon,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Voltare Application Form',
+                      style: VoltareTheme.brandSerif(
+                        fontSize: 22,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${widget.job.jobTitle} · ${widget.job.companyName}',
+                      style: VoltareTheme.bodySans(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white.withValues(alpha: 0.9),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              _sectionCard(
+                step: '1',
+                title: 'Candidate Details',
+                subtitle: 'Pre-filled from your Voltare profile',
                 children: [
-                  Center(
-                    child: Container(
-                      width: 42,
-                      height: 4,
-                      margin: const EdgeInsets.only(bottom: 14),
-                      decoration: BoxDecoration(
-                        color: VoltareColors.border,
-                        borderRadius: BorderRadius.circular(999),
+                  _field('Full Name *', _name, icon: Icons.person_outline_rounded),
+                  _field(
+                    'College Registration / Roll No. *',
+                    _registration,
+                    icon: Icons.badge_outlined,
+                    hint: 'e.g. 22CS104',
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: TextFormField(
+                      initialValue: widget.user.email,
+                      readOnly: true,
+                      decoration: InputDecoration(
+                        labelText: 'Verified Email',
+                        filled: true,
+                        fillColor: VoltareColors.cream,
+                        prefixIcon: const Icon(
+                          Icons.mail_outline_rounded,
+                          size: 18,
+                          color: VoltareColors.maroon,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: VoltareColors.border),
+                        ),
                       ),
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    margin: const EdgeInsets.only(bottom: 14),
-                    decoration: BoxDecoration(
-                      color: VoltareColors.maroon,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Voltare Application Form',
-                          style: VoltareTheme.brandSerif(
-                            fontSize: 22,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${widget.job.jobTitle} · ${widget.job.companyName}',
-                          style: VoltareTheme.bodySans(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white.withValues(alpha: 0.9),
-                          ),
-                        ),
-                      ],
-                    ),
+                  _field(
+                    'Phone Number *',
+                    _phone,
+                    keyboard: TextInputType.phone,
+                    icon: Icons.phone_outlined,
                   ),
-                  _sectionCard(
-                    step: '1',
-                    title: 'Candidate Details',
-                    subtitle: 'Pre-filled from your Voltare profile',
-                    children: [
-                      _field('Full Name *', _name,
-                          icon: Icons.person_outline_rounded),
-                      _field(
-                        'College Registration / Roll No. *',
-                        _registration,
-                        icon: Icons.badge_outlined,
-                        hint: 'e.g. 22CS104',
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: TextFormField(
-                          initialValue: widget.user.email,
-                          readOnly: true,
-                          decoration: InputDecoration(
-                            labelText: 'Verified Email',
-                            filled: true,
-                            fillColor: VoltareColors.cream,
-                            prefixIcon: const Icon(
-                              Icons.mail_outline_rounded,
-                              size: 18,
-                              color: VoltareColors.maroon,
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide:
-                                  const BorderSide(color: VoltareColors.border),
-                            ),
-                          ),
-                        ),
-                      ),
-                      _field(
-                        'Phone Number *',
-                        _phone,
-                        keyboard: TextInputType.phone,
-                        icon: Icons.phone_outlined,
-                      ),
-                      _field(
-                        'College Name *',
-                        _college,
-                        icon: Icons.account_balance_outlined,
-                      ),
-                      _field(
-                        'Degree *',
-                        _degree,
-                        icon: Icons.school_outlined,
-                        hint: 'B.tech / B.E / Bsc / BCA / B.com / B.arch / BA',
-                      ),
-                    ],
+                  _field(
+                    'College Name *',
+                    _college,
+                    icon: Icons.account_balance_outlined,
                   ),
-                  _sectionCard(
-                    step: '2',
-                    title: 'Role Preferences',
-                    subtitle: 'Synced live from Voltare recruitment roles',
-                    trailing: TextButton.icon(
-                      onPressed: _loading || _submitting ? null : _refresh,
-                      icon: const Icon(Icons.refresh_rounded, size: 16),
-                      label: const Text('Refresh'),
-                    ),
-                    children: [
-                      if (_loading) ...[
-                        const LinearProgressIndicator(),
-                        const SizedBox(height: 10),
-                      ],
-                      if (!_loading &&
-                          _mapping != null &&
-                          _mapping != 'matched')
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: Text(
-                            'This opening is unavailable. Refresh to check its status.',
-                            style: VoltareTheme.bodySans(
-                              fontSize: 12,
-                              color: VoltareColors.inkSecondary,
-                            ),
-                          ),
-                        ),
-                      for (var i = 0; i < 3; i++) _picker(i),
-                    ],
+                  _field(
+                    'Degree *',
+                    _degree,
+                    icon: Icons.school_outlined,
+                    hint: 'B.tech / B.E / Bsc / BCA / B.com / B.arch / BA',
                   ),
-                  _sectionCard(
-                    step: '3',
-                    title: 'Resume & Declaration',
-                    subtitle: 'PDF up to 5 MB',
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: _submitting ? null : _pickResume,
-                        icon: const Icon(Icons.upload_file_rounded),
-                        label: Text(
-                          resumeName == null
-                              ? 'Attach PDF Resume *'
-                              : 'Resume: $resumeName',
-                        ),
-                      ),
-                      if (!AppConfig.demoMode) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          'Uses your saved Voltare resume unless you attach a new PDF.',
-                          style: VoltareTheme.bodySans(
-                            fontSize: 11.5,
-                            color: VoltareColors.inkSecondary,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 8),
-                      Material(
-                        type: MaterialType.transparency,
-                        child: CheckboxListTile(
-                          value: _accepted,
-                          contentPadding: EdgeInsets.zero,
-                          activeColor: VoltareColors.maroon,
-                          onChanged: _submitting
-                              ? null
-                              : (value) =>
-                                  setState(() => _accepted = value ?? false),
-                          title: Text(
-                            'I confirm that my details are accurate and consent to their use for Voltare recruitment.',
-                            style: VoltareTheme.bodySans(fontSize: 12.5),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (_error != null)
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      margin: const EdgeInsets.only(bottom: 12),
-                      decoration: BoxDecoration(
-                        color: VoltareColors.maroonSoft,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (_failureTitle != null) ...[
-                              Text(
-                                _failureTitle!,
-                                style: VoltareTheme.bodySans(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w800,
-                                  color: VoltareColors.danger,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                            ],
-                            Text(
-                              _error!,
-                              style: VoltareTheme.bodySans(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: VoltareColors.danger,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  if (_verificationRequired)
-                    TextButton(
-                      onPressed: _submitting
-                          ? null
-                          : () async {
-                              final message = await ref
-                                  .read(authProvider.notifier)
-                                  .sendCandidateVerification();
-                              if (mounted) {
-                                setState(() {
-                                  _failureTitle = null;
-                                  _error = message;
-                                });
-                              }
-                            },
-                      child: const Text('Send verification email'),
-                    ),
-                  if (_submitting)
-                    const ApplicationSubmissionProgress()
-                  else
-                    ElevatedButton(
-                      onPressed:
-                          _loading || _roles.isEmpty || _mapping != 'matched'
-                              ? null
-                              : _submit,
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 15),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      child: Text(
-                        _failureTitle == null ? 'Submit Application' : 'Retry',
-                      ),
-                    ),
                 ],
               ),
-            ),
+              _sectionCard(
+                step: '2',
+                title: 'Role Preferences',
+                subtitle: 'Synced live from Voltare recruitment roles',
+                trailing: TextButton.icon(
+                  onPressed: _loading || _submitting ? null : _refresh,
+                  icon: const Icon(Icons.refresh_rounded, size: 16),
+                  label: const Text('Refresh'),
+                ),
+                children: [
+                  if (_loading) ...[
+                    const LinearProgressIndicator(),
+                    const SizedBox(height: 10),
+                  ],
+                  if (!_loading && _mapping != null && _mapping != 'matched')
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text(
+                        'This opening is unavailable. Refresh to check its status.',
+                        style: VoltareTheme.bodySans(
+                          fontSize: 12,
+                          color: VoltareColors.inkSecondary,
+                        ),
+                      ),
+                    ),
+                  for (var i = 0; i < 3; i++) _picker(i),
+                ],
+              ),
+              _sectionCard(
+                step: '3',
+                title: 'Resume & Declaration',
+                subtitle: 'PDF up to 5 MB',
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _submitting ? null : _pickResume,
+                    icon: const Icon(Icons.upload_file_rounded),
+                    label: Text(
+                      resumeName == null
+                          ? 'Attach PDF Resume *'
+                          : 'Resume: $resumeName',
+                    ),
+                  ),
+                  if (!AppConfig.demoMode) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      widget.user.resumeId == null && _recordResume != null
+                          ? 'Uses the resume from your earlier Voltare application unless you attach a new PDF.'
+                          : 'Uses your saved Voltare resume unless you attach a new PDF.',
+                      style: VoltareTheme.bodySans(
+                        fontSize: 11.5,
+                        color: VoltareColors.inkSecondary,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  // The card paints its own colour, so the tile needs a Material for ink.
+                  Material(
+                    type: MaterialType.transparency,
+                    child: CheckboxListTile(
+                      value: _accepted,
+                      contentPadding: EdgeInsets.zero,
+                      activeColor: VoltareColors.maroon,
+                      onChanged: _submitting
+                          ? null
+                          : (value) => setState(() => _accepted = value ?? false),
+                      title: Text(
+                        'I confirm that my details are accurate and consent to their use for Voltare recruitment.',
+                        style: VoltareTheme.bodySans(fontSize: 12.5),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (_error != null)
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: VoltareColors.maroonSoft,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    _error!,
+                    style: VoltareTheme.bodySans(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: VoltareColors.danger,
+                    ),
+                  ),
+                ),
+              if (_verificationRequired)
+                TextButton(
+                  onPressed: _submitting
+                      ? null
+                      : () async {
+                          final message = await ref
+                              .read(authProvider.notifier)
+                              .sendCandidateVerification();
+                          if (mounted) setState(() => _error = message);
+                        },
+                  child: const Text('Send verification email'),
+                ),
+              ElevatedButton(
+                onPressed: _loading || _submitting || _roles.isEmpty || _mapping!='matched' ? null : _submit,
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 15),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                child: Text(
+                  _submitting ? 'Submitting Application…' : 'Submit Application',
+                ),
+              ),
+            ],
           ),
         ),
       ),

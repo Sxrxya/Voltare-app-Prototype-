@@ -131,4 +131,20 @@ async function assignIdentity(user, approved) {
     throw conflict();
   }
 }
-module.exports={assignIdentity,formula,degreeCode,independentDefaults,reserve};
+// An application links to the Master Candidate by record ID, so a verified owner
+// may apply while the Unique ID itself still needs review: about a third of the
+// website records have an incomplete ID, and some complete IDs are shared by two
+// people. Ownership conflicts still stop here, and the review stays queued.
+async function resolveApplicant(user) {
+  try {
+    return await assignIdentity(user);
+  } catch (error) {
+    if (error.publicCode !== 'ID_REVIEW') throw error;
+    const candidate = await resolveCandidate(user);
+    if (!candidate) throw error;
+    const profile = (await getFirebaseAdmin().firestore().collection(config.profileCollection).doc(user.uid).get()).data();
+    if (profile?.role !== 'candidate' || (profile.candidateRecord && profile.candidateRecord !== candidate.id)) throw error;
+    return candidate;
+  }
+}
+module.exports={assignIdentity,resolveApplicant,formula,degreeCode,independentDefaults,reserve};

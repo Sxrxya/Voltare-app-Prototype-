@@ -100,7 +100,7 @@ async function resolveCandidate(user, { createFields } = {}) {
   let candidate = await findExisting();
   if (!candidate && createFields) {
     candidate = await guardedCreate(db, documentKey('candidate', email), {
-      findExisting,
+      findExisting, staleAfterMs: 2 * 60 * 1000,
       create: async () => (await createRecords(table.candidates, [
         { ...createFields, [candidateField.email]: email },
       ], { ...fieldIds, typecast: false, actor: user }))[0],
@@ -215,11 +215,14 @@ async function getCandidateReport(candidate, keyType = 'name', releasedId = null
   const [candidates, reports] = await Promise.all([
     queryRecords(table.candidates, { ...fieldIds, filter: exact(candidateField.uniqueId, uniqueId), take: 100, forceRefresh: true }),
     releasedId ? getRecord(table.vci, releasedId, {fieldKeyType:keyType}).then(row=>({records:[row]})) :
-      queryRecords(table.vci, { fieldKeyType: keyType, filter: exact('fldUhMjn5z6Qv7M1sLW', uniqueId), take: 2, forceRefresh: true }),
+      queryRecords(table.vci, { fieldKeyType: keyType, filter: exact('fldUhMjn5z6Qv7M1sLW', uniqueId), take: 100, forceRefresh: true }),
   ]);
-  if (!sameOwner(candidates.records,candidate) || reports.records.length !== 1) return null;
-  if (String(reports.records[0].fields[keyType==='id'?'fldUhMjn5z6Qv7M1sLW':'Unique ID']||'').trim()!==uniqueId) return null;
-  return reports.records[0];
+  if (!sameOwner(candidates.records,candidate) || !reports.records.length) return null;
+  // Every assessment is kept as its own row under the permanent Unique ID, so
+  // without a pinned release the most recent one is the current report.
+  const [report] = [...reports.records].sort((a, b) => String(b.createdTime||'').localeCompare(String(a.createdTime||'')));
+  if (String(report.fields[keyType==='id'?'fldUhMjn5z6Qv7M1sLW':'Unique ID']||'').trim()!==uniqueId) return null;
+  return report;
 }
 
 module.exports = {

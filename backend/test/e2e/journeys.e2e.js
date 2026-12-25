@@ -52,8 +52,10 @@ async function refreshToken(uid, email, { mfa = false } = {}) {
   }
   return uid;
 }
+// Each person has their own address, so the per-IP rate limit stays realistic.
+const clientIp = (email) => '10.0.0.' + (Object.keys(tokens).indexOf(email) + 1);
 async function api(email, method, path, body) {
-  const r = await fetch(base + '/api' + path, { method, headers: { authorization: 'Bearer ' + tokens[email], origin: ORIGIN,
+  const r = await fetch(base + '/api' + path, { method, headers: { authorization: 'Bearer ' + tokens[email], origin: ORIGIN, 'x-forwarded-for': clientIp(email),
     ...(body !== undefined ? { 'content-type': 'application/json' } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await r.text();
   let json; try { json = JSON.parse(text); } catch { json = text; }
@@ -321,6 +323,175 @@ test('college: registration, approval, roster membership, officers, jobs and agg
   assert.equal((await api(other, 'GET', '/college/dashboard')).body.students.length, 0);
   const jobs = await api(officer, 'GET', '/jobs');
   assert.equal(jobs.status, 200);
+});
+
+// ---------- Website candidates with real-world record shapes ----------
+async function websiteCandidate(email, master, account = {}) {
+  const id = teable.seed(T.cand, { [C.name]: 'Site Person', [C.email]: email, ...master });
+  const uid = await emulatorUser(email);
+  const boot = await api(email, 'POST', '/profile/bootstrap', { accountType: 'candidate', fullName: 'Site Person', ...account });
+  assert.equal(boot.status, 200, JSON.stringify(boot.body));
+  return { id, uid };
+}
+const appsOf = (candidateId) => teable.find(T.apps, (f) => f.fldl9TO1q70bMSV2o8k?.id === candidateId);
+async function failOnce(match, { applied }) { // Teable commits (or not) but the response is lost.
+  const real = teable.handle; let hits = 0;
+  teable.handle = async function (method, url, body) {
+    if (!hits && match(method, url, body)) { hits++; if (applied) await real.call(this, method, url, body); throw Object.assign(new Error('lost'), { httpStatus: 500 }); }
+    return real.call(this, method, url, body);
+  };
+  return () => { teable.handle = real; assert.equal(hits, 1, 'fault was exercised'); };
+}
+let roleB, roleC;
+
+test('application: a website candidate with an incomplete Unique ID applies to three roles with the resume on file', async () => {
+  roleB = teable.seed(T.roles, { fldnhByP5CIsVJ1Vfoj: 'QA Engineer', fldqNjVnafDdl7xcPUp: 'Beta', fldJpB3GAcNfJxA2KIK: 'E2E_QA_0001', fldXhx1a5kyySX0vPwF: 'Open' });
+  roleC = teable.seed(T.roles, { fldnhByP5CIsVJ1Vfoj: 'BI Analyst', fldqNjVnafDdl7xcPUp: 'Gamma', fldJpB3GAcNfJxA2KIK: 'E2E_BI_0001', fldXhx1a5kyySX0vPwF: 'Open' });
+  const email = 'noyear@example.com';
+  // Recruitment year is missing and Excel mangled the roll number, as on live rows.
+  const resume = [{ id: 'attSITE', name: 'site.pdf', token: 'attSITE', mimetype: 'application/pdf', size: 10 }];
+  const { id, uid } = await websiteCandidate(email, { [C.type]: 'SIST', [C.degree]: 'B-TECH', [C.roll]: '7.17622E+11', [C.college]: 'Sathyabama', fld7E5bV6im7nC1Iu8i: resume });
+  const form = await api(email, 'GET', '/application-roles?wixRecordId=' + wixOpen);
+  assert.equal(form.body.primary.roleId, roleOpen);
+  assert.deepEqual(form.body.applicant.resume, { id: 'attSITE', name: 'site.pdf' });
+  assert.equal(form.body.applicant.registrationNumber, '', 'a mangled number is not offered for prefill');
+  const before = { ...teable.raw(T.cand, id).fields };
+  const body = { ...application(wixOpen, roleOpen, '717622104521', 'B.tech'), collegeName: 'Sathyabama', name: 'Site Person',
+    roles: { first: roleOpen, second: roleB, third: roleC }, resume: { recordResumeId: 'attSITE' } };
+  const sent = await api(email, 'POST', '/applications', body);
+  assert.equal(sent.status, 201, JSON.stringify(sent.body));
+  assert.deepEqual(sent.body.results.map((r) => [r.rank, r.roleId, r.status]), [[1, roleOpen, 'submitted'], [2, roleB, 'submitted'], [3, roleC, 'submitted']]);
+  assert.deepEqual(appsOf(id).map((r) => fields(T.apps, r.id).fldTHGnf7WgoimKznDD.id).sort(), [roleOpen, roleB, roleC].sort());
+  const after = teable.raw(T.cand, id).fields;
+  for (const key of [C.roll, C.degree, C.year, C.type, C.email, C.name, C.college, 'fld7E5bV6im7nC1Iu8i']) assert.deepEqual(after[key], before[key], key);
+  assert.equal(teable.find(T.cand, (f) => f[C.email] === email).length, 1, 'no duplicate candidate');
+  assert.equal((await api(email, 'GET', '/applications')).body.applications.length, 3, 'visible at once in My Applications');
+  const again = await api(email, 'POST', '/applications', { ...body, submissionId: uuid() });
+  assert.deepEqual(again.body.results.map((r) => r.status), ['already_applied', 'already_applied', 'already_applied']);
+  assert.equal(appsOf(id).length, 3);
+  assert.ok((await db.collection('identityReviews').doc(uid).get()).exists, 'the incomplete ID is still queued for review');
+  assert.equal((await api(email, 'GET', '/vci')).body.status, 'id_review');
+  const four = await api(email, 'POST', '/applications', { ...body, submissionId: uuid(), roles: { ...body.roles, fourth: roleB } });
+  assert.equal(four.status, 400);
+});
+
+test('application: a genuine registration conflict is explained, queued and never written', async () => {
+  const email = 'conflict@example.com';
+  const { id, uid } = await websiteCandidate(email, { [C.year]: '2026', [C.type]: 'SIST', [C.degree]: 'B.E', [C.roll]: '21CS7777' });
+  const sent = await api(email, 'POST', '/applications', application(wixOpen, roleOpen, '99XX0000', 'BE'));
+  assert.equal(sent.status, 409); assert.equal(sent.body.error, 'CANDIDATE_DETAILS_CONFLICT'); assert.match(sent.body.message, /7777/);
+  assert.equal(appsOf(id).length, 0); assert.equal(teable.raw(T.cand, id).fields[C.roll], '21CS7777');
+  const review = (await db.collection('identityReviews').doc(uid).get()).data();
+  assert.equal(review.reason, 'REGISTRATION_CONFLICT'); assert.equal(review.requested.registrationNumber, '99XX0000');
+  const fixed = await api(email, 'POST', '/applications', application(wixOpen, roleOpen, '21cs7777', 'B.E'));
+  assert.equal(fixed.status, 201, JSON.stringify(fixed.body));
+});
+
+test('application: two people sharing one Unique ID can both apply, but never see a VCI under it', async () => {
+  const shared = { [C.year]: '2026', [C.type]: 'HIST', [C.cycle]: 'B1', [C.degree]: 'BE' };
+  const one = await websiteCandidate('twin.one@example.com', { ...shared, [C.roll]: '21AA5555' });
+  const two = await websiteCandidate('twin.two@example.com', { ...shared, [C.roll]: '21BB5555' });
+  teable.seed(T.vci, { fldUhMjn5z6Qv7M1sLW: '2026-HIST-B1-BE-NA-5555', fldYyXKBZpSMCccD29i: 30, fldmwvfmVngTuxucnz8: 'Generated' });
+  for (const [email, who, roll] of [['twin.one@example.com', one, '21AA5555'], ['twin.two@example.com', two, '21BB5555']]) {
+    const sent = await api(email, 'POST', '/applications', application(wixOpen, roleOpen, roll, 'B.E'));
+    assert.equal(sent.status, 201, JSON.stringify(sent.body)); assert.equal(appsOf(who.id).length, 1);
+    const vci = await api(email, 'GET', '/vci');
+    assert.equal(vci.body.status, 'id_review'); assert.equal(vci.body.report, undefined);
+  }
+});
+
+test('application: lost responses, partial failures and crashed locks recover without duplicates', async () => {
+  const email = 'recover@example.com';
+  const { id, uid } = await websiteCandidate(email, { [C.year]: '2026', [C.type]: 'SIST', [C.degree]: 'B.Tech', [C.roll]: '21CS8888' });
+  const { documentKey } = require('../../src/services/operationGuard');
+  const lock = db.collection('voltareApplicationLocks').doc(documentKey(uid));
+  const body = { ...application(wixOpen, roleOpen, '21CS8888', 'B.Tech'), roles: { first: roleOpen, second: roleB } };
+  await lock.set({ startedAt: new Date().toISOString() });
+  assert.equal((await api(email, 'POST', '/applications', body)).body.error, 'WRITE_IN_PROGRESS');
+  await lock.set({ startedAt: new Date(Date.now() - 600000).toISOString() });
+  const isCreate = (role) => (method, url, b) => method === 'POST' && url.includes(T.apps) && b.records[0].fields.fldTHGnf7WgoimKznDD.id === role;
+  // Role 2 is committed by Teable, but the confirmation never arrives.
+  let restore = await failOnce(isCreate(roleB), { applied: true });
+  const partial = await api(email, 'POST', '/applications', body); restore();
+  assert.deepEqual(partial.body.results.map((r) => r.status), ['submitted', 'retry']);
+  const retry = await api(email, 'POST', '/applications', body);
+  assert.deepEqual(retry.body.results.map((r) => r.status), ['submitted', 'submitted']); assert.equal(appsOf(id).length, 2);
+  // Role 3 never reached Teable: held for the grace period, then created once.
+  restore = await failOnce(isCreate(roleC), { applied: false });
+  const third = { ...body, submissionId: uuid(), roles: { first: roleOpen, second: roleC } };
+  assert.equal((await api(email, 'POST', '/applications', third)).body.results[1].status, 'retry'); restore();
+  assert.equal((await api(email, 'POST', '/applications', third)).body.results[1].status, 'pending_review'); assert.equal(appsOf(id).length, 2);
+  const old = new Date(Date.now() - 180000).toISOString();
+  await db.collection('voltareApplicationSubmissions').doc(documentKey(uid, third.submissionId)).collection('roles').doc(roleC).update({ startedAt: old });
+  await db.collection('voltarePendingCreates').doc(documentKey('application', id, roleC, [])).update({ startedAt: old });
+  assert.equal((await api(email, 'POST', '/applications', third)).body.results[1].status, 'submitted'); assert.equal(appsOf(id).length, 3);
+  assert.equal((await lock.get()).exists, false);
+  // A failed resume upload submits nothing and says so; five parallel taps create one row.
+  const other = 'parallel@example.com';
+  const p = await websiteCandidate(other, { [C.year]: '2026', [C.type]: 'SIST', [C.degree]: 'B.Tech', [C.roll]: '21CS9999' });
+  restore = await failOnce((method, url) => method === 'POST' && url.includes('uploadAttachment'), { applied: false });
+  const single = application(wixOpen, roleOpen, '21CS9999', 'B.Tech');
+  const upload = await api(other, 'POST', '/applications', single); restore();
+  assert.equal(upload.status, 502); assert.equal(upload.body.error, 'DETAILS_NOT_SAVED'); assert.equal(appsOf(p.id).length, 0);
+  await Promise.all(Array.from({ length: 5 }, () => api(other, 'POST', '/applications', { ...single, submissionId: uuid() })));
+  assert.equal(appsOf(p.id).length, 1);
+});
+
+test('VCI: request details, draft, status, lost save, release, reassessment and history', async () => {
+  const email = 'vci.person@example.com';
+  const { uid } = await websiteCandidate(email, { [C.year]: '2026', [C.type]: 'SIST', [C.cycle]: 'B2', [C.degree]: 'B.Tech', [C.roll]: '21CS4444', [C.college]: 'Sathyabama', [C.dept]: 'IT' });
+  const uniqueId = '2026-SIST-B2-B.Tech-NA-4444';
+  await api(email, 'POST', '/applications', application(wixOpen, roleOpen, '21CS4444', 'B.Tech'));
+  await Promise.all([1, 2, 3].map(() => api(email, 'POST', '/vci/review')));
+  const queue = async () => (await api(ADMIN, 'GET', '/admin/reviews')).body;
+  let item = (await queue()).items.filter((r) => r.uid === uid); assert.equal(item.length, 1, 'parallel requests make one entry'); item = item[0];
+  assert.equal(item.name, 'Site Person'); assert.equal(item.email, email); assert.equal(item.candidateId, uniqueId); assert.ok(item.requestedAt);
+  const path = '/admin/reviews/' + uid;
+  assert.equal((await api(ADMIN, 'PATCH', path, { status: 'Scheduled', requestedAt: item.requestedAt })).status, 200);
+  assert.equal((await api(email, 'GET', '/vci')).body.requestStatus, 'Scheduled');
+  const partial = { scores: Object.fromEntries(SCORE_NAMES.map((n) => [n, n === 'Skills' ? 8 : null])), assessment: null, warnings: '', feedback: { remarks: 'Draft note', strengths: '', improvements: '' }, requestedAt: item.requestedAt };
+  assert.equal((await api(ADMIN, 'PUT', path + '/draft', partial)).status, 200);
+  assert.equal((await api(email, 'PUT', path + '/draft', partial)).status, 403, 'candidates cannot write assessments');
+  item = (await queue()).items.find((r) => r.uid === uid); assert.equal(item.draft.scores.Skills, 8); assert.equal(item.status, 'Scheduled');
+  assert.ok(!JSON.stringify((await api(email, 'GET', '/vci')).body).includes('Draft note'), 'drafts stay internal');
+  const scores = { Professionalism: 5.5, Communication: 6.5, Reasoning: 6.67, Aptitude: 6.5, Leadership: 5, Skills: 8.8, Academic: 8.5, Projects: 5.5, Experience: 6, 'Role Fit': 6.2 };
+  const full = { scores, assessment: 36.68, warnings: '', feedback: { remarks: 'Clear', strengths: 'SQL', improvements: 'Projects' }, requestedAt: item.requestedAt };
+  assert.equal((await api(ADMIN, 'POST', path + '/complete', { ...full, scores: { ...scores, Skills: undefined } })).status, 400);
+  // Teable saves the row but its response is lost; the retry adopts that row.
+  const restore = await failOnce((method, url) => method === 'POST' && url.includes(T.vci), { applied: true });
+  assert.equal((await api(ADMIN, 'POST', path + '/complete', full)).status, 502); restore();
+  assert.equal((await api(email, 'GET', '/vci')).body.status, 'pending', 'nothing is visible before release');
+  assert.equal((await api(ADMIN, 'POST', path + '/complete', { ...full, assessment: 10 })).status, 409, 'saved scores cannot be swapped');
+  assert.equal((await api(ADMIN, 'POST', path + '/complete', full)).status, 200);
+  const rows = () => teable.find(T.vci, (f) => f.fldUhMjn5z6Qv7M1sLW === uniqueId); assert.equal(rows().length, 1);
+  let vci = (await api(email, 'GET', '/vci')).body;
+  assert.equal(vci.status, 'available'); assert.equal(vci.requestStatus, 'Completed'); assert.equal(vci.report.core, 30.17); assert.equal(vci.report.test, 45.85);
+  assert.equal(vci.report.aggregate, 76.02); assert.equal(vci.report.composite, 70); assert.equal(vci.reportId, rows()[0].id);
+  assert.deepEqual(vci.details, { name: 'Site Person', college: 'Sathyabama', department: 'IT', degree: 'B.Tech', position: 'Data Analyst',
+    rounds: { screening: null, round1: null, round2: null, attended: false } });
+  assert.equal(fields(T.acc, teable.find(T.acc, (f) => f.fldX7y32q8dr4HPAAfo === uid)[0].id).fldiOU0MSQDmCRdSTNO, true);
+  assert.equal((await api(email, 'GET', '/notifications')).body.items.filter((n) => n.type === 'VCI_AVAILABLE').length, 1);
+  assert.equal((await queue()).closed.find((r) => r.uid === uid).status, 'Completed');
+  assert.equal((await api(email, 'POST', '/vci/review')).body.error, 'VCI_TOO_EARLY');
+  // Three months later: reassess, keep the first report as history.
+  await db.collection('vciReleases').doc(uid).update({ vciReleasedAt: new Date(Date.now() - 100 * 86400000).toISOString() });
+  assert.equal((await api(email, 'POST', '/vci/review')).status, 200);
+  item = (await queue()).items.find((r) => r.uid === uid); assert.equal(item.type, 'Reassessment'); assert.equal(item.draft, undefined);
+  assert.equal((await api(ADMIN, 'POST', path + '/complete', { ...full, requestedAt: item.requestedAt, assessment: 38, feedback: { remarks: 'Better', strengths: '', improvements: '' } })).status, 200);
+  vci = (await api(email, 'GET', '/vci')).body;
+  assert.equal(rows().length, 2); assert.equal(vci.report.assessment, 38); assert.equal(vci.feedback.remarks, 'Better');
+  assert.equal(vci.history.length, 1); assert.equal(vci.history[0].report.assessment, 36.68); assert.equal(vci.history[0].feedback.remarks, 'Clear');
+  assert.equal((await api('conflict@example.com', 'GET', '/vci')).body.report, undefined, 'another candidate sees nothing');
+});
+
+test('VCI: a rejected request is shown to the candidate and can be sent again', async () => {
+  const email = 'conflict@example.com'; const uid = (await admin.auth().getUserByEmail(email)).uid;
+  await api(email, 'POST', '/vci/review');
+  const row = (await api(ADMIN, 'GET', '/admin/reviews')).body.items.find((r) => r.uid === uid);
+  assert.equal((await api(ADMIN, 'PATCH', '/admin/reviews/' + uid, { status: 'Rejected', requestedAt: row.requestedAt })).status, 200);
+  const vci = (await api(email, 'GET', '/vci')).body; assert.equal(vci.requestStatus, 'Rejected'); assert.equal(vci.requested, false);
+  assert.equal((await api(email, 'POST', '/vci/review')).body.requested, true);
+  assert.equal((await api(email, 'GET', '/vci')).body.requestStatus, 'Pending');
 });
 
 test('security: no request left the machine and no forbidden Teable writes happened', () => {
