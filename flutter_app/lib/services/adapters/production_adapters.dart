@@ -724,6 +724,7 @@ class ProductionWixCmsAdapter implements JobsCmsAdapter {
   @override
   Future<List<JobRecord>> fetchJobs({
     bool includeClosed = false,
+    bool inlineErrors = false,
   }) async {
     if (!AppConfig.hasBackendUrl) {
       throw AppSessionException(
@@ -743,6 +744,7 @@ class ProductionWixCmsAdapter implements JobsCmsAdapter {
           'offset': offset,
           if (includeClosed) 'includeClosed': 'true',
         },
+        options: inlineErrors ? VoltareDioClient.inlineErrors() : null,
       );
       final data = res.data ?? const <String, dynamic>{};
       final rawItems = data['items'] as List<dynamic>? ?? const [];

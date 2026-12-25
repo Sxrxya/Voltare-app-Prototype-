@@ -740,6 +740,8 @@ class VoltareDataState {
     this.syncLogs = const [],
     this.collegeDashboard,
     this.isLoading = false,
+    this.isLoadingJobs = false,
+    this.jobsFailed = false,
   });
 
   final List<JobRecord> jobs;
@@ -751,6 +753,13 @@ class VoltareDataState {
   final List<SyncLogEvent> syncLogs;
   final CollegeDashboardData? collegeDashboard;
   final bool isLoading;
+
+  /// Whether the job list itself is being fetched, unlike [isLoading], which
+  /// also covers everything loaded after it.
+  final bool isLoadingJobs;
+
+  /// Whether the latest job fetch failed. Stays set until one succeeds.
+  final bool jobsFailed;
 
   List<JobRecord> get openJobs => jobs.where((j) => j.isOpen).toList();
   int get unreadNotificationsCount =>
@@ -766,6 +775,8 @@ class VoltareDataState {
     List<SyncLogEvent>? syncLogs,
     CollegeDashboardData? collegeDashboard,
     bool? isLoading,
+    bool? isLoadingJobs,
+    bool? jobsFailed,
   }) {
     return VoltareDataState(
       jobs: jobs ?? this.jobs,
@@ -777,6 +788,8 @@ class VoltareDataState {
       syncLogs: syncLogs ?? this.syncLogs,
       collegeDashboard: collegeDashboard ?? this.collegeDashboard,
       isLoading: isLoading ?? this.isLoading,
+      isLoadingJobs: isLoadingJobs ?? this.isLoadingJobs,
+      jobsFailed: jobsFailed ?? this.jobsFailed,
     );
   }
 }
@@ -806,9 +819,26 @@ class VoltareDataController extends StateNotifier<VoltareDataState> {
       final includeClosed = user != null &&
           (user.role == UserRole.superAdmin || user.role == UserRole.recruiter);
 
-      final jobs = await _repo.loadJobs(includeClosed: includeClosed);
+      state = state.copyWith(isLoadingJobs: true);
+      final List<JobRecord> jobs;
+      try {
+        jobs = await _repo.loadJobs(
+          includeClosed: includeClosed,
+          // Candidate screens show their own error and Retry.
+          inlineErrors: user?.role == UserRole.candidate,
+        );
+      } catch (_) {
+        if (_ref.read(authProvider).user?.id == user?.id) {
+          state = state.copyWith(isLoadingJobs: false, jobsFailed: true);
+        }
+        rethrow;
+      }
       if (_ref.read(authProvider).user?.id != user?.id) return;
-      state = state.copyWith(jobs: jobs);
+      state = state.copyWith(
+        jobs: jobs,
+        isLoadingJobs: false,
+        jobsFailed: false,
+      );
       if (user == null) {
         state = state.copyWith(jobs: jobs, isLoading: false);
         return;

@@ -20,6 +20,9 @@ class CareerArticle {
   final String? coverUrl;
   final DateTime? publishedAt;
   final List<ArticleBlock> blocks;
+
+  /// Whether the full text exists elsewhere but was not loaded.
+  bool get isMissingText => blocks.isEmpty && url != null;
 }
 
 /// A run of inline text sharing the same formatting.

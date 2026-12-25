@@ -7,7 +7,9 @@ import '../core/theme/voltare_theme.dart';
 import '../models/career_article.dart';
 import '../providers/voltare_providers.dart';
 import '../widgets/career_reads.dart';
+import '../widgets/voltare_loading.dart';
 import '../widgets/voltare_logo.dart';
+import '../widgets/voltare_ui.dart';
 
 AppBar _careerAppBar(BuildContext context, String fallbackRoute) => AppBar(
       backgroundColor: careerBurgundy,
@@ -293,6 +295,13 @@ class _ArticleTile extends StatelessWidget {
 class _MetaText extends StatelessWidget {
   const _MetaText(this.text);
 
+  static final style = VoltareTheme.bodySans(
+    fontSize: 12,
+    fontWeight: FontWeight.w500,
+    height: 1.4,
+    color: careerBurgundy.withValues(alpha: 0.78),
+  );
+
   final String text;
 
   @override
@@ -301,12 +310,7 @@ class _MetaText extends StatelessWidget {
       text,
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
-      style: VoltareTheme.bodySans(
-        fontSize: 12,
-        fontWeight: FontWeight.w500,
-        height: 1.4,
-        color: careerBurgundy.withValues(alpha: 0.78),
-      ),
+      style: style,
     );
   }
 }
@@ -326,26 +330,113 @@ class CareerArticleScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: careerCream,
       appBar: _careerAppBar(context, '/candidate/career-reads'),
-      body: article != null
-          ? _ArticleBody(article: article)
-          : reads.isLoading
-              ? const _LoadingArticles()
-              : Padding(
+      body: reads.isLoading && (article == null || article.isMissingText)
+          ? const _ArticleSkeleton()
+          : article != null
+              ? _ArticleBody(
+                  article: article,
+                  onRetry: () => ref.invalidate(careerReadsProvider),
+                )
+              : SingleChildScrollView(
                   padding: const EdgeInsets.all(16),
-                  child: CareerReadsMessage(
-                    reads.hasError
-                        ? 'Unable to load this article. Please try again later.'
-                        : 'This article is no longer available.',
-                  ),
+                  child: reads.hasError
+                      ? EmptyStateCard(
+                          icon: Icons.cloud_off_rounded,
+                          title: 'Unable to load this article',
+                          subtitle: 'Check your connection and try again.',
+                          actionLabel: 'Retry',
+                          onAction: () => ref.invalidate(careerReadsProvider),
+                        )
+                      : const CareerReadsMessage(
+                          'This article is no longer available.',
+                        ),
                 ),
     );
   }
 }
 
+/// Placeholders laid out like [_ArticleBody].
+class _ArticleSkeleton extends StatelessWidget {
+  const _ArticleSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final title = _ArticleBody.titleStyle;
+    final heading = _BlockView.headingStyle;
+    final body = _BlockView._body;
+
+    Widget paragraph(List<double> lines) => Padding(
+          padding: const EdgeInsets.only(bottom: 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final width in lines)
+                SkeletonText(style: body, widthFactor: width),
+            ],
+          ),
+        );
+    Widget section() => Padding(
+          padding: const EdgeInsets.only(top: 14, bottom: 12),
+          child: SkeletonText(style: heading, widthFactor: 0.6),
+        );
+    const image = AspectRatio(
+      aspectRatio: 3 / 2,
+      child: SkeletonBox(radius: 18),
+    );
+
+    return SingleChildScrollView(
+      physics: const NeverScrollableScrollPhysics(),
+      padding: _ArticleBody.paddingOf(context),
+      child: _PageWidth(
+        maxWidth: 700,
+        child: VoltareShimmer(
+          semanticLabel: 'Loading article',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SkeletonText(style: title),
+              SkeletonText(style: title, widthFactor: 0.7),
+              const SizedBox(height: 12),
+              // Author and publication date share one line.
+              SkeletonText(style: _MetaText.style, widthFactor: 0.5),
+              const SizedBox(height: 20),
+              image,
+              const SizedBox(height: 24),
+              paragraph(const [1, 0.96, 1, 0.6]),
+              section(),
+              paragraph(const [1, 0.94, 0.75]),
+              const Padding(
+                padding: EdgeInsets.only(top: 4, bottom: 22),
+                child: image,
+              ),
+              section(),
+              paragraph(const [0.98, 1, 0.92, 0.45]),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ArticleBody extends StatelessWidget {
-  const _ArticleBody({required this.article});
+  const _ArticleBody({required this.article, required this.onRetry});
+
+  static final titleStyle = VoltareTheme.brandSerif(
+    fontSize: 31,
+    color: careerBurgundy,
+    letterSpacing: 0,
+  ).copyWith(height: 1.14);
+
+  static EdgeInsets paddingOf(BuildContext context) => EdgeInsets.fromLTRB(
+        20,
+        24,
+        20,
+        32 + MediaQuery.paddingOf(context).bottom,
+      );
 
   final CareerArticle article;
+  final VoidCallback onRetry;
 
   Future<void> _openOriginal(BuildContext context) async {
     var opened = false;
@@ -368,25 +459,13 @@ class _ArticleBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final meta = careerArticleMeta(article);
     return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        24,
-        20,
-        32 + MediaQuery.paddingOf(context).bottom,
-      ),
+      padding: paddingOf(context),
       child: _PageWidth(
         maxWidth: 700,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              article.title,
-              style: VoltareTheme.brandSerif(
-                fontSize: 31,
-                color: careerBurgundy,
-                letterSpacing: 0,
-              ).copyWith(height: 1.14),
-            ),
+            Text(article.title, style: titleStyle),
             if (meta.isNotEmpty) ...[
               const SizedBox(height: 12),
               _MetaText(meta),
@@ -407,6 +486,10 @@ class _ArticleBody extends StatelessWidget {
                   color: VoltareColors.inkSecondary,
                 ),
               ),
+            if (article.isMissingText) ...[
+              const SizedBox(height: 20),
+              ElevatedButton(onPressed: onRetry, child: const Text('Retry')),
+            ],
             if (article.url != null) ...[
               const SizedBox(height: 20),
               OutlinedButton.icon(
@@ -464,6 +547,11 @@ class _BlockView extends StatelessWidget {
   final ArticleBlock block;
 
   static final _body = VoltareTheme.bodySans(fontSize: 15.5, height: 1.75);
+  static final headingStyle = VoltareTheme.brandSerif(
+    fontSize: 25,
+    color: careerBurgundy,
+    letterSpacing: 0,
+  ).copyWith(height: 1.2);
 
   @override
   Widget build(BuildContext context) {
@@ -474,11 +562,7 @@ class _BlockView extends StatelessWidget {
               padding: const EdgeInsets.only(top: 14, bottom: 12),
               child: _RichSpans(
                 spans,
-                style: VoltareTheme.brandSerif(
-                  fontSize: 25,
-                  color: careerBurgundy,
-                  letterSpacing: 0,
-                ).copyWith(height: 1.2),
+                style: headingStyle,
               ),
             ),
           ArticleTextStyle.subheading => Padding(

@@ -317,6 +317,7 @@ class DemoWixCmsAdapter implements JobsCmsAdapter {
   @override
   Future<List<JobRecord>> fetchJobs({
     bool includeClosed = false,
+    bool inlineErrors = false,
   }) async {
     await _db.ensureInitialized();
 

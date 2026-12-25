@@ -7,6 +7,7 @@ import '../core/theme/voltare_theme.dart';
 import '../models/voltare_models.dart';
 import '../providers/voltare_providers.dart';
 import '../widgets/career_reads.dart';
+import '../widgets/voltare_loading.dart';
 import '../widgets/voltare_shell_scaffold.dart';
 import '../widgets/voltare_ui.dart';
 import 'vci_report_view.dart';
@@ -39,14 +40,14 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
     }
   }
 
-  Future<void> _openJob(JobRecord job, List<ApplicationRecord> myApps) async {
+  Future<void> _openJob(JobRecord job) async {
     final res = await context.push<String>('/jobs/${job.wixRecordId}');
     if (res == 'go_applications' && mounted) {
-      await _openApplications(myApps);
+      await _openApplications();
     }
   }
 
-  Future<void> _openApplications(List<ApplicationRecord> myApps) async {
+  Future<void> _openApplications() async {
     if (!mounted) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
@@ -57,7 +58,16 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
             foregroundColor: _ivory,
             title: const Text('My Applications'),
           ),
-          body: _buildApplicationsTab(myApps),
+          // Watched here so an application submitted moments ago appears.
+          body: Consumer(
+            builder: (_, ref, __) {
+              final userId = ref.watch(authProvider).user?.id;
+              final applications = ref.watch(voltareDataProvider).applications;
+              return _buildApplicationsTab(
+                applications.where((a) => a.candidateId == userId).toList(),
+              );
+            },
+          ),
         ),
       ),
     );
@@ -100,8 +110,16 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
     final safeIdx = _tabIndex.clamp(0, navItems.length - 1);
 
     final pages = <Widget>[
-      _buildHomeTab(openJobs, myApps),
-      _buildExploreJobsTab(openJobs, myApps),
+      _buildHomeTab(openJobs, myApps, jobsFailed: data.jobsFailed),
+      // Keeps the loading shimmer idle while another tab is showing.
+      TickerMode(
+        enabled: safeIdx == 1,
+        child: _buildExploreJobsTab(
+          openJobs,
+          isLoading: data.isLoadingJobs,
+          failed: data.jobsFailed,
+        ),
+      ),
       VciReportView(user: user),
     ];
 
@@ -117,14 +135,14 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
       onOpenProfile: () async {
         final res = await context.push<String>('/candidate/profile');
         if (res == 'go_applications' && mounted) {
-          await _openApplications(myApps);
+          await _openApplications();
         } else if (res == 'go_vci' && mounted) {
           setState(() => _tabIndex = 2);
         }
       },
       onNavigateRoute: (route) {
         if (route.contains('applications')) {
-          _openApplications(myApps);
+          _openApplications();
         } else if (route.contains('jobs')) {
           setState(() => _tabIndex = 1);
         }
@@ -136,6 +154,16 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
             ref.invalidate(careerReadsProvider);
           }
           await ref.read(voltareDataProvider.notifier).refreshAll();
+          if (!context.mounted) return;
+          final latest = ref.read(voltareDataProvider);
+          // With nothing cached, the Jobs page shows its own error instead.
+          if (latest.jobsFailed && latest.openJobs.isNotEmpty) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Could not refresh jobs. Please try again.'),
+              ),
+            );
+          }
         },
         child: IndexedStack(
           index: safeIdx,
@@ -147,8 +175,9 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
 
   Widget _buildHomeTab(
     List<JobRecord> openJobs,
-    List<ApplicationRecord> myApps,
-  ) {
+    List<ApplicationRecord> myApps, {
+    required bool jobsFailed,
+  }) {
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
@@ -240,7 +269,7 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
                 count: '${myApps.length}',
                 label: 'Applications',
                 solidBadge: true,
-                onTap: () => _openApplications(myApps),
+                onTap: () => _openApplications(),
               ),
             ),
           ],
@@ -384,7 +413,9 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
         ),
         const SizedBox(height: 8),
 
-        if (openJobs.isEmpty)
+        if (openJobs.isEmpty && jobsFailed)
+          const JobsLoadErrorCard()
+        else if (openJobs.isEmpty)
           const EmptyStateCard(
             icon: Icons.work_outline_rounded,
             title: 'No open jobs right now',
@@ -396,7 +427,7 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
                   padding: const EdgeInsets.only(bottom: 12),
                   child: _LuxuryJobCard(
                     job: job,
-                    onTap: () => _openJob(job, myApps),
+                    onTap: () => _openJob(job),
                   ),
                 ),
               ),
@@ -409,9 +440,10 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
   }
 
   Widget _buildExploreJobsTab(
-    List<JobRecord> openJobs,
-    List<ApplicationRecord> myApps,
-  ) {
+    List<JobRecord> openJobs, {
+    required bool isLoading,
+    required bool failed,
+  }) {
     final types = <String>{
       'All',
       'Full-time',
@@ -530,7 +562,11 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
           ),
         ),
         const SizedBox(height: 16),
-        if (filtered.isEmpty)
+        if (openJobs.isEmpty && isLoading)
+          const _JobListSkeleton()
+        else if (openJobs.isEmpty && failed)
+          const JobsLoadErrorCard()
+        else if (filtered.isEmpty)
           const EmptyStateCard(
             icon: Icons.search_off_rounded,
             title: 'No jobs match this filter',
@@ -543,7 +579,7 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
               child: _PrototypeJobCard(
                 job: job,
                 showCompensation: true,
-                onTap: () => _openJob(job, myApps),
+                onTap: () => _openJob(job),
               ),
             ),
           ),
@@ -660,6 +696,19 @@ class _PrototypeJobCard extends StatelessWidget {
   static const Color _burgundy = Color(0xFF7D1128);
   static const Color _ivory = Color(0xFFF7F3EF);
 
+  static final _decoration = BoxDecoration(
+    color: Colors.white.withValues(alpha: 0.94),
+    borderRadius: BorderRadius.circular(18),
+    border: Border.all(color: _burgundy.withValues(alpha: 0.09)),
+    boxShadow: [
+      BoxShadow(
+        color: _burgundy.withValues(alpha: 0.05),
+        blurRadius: 14,
+        offset: const Offset(0, 4),
+      ),
+    ],
+  );
+
   final JobRecord job;
   final VoidCallback onTap;
   final bool showCompensation;
@@ -675,18 +724,7 @@ class _PrototypeJobCard extends StatelessWidget {
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.94),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: _burgundy.withValues(alpha: 0.09)),
-          boxShadow: [
-            BoxShadow(
-              color: _burgundy.withValues(alpha: 0.05),
-              blurRadius: 14,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
+        decoration: _decoration,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -827,6 +865,88 @@ class _PrototypeJobCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Placeholders with the dimensions of [_PrototypeJobCard].
+class _JobListSkeleton extends StatelessWidget {
+  const _JobListSkeleton();
+
+  static const _cards = 5;
+
+  @override
+  Widget build(BuildContext context) {
+    return VoltareShimmer(
+      semanticLabel: 'Loading jobs',
+      child: Column(
+        children: [
+          for (var i = 0; i < _cards; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _buildCard(),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCard() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: _PrototypeJobCard._decoration,
+      child: Column(
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SkeletonBox(width: 44, height: 44, radius: 12),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SkeletonText(
+                      style: VoltareTheme.bodySans(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                      widthFactor: 0.9,
+                    ),
+                    const SizedBox(height: 3),
+                    SkeletonText(
+                      style: VoltareTheme.bodySans(fontSize: 12.5),
+                      widthFactor: 0.65,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Padding(
+                padding: EdgeInsets.only(top: 2),
+                child: SkeletonBox(width: 52, height: 14, radius: 6),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Divider(
+            height: 1,
+            color: VoltareColors.burgundy.withValues(alpha: 0.08),
+          ),
+          const SizedBox(height: 12),
+          const SizedBox(
+            // The Apply Now button with its minimum touch target.
+            height: kMinInteractiveDimension,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                SkeletonBox(width: 92, height: 25, radius: 999),
+                SkeletonBox(width: 98, height: 36, radius: 999),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

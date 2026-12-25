@@ -26,7 +26,10 @@ class CareerReadsService {
 
   Future<List<CareerArticle>> load() async {
     final feed = _loadFeed();
-    final response = await _client.raw.get<Map>('/api/blogs');
+    final response = await _client.raw.get<Map>(
+      '/api/blogs',
+      options: VoltareDioClient.inlineErrors(),
+    );
     final items = response.data?['items'] as List? ?? const [];
     return mergeCareerArticles(items, await feed);
   }

@@ -7,6 +7,7 @@ import '../models/voltare_models.dart';
 import '../providers/voltare_providers.dart';
 import '../widgets/job_editor_sheet.dart';
 import '../widgets/voltare_decor.dart';
+import '../widgets/voltare_loading.dart';
 import '../widgets/voltare_ui.dart';
 import 'native_application_sheet.dart';
 
@@ -21,6 +22,7 @@ class JobDetailScreen extends ConsumerStatefulWidget {
 
 class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
   bool _showSuccessScreen = false;
+  bool _formOpen = false;
 
   JobRecord? _findJob(List<JobRecord> jobs) {
     for (final j in jobs) {
@@ -33,6 +35,8 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
   }
 
   Future<void> _openApplicationFormSheet(JobRecord job, AuthUser user) async {
+    if (_formOpen) return;
+    _formOpen = true;
     final submitted = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -42,6 +46,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
       ),
       builder: (_) => NativeApplicationSheet(job: job, user: user),
     );
+    _formOpen = false;
     if (submitted == true && mounted) {
       setState(() => _showSuccessScreen = true);
     }
@@ -110,7 +115,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
                                 width: 8,
                                 height: 8,
                                 decoration: const BoxDecoration(
-                                  color: Color(0xFFE09A6A),
+                                  color: Color(0xFFD48291),
                                   shape: BoxShape.circle,
                                 ),
                               ),
@@ -127,30 +132,39 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
                                 ),
                               ),
                             ),
-                            Container(
-                              width: 96,
-                              height: 96,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                gradient: const LinearGradient(
-                                  colors: [
-                                    VoltareColors.maroonHighlight,
-                                    VoltareColors.maroon,
+                            TweenAnimationBuilder<double>(
+                              tween: Tween(begin: 0.6, end: 1),
+                              duration: MediaQuery.disableAnimationsOf(context)
+                                  ? Duration.zero
+                                  : const Duration(milliseconds: 450),
+                              curve: Curves.easeOutBack,
+                              builder: (_, scale, child) =>
+                                  Transform.scale(scale: scale, child: child),
+                              child: Container(
+                                width: 96,
+                                height: 96,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: const LinearGradient(
+                                    colors: [
+                                      VoltareColors.maroonHighlight,
+                                      VoltareColors.maroon,
+                                    ],
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: VoltareColors.maroon
+                                          .withValues(alpha: 0.3),
+                                      blurRadius: 24,
+                                      offset: const Offset(0, 10),
+                                    ),
                                   ],
                                 ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: VoltareColors.maroon
-                                        .withValues(alpha: 0.3),
-                                    blurRadius: 24,
-                                    offset: const Offset(0, 10),
-                                  ),
-                                ],
-                              ),
-                              child: const Icon(
-                                Icons.check_rounded,
-                                size: 46,
-                                color: Colors.white,
+                                child: const Icon(
+                                  Icons.check_rounded,
+                                  size: 46,
+                                  color: Colors.white,
+                                ),
                               ),
                             ),
                           ],
@@ -167,7 +181,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Your application has been successfully submitted.',
+                        'Good Luck!',
                         textAlign: TextAlign.center,
                         style: VoltareTheme.bodySans(
                           fontSize: 14,
@@ -190,6 +204,13 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
                             child: const Text('Go to My Applications'),
                           ),
                         ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: () => context.canPop()
+                            ? context.pop()
+                            : context.go('/candidate'),
+                        child: const Text('Done'),
                       ),
                     ],
                   ),
@@ -223,7 +244,8 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
                 final messenger = ScaffoldMessenger.of(context);
                 await Clipboard.setData(
                   ClipboardData(
-                    text: '${job.jobTitle} at ${job.companyName} (${job.jobId})',
+                    text:
+                        '${job.jobTitle} at ${job.companyName} (${job.jobId})',
                   ),
                 );
                 if (!mounted) return;
@@ -247,13 +269,15 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
         ],
       ),
       body: job == null
-          ? const Padding(
-              padding: EdgeInsets.all(20),
-              child: EmptyStateCard(
-                icon: Icons.work_off_outlined,
-                title: 'Role not found',
-                subtitle: 'This role may have been archived or removed.',
-              ),
+          ? Padding(
+              padding: const EdgeInsets.all(20),
+              child: data.jobsFailed && user?.role == UserRole.candidate
+                  ? const JobsLoadErrorCard()
+                  : const EmptyStateCard(
+                      icon: Icons.work_off_outlined,
+                      title: 'Role not found',
+                      subtitle: 'This role may have been archived or removed.',
+                    ),
             )
           : Column(
               children: [
@@ -316,14 +340,15 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
                               padding: EdgeInsets.symmetric(vertical: 18),
                               child: Divider(),
                             ),
-                            if(job.summary.trim().isNotEmpty)Text(
-                              job.summary,
-                              style: VoltareTheme.bodySans(
-                                fontSize: 13.5,
-                                height: 1.6,
-                                color: VoltareColors.inkSecondary,
+                            if (job.summary.trim().isNotEmpty)
+                              Text(
+                                job.summary,
+                                style: VoltareTheme.bodySans(
+                                  fontSize: 13.5,
+                                  height: 1.6,
+                                  color: VoltareColors.inkSecondary,
+                                ),
                               ),
-                            ),
                             for (final section in job.sections) ...[
                               const SizedBox(height: 20),
                               Text(
@@ -412,7 +437,8 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
   ) {
     final existing = applications.where(
       (a) =>
-          a.candidateId == user.id && !a.canReapply &&
+          a.candidateId == user.id &&
+          !a.canReapply &&
           (a.wixJobRecordId == job.wixRecordId || a.jobId == job.jobId),
     );
 

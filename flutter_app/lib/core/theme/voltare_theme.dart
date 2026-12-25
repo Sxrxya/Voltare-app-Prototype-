@@ -5,6 +5,7 @@ class VoltareColors {
   const VoltareColors._();
 
   static const Color maroon = Color(0xFF74182A);
+  static const Color burgundy = Color(0xFF7D1128);
   static const Color maroonDark = Color(0xFF5A1120);
   static const Color maroonDeep = Color(0xFF540F1D);
   static const Color maroonHighlight = Color(0xFF881F33);
@@ -140,7 +141,8 @@ class VoltareTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: VoltareColors.fieldFill,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         hintStyle: bodySans(
           fontSize: 13,
           color: VoltareColors.inkMuted,

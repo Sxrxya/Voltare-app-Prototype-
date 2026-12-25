@@ -164,7 +164,10 @@ abstract class JobsCmsAdapter {
   bool get isSimulated;
   String get adapterLabel;
 
-  Future<List<JobRecord>> fetchJobs({bool includeClosed = false});
+  Future<List<JobRecord>> fetchJobs({
+    bool includeClosed = false,
+    bool inlineErrors = false,
+  });
   Future<JobRecord> createJob(JobRecord draft);
   Future<JobRecord> updateJob(JobRecord updated);
   Future<JobRecord> toggleJobStatus(String wixRecordId, bool isOpen);

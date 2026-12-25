@@ -41,6 +41,10 @@ class VoltareDioClient {
         handler.reject(DioException(requestOptions: options, error: error));
       }
     }, onError: (error, handler) {
+      if (error.requestOptions.extra[_inlineErrors] == true) {
+        handler.next(error);
+        return;
+      }
       final statusCode = error.response?.statusCode;
       if (statusCode == 404) {
         requestError.value = 'The page or resource could not be found.';
@@ -56,6 +60,16 @@ class VoltareDioClient {
       handler.next(error);
     }));
   }
+
+  static const _inlineErrors = 'voltareInlineErrors';
+
+  /// Options for requests whose screen shows its own error and Retry. Without
+  /// them a failure sets [requestError], which replaces the whole app and
+  /// discards the state of the screen underneath.
+  static Options inlineErrors({Duration? receiveTimeout}) => Options(
+        extra: const {_inlineErrors: true},
+        receiveTimeout: receiveTimeout,
+      );
 
   final Dio _dio;
   String? _bearerToken;

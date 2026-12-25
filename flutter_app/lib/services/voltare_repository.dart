@@ -35,8 +35,14 @@ class VoltareRepository {
         pushAdapter.healthCheck(),
       ];
 
-  Future<List<JobRecord>> loadJobs({bool includeClosed = false}) async {
-    return jobsAdapter.fetchJobs(includeClosed: includeClosed);
+  Future<List<JobRecord>> loadJobs({
+    bool includeClosed = false,
+    bool inlineErrors = false,
+  }) async {
+    return jobsAdapter.fetchJobs(
+      includeClosed: includeClosed,
+      inlineErrors: inlineErrors,
+    );
   }
 
   Future<JobRecord> createJob(JobRecord draft) async {
@@ -79,7 +85,9 @@ class VoltareRepository {
         ? '/api/applications'
         : '/api/admin/overview';
     final res = await dioClient.raw.get<Map<String, dynamic>>(endpoint);
-    final raw = (res.data?['items'] ?? res.data?['applications']) as List<dynamic>? ?? [];
+    final raw =
+        (res.data?['items'] ?? res.data?['applications']) as List<dynamic>? ??
+            [];
     return raw
         .whereType<Map<String, dynamic>>()
         .map(ApplicationRecord.fromJson)
@@ -108,12 +116,20 @@ class VoltareRepository {
     if (rows.isEmpty) throw StateError('Application was not created.');
     final row = rows.first as Map<String, dynamic>;
     final now = DateTime.now().toIso8601String();
-    return ApplicationRecord(applicationId: row['id'] as String? ?? '', candidateId: candidate.id,
-      candidateName: candidate.fullName, candidateEmail: candidate.email,
-      wixJobRecordId: job.wixRecordId, jobId: job.jobId, jobTitleSnapshot: job.jobTitle,
-      companyNameSnapshot: job.companyName, resumeName: candidate.resumeName ?? '',
-      applicationStatus: ApplicationStatus.submitted, submissionSource: submissionSource,
-      submittedAt: now, updatedAt: now);
+    return ApplicationRecord(
+        applicationId: row['id'] as String? ?? '',
+        candidateId: candidate.id,
+        candidateName: candidate.fullName,
+        candidateEmail: candidate.email,
+        wixJobRecordId: job.wixRecordId,
+        jobId: job.jobId,
+        jobTitleSnapshot: job.jobTitle,
+        companyNameSnapshot: job.companyName,
+        resumeName: candidate.resumeName ?? '',
+        applicationStatus: ApplicationStatus.submitted,
+        submissionSource: submissionSource,
+        submittedAt: now,
+        updatedAt: now);
   }
 
   Future<ApplicationRecord> updateApplicationStatus(
@@ -210,8 +226,7 @@ class VoltareRepository {
         .toList();
     return CollegeDashboardData(
       college: college,
-      registeredStudents:
-          (summary['registeredStudents'] as num?)?.toInt() ?? 0,
+      registeredStudents: (summary['registeredStudents'] as num?)?.toInt() ?? 0,
       totalApplications: (summary['totalApplications'] as num?)?.toInt() ?? 0,
       selectedStudents: (summary['selectedStudents'] as num?)?.toInt() ?? 0,
       activeDrives: (summary['activeDrives'] as num?)?.toInt() ?? 0,
@@ -310,7 +325,8 @@ class VoltareRepository {
     if (AppConfig.demoMode) {
       await demoDb.markNotificationRead(id);
     } else if (AppConfig.hasBackendUrl) {
-      await dioClient.raw.patch('/api/notifications/${Uri.encodeComponent(id)}/read');
+      await dioClient.raw
+          .patch('/api/notifications/${Uri.encodeComponent(id)}/read');
     }
   }
 
@@ -330,7 +346,9 @@ class VoltareRepository {
     if (!AppConfig.hasBackendUrl) return [];
     final res =
         await dioClient.raw.get<Map<String, dynamic>>('/api/admin/overview');
-    final raw = (res.data?['sync'] as Map<String, dynamic>?)?['logs'] as List<dynamic>? ?? [];
+    final raw = (res.data?['sync'] as Map<String, dynamic>?)?['logs']
+            as List<dynamic>? ??
+        [];
     return raw
         .whereType<Map<String, dynamic>>()
         .map(SyncLogEvent.fromJson)
