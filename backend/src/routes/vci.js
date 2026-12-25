@@ -1,10 +1,10 @@
 const router = require('express').Router();
 const {z} = require('zod');
 const {requireFirebaseAuth,requireAdmin,requireBrowserOrigin,getFirebaseAdmin} = require('../middleware/auth');
-const {findAccountByFirebaseUid,updateAccount} = require('../services/teableClient');
+const {findAccountByFirebaseUid,updateAccount,ensureTeableAccount} = require('../services/teableClient');
 const {assignIdentity} = require('../services/identity');
-const {getCandidateReport,table,candidateField} = require('../services/recruitment');
-const {createRecords} = require('../services/teable/teableService');
+const {getCandidateReport,getCandidateApplications,table,candidateField,appField,exact,linkIds,toRole,fieldIds} = require('../services/recruitment');
+const {createRecords,queryRecords,getRecord} = require('../services/teable/teableService');
 const {behavior,profile,scorecard,reviewDate,releaseFor} = require('../services/scorecard');
 const {workflowError,guardedCreate,documentKey} = require('../services/operationGuard');
 const {publishNotification} = require('../services/recruitmentNotifications');
@@ -31,7 +31,16 @@ const run = fn => async (req,res,next) => {
     next(error);
   }
 };
+// Work in progress may be incomplete; only Save and release needs every score.
+const draftInput = z.object({
+  scores:z.object(Object.fromEntries(scoreFields.map(name=>[name,z.number().min(0).max(10).nullish()]))).strict(),
+  assessment:z.number().min(0).max(40).nullish(), warnings:notes,
+  feedback:z.object({remarks:notes,strengths:notes,improvements:notes}),
+  requestedAt:z.string().datetime()
+}).strict();
 const stale = () => workflowError(409,'VCI_CHANGED','Refresh the request and try again.');
+// 'Publishing' is the short internal step between Save and Completed.
+const visibleStatus = status => status==='Publishing'?'Approved':status;
 const pending = status => ['Pending','Approved','Scheduled','Publishing'].includes(status);
 
 async function context(user) {
@@ -41,32 +50,62 @@ async function context(user) {
   ]);
   const candidateId=candidate.fields[candidateField.uniqueId];
   const current=release.data();
-  const report = account?.fields.has_completed_vci===true
-    ? await getCandidateReport(candidate,'name',current?.reportId) : null;
+  const flagged = account?.fields.has_completed_vci===true;
+  const report = flagged ? await getCandidateReport(candidate,'name',current?.reportId) : null;
   const live = report ? await releaseFor(db(),user.uid,report) : null;
   const active = request.data();
   const legacy = current?.requestedAt && !active;
-  return {candidateId,report,account,live,request:active,requested:pending(active?.status)||!!legacy,
+  return {candidate,candidateId,report,account,live,request:active,neverReleased:!report&&!current,requested:pending(active?.status)||!!legacy,
     reviewAfter:live?.vciReleasedAt ? reviewDate(live.vciReleasedAt) : null};
 }
+// Page 1 and 2 context for the candidate's own report. Recruiter names and
+// internal remarks are deliberately left out of candidate responses.
+async function reportContext(candidate) {
+  const f=candidate.fields;
+  const details={name:f[candidateField.name]||'',college:f[candidateField.college]||'',
+    department:f.fldlonW3XmI88nxZJlK||'',degree:f[candidateField.degree]||''};
+  try {
+    const [latest]=(await getCandidateApplications(candidate)).sort((a,b)=>String(b.createdTime||'').localeCompare(String(a.createdTime||'')));
+    if (!latest) return details;
+    const a=latest.fields;
+    const rounds={screening:a[appField.decision]||null,round1:a[appField.round1]||null,round2:a[appField.round2]||null};
+    const [roleId]=linkIds(a[appField.role]);
+    const role=roleId?toRole(await getRecord(table.roles,roleId,fieldIds)):null;
+    return {...details,position:role?.title||'',
+      rounds:{...rounds,attended:!!(rounds.round1||rounds.round2||['Round 1','Round 2'].includes(a[appField.stage]))}};
+  } catch(error) {
+    require('../services/requestErrors').logFailure(error,{},'VCI_CONTEXT');
+    return details;
+  }
+}
 router.get('/vci',requireFirebaseAuth,run(async req=>{
-  const {report,candidateId,requested,request,reviewAfter,live,account} = await context(req.user);
-  const state={candidateId,requested,requestStatus:request?.status,reviewAfter};
-  if (!report) return {...state,status:account?.fields.has_completed_vci?'unavailable':'pending'};
+  let found;
+  try { found=await context(req.user); }
+  catch(error) {
+    // Reports are keyed by Unique ID, so nothing can be shown until it is verified.
+    if (error.publicCode!=='ID_REVIEW') throw error;
+    return {status:'id_review',requested:false};
+  }
+  const {candidate,report,candidateId,requested,request,reviewAfter,live,account,neverReleased} = found;
+  const state={candidateId,requested,requestStatus:visibleStatus(request?.status),requestedAt:request?.requestedAt,reviewAfter};
+  if (!report) return {...state,status:account?.fields.has_completed_vci&&!neverReleased?'unavailable':'pending'};
+  const details=await reportContext(candidate);
   const [feedback,history]=await Promise.all([
     db().collection('candidateFeedback').doc(req.user.uid).get(),
     releases().doc(req.user.uid).collection('history').orderBy('vciReleasedAt','desc').limit(50).get()
   ]);
   return {...state,status:'available',report:scorecard(report.fields),releasedAt:live?.vciReleasedAt,
+    reportId:report.id,details,
     feedback:feedback.data()?.reportId===report.id?feedback.data().content:null,
     history:history.docs.map(doc=>doc.data()).filter(row=>row.candidateId===candidateId&&row.report)
-      .map(({report,vciReleasedAt,feedback})=>({report,vciReleasedAt,feedback}))};
+      .map(({reportId,report,vciReleasedAt,feedback})=>({reportId,report,vciReleasedAt,feedback}))};
 }));
 router.post('/vci/review',requireFirebaseAuth,run(async req=>{
-  const {candidateId,account,requested,live,reviewAfter} = await context(req.user);
+  const {candidate,candidateId,account,requested,live,reviewAfter,neverReleased} = await context(req.user);
   if (requested) return {requested:true};
   const now=new Date().toISOString();
-  if (account?.fields.has_completed_vci && (!reviewAfter||now<reviewAfter)) throw stale();
+  if (reviewAfter&&now<reviewAfter) throw workflowError(409,'VCI_TOO_EARLY','You can request a reassessment from '+reviewAfter.slice(0,10)+'.');
+  if (account?.fields.has_completed_vci && !reviewAfter && !neverReleased) throw stale();
   const ref=requests().doc(req.user.uid);
   await db().runTransaction(async tx=>{
     const prior=(await tx.get(ref)).data();
@@ -74,7 +113,8 @@ router.post('/vci/review',requireFirebaseAuth,run(async req=>{
     if (pending(prior?.status)) return;
     if (release?.reportId!==live?.reportId || (release && now<reviewDate(release.vciReleasedAt))) throw stale();
     if (prior) tx.set(ref.collection('history').doc(documentKey(prior.requestedAt)),prior);
-    tx.set(ref,{candidateId,requestedAt:now,status:'Pending',type:live?'Reassessment':'Initial',email:req.user.email});
+    tx.set(ref,{candidateId,requestedAt:now,status:'Pending',type:live?'Reassessment':'Initial',email:req.user.email,
+      name:candidate.fields[candidateField.name]||req.user.fullName||''});
   });
   return {requested:true};
 }));
@@ -91,7 +131,17 @@ router.get('/admin/reviews',...admin,run(async()=>{
     items.set(doc.id,{uid:doc.id,candidateId:p?.candidateUniqueId,email:p?.email,
       type:'Reassessment',status:'Pending',requestedAt:doc.data().requestedAt});
   }
-  return {items:[...items.values()].sort((a,b)=>a.requestedAt.localeCompare(b.requestedAt)),scoreFields};
+  // Recently closed requests stay visible, newest first, below the open queue.
+  const closed=(await requests().orderBy('requestedAt','desc').limit(100).get()).docs
+    .map(doc=>({uid:doc.id,...doc.data()})).filter(row=>['Completed','Rejected'].includes(row.status));
+  const open=[...items.values()].sort((a,b)=>a.requestedAt.localeCompare(b.requestedAt));
+  const unnamed=[...open,...closed].filter(row=>!row.name);
+  if (unnamed.length) {
+    const profiles=await db().getAll(...unnamed.map(row=>db().collection(config.profileCollection).doc(row.uid)));
+    unnamed.forEach((row,i)=>{row.name=profiles[i].data()?.fullName||'';});
+  }
+  const shown=({hash,reviewer,draft,...row})=>row;
+  return {items:open.map(({hash,reviewer,...row})=>row),closed:closed.map(shown),scoreFields};
 }));
 async function currentRequest(tx,id,requestedAt) {
   const request=(await tx.get(requests().doc(id))).data();
@@ -105,6 +155,9 @@ async function currentRequest(tx,id,requestedAt) {
   if (!p?.candidateUniqueId) throw stale();
   return {requestedAt,candidateId:p.candidateUniqueId,email:p.email,type:'Reassessment',status:'Pending'};
 }
+const statusText={Approved:'Your VCI assessment request was approved.',
+  Scheduled:'Your VCI assessment has been scheduled. Recruitment will contact you with the details.',
+  Rejected:'Your VCI assessment request was not approved. You can send a new request from the VCI tab.'};
 router.patch('/admin/reviews/:uid',...admin,run(async req=>{
   const id=uid.parse(req.params.uid);
   const {status,requestedAt}=z.object({status:z.enum(['Approved','Scheduled','Rejected']),requestedAt:z.string().datetime()}).parse(req.body);
@@ -113,8 +166,19 @@ router.patch('/admin/reviews/:uid',...admin,run(async req=>{
     if (row.status==='Publishing') throw stale();
     tx.set(requests().doc(id),{...row,status,reviewer:req.user.uid});
   });
-  await publishNotification({uid:id,eventId:requestedAt+status,title:'VCI assessment',body:'Request status: '+status,type:'VCI_STATUS'});
+  await publishNotification({uid:id,eventId:requestedAt+status,title:'VCI assessment',body:statusText[status],type:'VCI_STATUS'});
   return {status};
+}));
+
+router.put('/admin/reviews/:uid/draft',...admin,run(async req=>{
+  const id=uid.parse(req.params.uid);
+  const {requestedAt,...draft}=draftInput.parse(req.body);
+  await db().runTransaction(async tx=>{
+    const row=await currentRequest(tx,id,requestedAt);
+    if (row.status==='Publishing') throw stale();
+    tx.set(requests().doc(id),{...row,draft,reviewer:req.user.uid});
+  });
+  return {saved:true};
 }));
 
 // Verified against 2,196 live VCI rows: Report Status is 'Generated' (the
@@ -135,24 +199,34 @@ router.post('/admin/reviews/:uid/complete',...admin,run(async req=>{
   const actor=await getFirebaseAdmin().auth().getUser(id);
   if (actor.disabled||!actor.emailVerified) throw stale();
   const user={uid:id,email:actor.email,emailVerified:true,role:'candidate'};
-  const {candidateId,account,live,report}=await context(user);
-  if (!account) throw stale();
+  const {candidateId,account:found,live,report}=await context(user);
+  const account=found||await ensureTeableAccount(user);
   const fields=reportFields(candidateId,data);
   const hash=documentKey(fields,data.feedback);
   const request=requests().doc(id);
   const release=releases().doc(id);
   const operation=documentKey('vci',id,data.requestedAt);
+  const marker=db().collection('voltarePendingCreates').doc(operation);
   await db().runTransaction(async tx=>{
     const row=await currentRequest(tx,id,data.requestedAt);
-    if (row.candidateId!==candidateId || (row.hash&&row.hash!==hash)) throw stale();
-    tx.set(request,{...row,status:'Publishing',hash,reviewer:req.user.uid});
+    if (row.candidateId!==candidateId) throw stale();
+    // Scores may change only while no report row can exist for this request.
+    if (row.hash&&row.hash!==hash&&(await tx.get(marker)).exists) {
+      throw workflowError(409,'VCI_CHANGED','This assessment is already being saved. Reopen the request to finish releasing the saved scores.');
+    }
+    const {requestedAt:_,...draft}=data;
+    tx.set(request,{...row,status:'Publishing',hash,draft,reviewer:req.user.uid});
   });
-  const marker=db().collection('voltarePendingCreates').doc(operation);
   const saved=await guardedCreate(db(),operation,{
     findExisting:async()=>{
-      const recordId=(await marker.get()).data()?.recordId;
-      return recordId?{id:recordId}:null;
+      const {recordId,startedAt}=(await marker.get()).data()||{};
+      if (recordId) return {id:recordId};
+      // The response to an earlier create was lost: adopt its row, if it exists.
+      const {records}=await queryRecords(table.vci,{filter:exact('fldUhMjn5z6Qv7M1sLW',candidateId),take:100,forceRefresh:true});
+      return records.find(row=>Date.parse(row.createdTime)>=Date.parse(startedAt)-60000&&
+        Object.entries(fields).every(([key,value])=>row.fields[key]===value))||null;
     },
+    staleAfterMs:2*60*1000,
     create:async()=> (await createRecords(table.vci,[fields],{typecast:false,actor:req.user}))[0]
   });
   const now=new Date().toISOString();
@@ -165,15 +239,16 @@ router.post('/admin/reviews/:uid/complete',...admin,run(async req=>{
     if (previous?.reportId!==saved.id) {
       if (previous?.reportId!==live?.reportId) throw stale();
       if (report&&live) tx.set(release.collection('history').doc(report.id),{
-        ...live,candidateId,report:scorecard(report.fields),feedback:oldFeedback?.reportId===report.id?oldFeedback.content:null
+        ...live,reportId:report.id,candidateId,report:scorecard(report.fields),feedback:oldFeedback?.reportId===report.id?oldFeedback.content:null
       });
       tx.set(release,{reportId:saved.id,candidateId,vciReleasedAt:now,reviewer:req.user.uid});
       tx.set(feedback,{reportId:saved.id,content:data.feedback,approvedBy:req.user.uid,updatedAt:now});
     }
   });
   if (!account.fields.has_completed_vci) await updateAccount(account.id,{has_completed_vci:true});
-  await request.update({status:'Completed',reportId:saved.id,completedAt:now});
+  // Deduplicated by report ID, so a retried release still notifies exactly once.
   await publishNotification({uid:id,eventId:saved.id,title:'VCI report available',body:'Your new assessment is ready.',type:'VCI_AVAILABLE'});
+  await request.update({status:'Completed',reportId:saved.id,completedAt:now});
   return {completed:true};
 }));
 module.exports=router;

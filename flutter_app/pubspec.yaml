@@ -33,6 +33,7 @@ dependencies:
   pdf: ^3.12.0
   excel: ^4.0.6
   csv: 6.0.0
+  web: ^1.1.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -47,6 +48,9 @@ flutter:
     - assets/images/voltare_brand_logo.png
     - assets/images/voltare_symbol.png
     - assets/images/voltare_error_404.png
+    - assets/fonts/CormorantGaramond-Medium.ttf
+    - assets/fonts/CormorantGaramond-Bold.ttf
+    - assets/fonts/CormorantGaramond-OFL.txt
 
 flutter_launcher_icons:
   android: true

@@ -277,7 +277,7 @@ class _CandidateProfileScreenState
           loading: () => _VciStatus.checking,
           error: (_, __) => _VciStatus.unknown,
           data: (value) => switch (value['status']) {
-            'pending' => _VciStatus.pending,
+            'pending' || 'id_review' => _VciStatus.pending,
             // 'unavailable' = assessment completed, report not yet released.
             'available' || 'unavailable' => _VciStatus.completed,
             _ => _VciStatus.unknown,

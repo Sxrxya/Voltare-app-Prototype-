@@ -12,7 +12,9 @@ const definiteRejection = (error) => [400, 401, 403, 404, 422, 429].includes(err
 
 // A durable marker blocks a repeat create even if Teable committed before
 // returning an error. An operator must reconcile a stranded marker.
-async function guardedCreate(db, key, { findExisting, create }) {
+// With `staleAfterMs`, an unconfirmed marker older than that is retried: by then
+// a write Teable had accepted would be visible to findExisting.
+async function guardedCreate(db, key, { findExisting, create, staleAfterMs = 0 }) {
   const ref = db.collection('voltarePendingCreates').doc(key);
   const marker = await ref.get();
   if (!marker.exists) {
@@ -41,6 +43,13 @@ async function guardedCreate(db, key, { findExisting, create }) {
   }
   const existing = await findExisting();
   if (existing) return existing;
+  const { recordId, startedAt } = marker.data?.() || {};
+  if (staleAfterMs && !recordId && Date.now() - Date.parse(startedAt) > staleAfterMs) {
+    await db.runTransaction(async (tx) => {
+      if ((await tx.get(ref)).data()?.startedAt === startedAt) tx.delete(ref);
+    });
+    return guardedCreate(db, key, { findExisting, create });
+  }
   throw workflowError(409, 'WRITE_PENDING_REVIEW', 'The previous write has not been confirmed. Check again or contact support.');
 }
 

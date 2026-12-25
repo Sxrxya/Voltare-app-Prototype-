@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'vci_actions.dart';
+import '../services/vci_pdf.dart' show vciDate;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,14 +20,31 @@ class _PortalState extends ConsumerState<PortalPanel> {
   final title = TextEditingController(), body = TextEditingController();
   late Future<Map> result;
   bool busy = false;
+  Timer? poll;
   @override
   void initState() {
     super.initState();
     result = load();
+    startPolling();
+  }
+
+  void startPolling() {
+    poll?.cancel();
+    if (widget.path == 'admin/reviews') {
+      // New candidate requests appear without a manual refresh.
+      poll = Timer.periodic(const Duration(seconds: 30), (_) async {
+        if (!mounted || busy) return;
+        try {
+          final data = await load();
+          if (mounted) setState(() { result = Future.value(data); });
+        } catch (_) {/* The visible list stays; Refresh reports errors. */}
+      });
+    }
   }
 
   @override
   void dispose() {
+    poll?.cancel();
     title.dispose();
     body.dispose();
     super.dispose();
@@ -38,6 +57,7 @@ class _PortalState extends ConsumerState<PortalPanel> {
       title.clear();
       body.clear();
       result=load();
+      startPolling();
     }
   }
 
@@ -88,7 +108,7 @@ class _PortalState extends ConsumerState<PortalPanel> {
                 style: Theme.of(context).textTheme.titleLarge)),
         IconButton(
             icon: const Icon(Icons.refresh),
-            onPressed: () => setState(() => result = load()))
+            onPressed: () => setState(() { result = load(); }))
       ]),
       if (blog && widget.manage) ...[
         TextField(
@@ -133,7 +153,7 @@ class _PortalState extends ConsumerState<PortalPanel> {
             if (snapshot.hasError) {
               return const Text('Unable to load. Tap refresh to retry.');
             }
-            if (snapshot.connectionState != ConnectionState.done) {
+            if (snapshot.connectionState != ConnectionState.done && !(review && snapshot.hasData)) {
               return const LinearProgressIndicator();
             }
             final data = snapshot.data!;
@@ -181,13 +201,18 @@ class _PortalState extends ConsumerState<PortalPanel> {
                   if(items.any((row)=>row['type']==type)) ...[
                     ListTile(title:Text(type=='Initial'?'First assessments':'Reassessments')),
                     for(final item in items.where((row)=>row['type']==type))
-                      Card(child:ListTile(title:Text(item['email']??item['uid']),
-                        subtitle:Text('${item['candidateId']??"ID pending"} · ${item['status']} · ${item['requestedAt'].toString().split("T").first}'),
+                      Card(child:ListTile(title:Text((item['name']??'')==''?item['email']??item['uid']:item['name']),
+                        subtitle:Text('${item['email']??''}\n${item['candidateId']??"ID pending"}\nRequested ${vciDate(item['requestedAt']?.toString())} · ${item['status']=='Publishing'?'Release incomplete':item['status']}${item['draft']!=null&&item['status']!='Publishing'?' · Draft saved':''}'),
+                        isThreeLine:true,
                         trailing:const Icon(Icons.chevron_right),onTap:()async{
                           final saved=await editVci(context,ref.read(dioClientProvider).raw,item,data['scoreFields']);
-                          if(saved&&mounted)setState(()=>result=load());
+                          if(saved&&mounted)setState(() { result = load(); });
                         }))
-                  ]
+                  ],
+                if((data['closed'] as List?)?.isNotEmpty==true)ExpansionTile(title:const Text('Completed and rejected'),children:[
+                  for(final item in data['closed'])ListTile(title:Text((item['name']??'')==''?item['email']??item['uid']:item['name']),
+                    subtitle:Text('${item['email']??''}\n${item['candidateId']??''}\nRequested ${vciDate(item['requestedAt']?.toString())}${item['completedAt']!=null?' · Released ${vciDate(item['completedAt'].toString())}':''}'),
+                    isThreeLine:true,trailing:Text(item['status']))])
               ]);
             }
             final students = data['students'] as List;

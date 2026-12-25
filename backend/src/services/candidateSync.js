@@ -3,7 +3,7 @@
 // degree, specialization, roll number; email) are never written here.
 const { candidateField: f, table, fieldIds, normalizeEmail } = require('./recruitment');
 const { getRecord, updateRecord } = require('./teable/teableService');
-const { degreeCode } = require('./identity');
+const { sameDegree } = require('./applicantMatch');
 
 const DEPARTMENT = 'fldlonW3XmI88nxZJlK'; // Master Department_Name (text), verified via Applications lookup
 const QUEUE = 'candidateSyncQueue';
@@ -29,7 +29,7 @@ function planMasterSync(master, input) {
     if (!text(master[f.name])) patch[f.name] = name; else corrections.fullName = name;
   }
   const degree = text(input.degree);
-  if (degree && degreeCode(degree) !== degreeCode(master[f.degree])) corrections.degree = degree;
+  if (degree && !sameDegree(degree, master[f.degree])) corrections.degree = degree;
   return { patch, corrections };
 }
 
