@@ -11,6 +11,7 @@ import 'package:voltare_app/data/demo_database.dart';
 import 'package:voltare_app/main.dart';
 import 'package:voltare_app/models/voltare_models.dart';
 import 'package:voltare_app/providers/voltare_providers.dart';
+import 'package:voltare_app/screens/splash_screen.dart';
 import 'package:voltare_app/widgets/voltare_error_view.dart';
 
 void main() {
@@ -342,7 +343,7 @@ void main() {
             child: VoltareApp(),
           ),
         );
-        expect(find.text('VOLTARE'), findsWidgets);
+        expect(find.byType(SplashScreen), findsOneWidget);
 
         await tester.pump(const Duration(milliseconds: 1200));
         await tester.pumpAndSettle();
