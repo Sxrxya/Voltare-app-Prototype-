@@ -3,9 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
-import '../core/theme/voltare_theme.dart';
 import '../providers/voltare_providers.dart';
-import '../widgets/voltare_logo.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
@@ -14,16 +12,11 @@ class SplashScreen extends ConsumerStatefulWidget {
   ConsumerState<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends ConsumerState<SplashScreen>
-    with SingleTickerProviderStateMixin {
+class _SplashScreenState extends ConsumerState<SplashScreen> {
   static const String _splashVideoAsset = 'assets/video/voltare_splash.mp4';
 
-  late final AnimationController _fallbackController;
-  late final Animation<double> _fade;
-  late final Animation<double> _scale;
   VideoPlayerController? _videoController;
   bool _videoReady = false;
-  bool _videoFailed = false;
   bool _completed = false;
   Timer? _fallbackTimer;
 
@@ -31,17 +24,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   void initState() {
     super.initState();
     _enterImmersiveMode();
-
-    _fallbackController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 780),
-    );
-    _fade = CurvedAnimation(parent: _fallbackController, curve: Curves.easeOut);
-    _scale = Tween<double>(begin: 0.9, end: 1.0).animate(
-      CurvedAnimation(parent: _fallbackController, curve: Curves.easeOutCubic),
-    );
-    _fallbackController.forward();
-
     _initVideo();
   }
 
@@ -76,10 +58,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       setState(() => _videoReady = true);
       await controller.play();
     } catch (_) {
-      // Fallback for widget tests (MissingPluginException) or unsupported codecs
       if (!mounted || _completed) return;
-      setState(() => _videoFailed = true);
-      _fallbackTimer = Timer(const Duration(milliseconds: 1050), _finishSplash);
+      _fallbackTimer = Timer(const Duration(milliseconds: 50), _finishSplash);
     }
   }
 
@@ -112,7 +92,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     _fallbackTimer?.cancel();
     _videoController?.removeListener(_onVideoTick);
     _videoController?.dispose();
-    _fallbackController.dispose();
     _restoreSystemUi();
     super.dispose();
   }
@@ -120,34 +99,16 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   @override
   Widget build(BuildContext context) {
     final controller = _videoController;
-    final showVideo = _videoReady &&
-        !_videoFailed &&
-        controller != null &&
-        controller.value.isInitialized;
+    final showVideo =
+        _videoReady && controller != null && controller.value.isInitialized;
 
     return Scaffold(
-      backgroundColor: VoltareColors.maroonDeep,
+      backgroundColor: const Color(0xFF65111B),
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: _finishSplash,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Container(
-              decoration: const BoxDecoration(
-                gradient: RadialGradient(
-                  center: Alignment(0, -0.24),
-                  radius: 1.05,
-                  colors: [
-                    VoltareColors.maroonHighlight,
-                    VoltareColors.maroon,
-                    VoltareColors.maroonDeep,
-                  ],
-                ),
-              ),
-            ),
-            if (showVideo)
-              SizedBox.expand(
+        child: showVideo
+            ? SizedBox.expand(
                 child: FittedBox(
                   fit: BoxFit.cover,
                   child: SizedBox(
@@ -160,59 +121,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                     child: VideoPlayer(controller),
                   ),
                 ),
-              ),
-            if (!showVideo)
-              SafeArea(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Spacer(),
-                    FadeTransition(
-                      opacity: _fade,
-                      child: ScaleTransition(
-                        scale: _scale,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const VoltareWingedLogo(
-                              width: 116,
-                              height: 106,
-                              lightOnMaroon: true,
-                            ),
-                            const SizedBox(height: 14),
-                            Text(
-                              'VOLTARE',
-                              style: VoltareTheme.brandSerif(
-                                fontSize: 40,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                                letterSpacing: 5.0,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const Spacer(),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 30),
-                      child: Column(
-                        children: [
-                          Text(
-                            'Tap anywhere to continue',
-                            style: VoltareTheme.bodySans(
-                              fontSize: 11.5,
-                              color: Colors.white.withValues(alpha: 0.72),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
+              )
+            : const SizedBox.expand(),
       ),
     );
   }
