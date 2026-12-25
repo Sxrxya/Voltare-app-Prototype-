@@ -379,6 +379,7 @@ class ApplicationRecord {
     required this.updatedAt,
     this.stage = '',
     this.decision = '',
+    this.results = const {},
     this.canReapply = false,
     this.applicationNumber,
   });
@@ -400,8 +401,24 @@ class ApplicationRecord {
   final String updatedAt;
   final String stage;
   final String decision;
+
+  /// Teable's outcome per round: `screening`, `round1` and `round2`.
+  final Map<String, String> results;
   final bool canReapply;
   final String? applicationNumber;
+
+  /// Recorded outcomes in round order, ready to show.
+  List<String> get resultLines => results.isEmpty
+      ? [if (decision.isNotEmpty) 'Decision: $decision']
+      : [
+          for (final round in const {
+            'screening': 'Screening decision',
+            'round1': 'Round 1 result',
+            'round2': 'Round 2 result',
+          }.entries)
+            if ((results[round.key] ?? '').isNotEmpty)
+              '${round.value}: ${results[round.key]}',
+        ];
 
   ApplicationRecord copyWith({
     ApplicationStatus? applicationStatus,
@@ -425,6 +442,7 @@ class ApplicationRecord {
       updatedAt: updatedAt ?? this.updatedAt,
       stage: stage,
       decision: decision,
+      results: results,
       canReapply: canReapply,
       applicationNumber: applicationNumber,
     );
@@ -448,6 +466,7 @@ class ApplicationRecord {
         'updatedAt': updatedAt,
         'stage': stage,
         'decision': decision,
+        'results': results,
         'canReapply': canReapply,
         'applicationNumber': applicationNumber,
       };
@@ -472,6 +491,10 @@ class ApplicationRecord {
       updatedAt: json['updatedAt'] as String? ?? '',
       stage: json['stage'] as String? ?? '',
       decision: json['decision'] as String? ?? '',
+      results: {
+        for (final entry in (json['results'] as Map? ?? const {}).entries)
+          if ('${entry.value ?? ''}'.isNotEmpty) '${entry.key}': '${entry.value}',
+      },
       canReapply: json['canReapply'] == true,
       applicationNumber: json['applicationNumber']?.toString(),
     );

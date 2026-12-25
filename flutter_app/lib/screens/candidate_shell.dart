@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:url_launcher/url_launcher.dart';
 import '../core/config/app_config.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +12,7 @@ import '../widgets/career_reads.dart';
 import '../widgets/voltare_loading.dart';
 import '../widgets/voltare_shell_scaffold.dart';
 import '../widgets/voltare_ui.dart';
+import 'my_applications_page.dart';
 import 'vci_report_view.dart';
 
 class CandidateShell extends ConsumerStatefulWidget {
@@ -26,7 +29,24 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
   int _tabIndex = 0;
   String _exploreSearch = '';
   String _typeFilter = 'All';
-  String _appStatusFilter = 'All';
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    // Decisions may have changed while the app was in the background.
+    _lifecycle = AppLifecycleListener(
+      onResume: () => unawaited(
+        ref.read(voltareDataProvider.notifier).refreshApplications(),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
 
   Future<void> _openResumeBuilder() async {
     final opened = await launchUrl(
@@ -49,28 +69,10 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
 
   Future<void> _openApplications() async {
     if (!mounted) return;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => Scaffold(
-          backgroundColor: _ivory,
-          appBar: AppBar(
-            backgroundColor: _burgundy,
-            foregroundColor: _ivory,
-            title: const Text('My Applications'),
-          ),
-          // Watched here so an application submitted moments ago appears.
-          body: Consumer(
-            builder: (_, ref, __) {
-              final userId = ref.watch(authProvider).user?.id;
-              final applications = ref.watch(voltareDataProvider).applications;
-              return _buildApplicationsTab(
-                applications.where((a) => a.candidateId == userId).toList(),
-              );
-            },
-          ),
-        ),
-      ),
+    final exploreJobs = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(builder: (_) => const MyApplicationsPage()),
     );
+    if (exploreJobs == true && mounted) setState(() => _tabIndex = 1);
   }
 
   @override
@@ -580,104 +582,6 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
                 job: job,
                 showCompensation: true,
                 onTap: () => _openJob(job),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildApplicationsTab(List<ApplicationRecord> myApps) {
-    final filters = [
-      'All',
-      ...ApplicationStatus.values.map((s) => s.label),
-    ];
-    final filtered = _appStatusFilter == 'All'
-        ? myApps
-        : myApps
-            .where((a) => a.applicationStatus.label == _appStatusFilter)
-            .toList();
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
-      children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: filters
-                .map(
-                  (f) => Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(f),
-                      selected: _appStatusFilter == f,
-                      onSelected: (_) => setState(() => _appStatusFilter = f),
-                    ),
-                  ),
-                )
-                .toList(),
-          ),
-        ),
-        const SizedBox(height: 14),
-        if (filtered.isEmpty)
-          EmptyStateCard(
-            icon: Icons.assignment_outlined,
-            title: 'No applications found',
-            subtitle:
-                'Explore open roles in the Jobs tab to submit your first application.',
-            actionLabel: 'Explore Jobs',
-            onAction: () => setState(() => _tabIndex = 1),
-          )
-        else
-          ...filtered.map(
-            (app) => Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: VoltareCard(
-                onTap: app.wixJobRecordId.isEmpty
-                    ? null
-                    : () => context.push('/jobs/${app.wixJobRecordId}'),
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      app.jobTitleSnapshot,
-                      style: VoltareTheme.bodySans(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '${app.companyNameSnapshot} • ${app.jobId}',
-                      style: VoltareTheme.bodySans(
-                        fontSize: 12.5,
-                        color: VoltareColors.inkSecondary,
-                      ),
-                    ),
-                    if (app.applicationNumber != null)
-                      Text('Application #${app.applicationNumber}'),
-                    if (app.stage.isNotEmpty) Text('Stage: ${app.stage}'),
-                    if (app.decision.isNotEmpty)
-                      Text('Decision: ${app.decision}'),
-                    const SizedBox(height: 12),
-                    const Divider(),
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        StatusReadout(status: app.applicationStatus.label),
-                        Text(
-                          formatShortDate(app.submittedAt),
-                          style: VoltareTheme.bodySans(
-                            fontSize: 12,
-                            color: VoltareColors.inkMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
               ),
             ),
           ),

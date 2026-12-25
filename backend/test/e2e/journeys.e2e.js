@@ -494,6 +494,28 @@ test('VCI: a rejected request is shown to the candidate and can be sent again', 
   assert.equal((await api(email, 'GET', '/vci')).body.requestStatus, 'Pending');
 });
 
+test('application: a screening decision made in Teable reaches the candidate on the next check', async () => {
+  const email = 'web.candidate@example.com';
+  const [row] = teable.find(T.apps, (f) => [f.fldl9TO1q70bMSV2o8k].flat().some((c) => c?.id === webCandidate));
+  const raw = teable.raw(T.apps, row.id); const before = { ...raw.fields };
+  const DECISION = 'fld6pZElN5DgoTIWAM6';
+  const mine = async () => {
+    const r = await api(email, 'GET', '/applications'); assert.equal(r.status, 200, JSON.stringify(r.body));
+    return r.body.applications.find((a) => a.applicationId === row.id);
+  };
+  delete raw.fields.fldGyNBNbOqC7ZIts9c; delete raw.fields.fldBj2gdroUrvYLrAza; raw.fields.fldA1oorJmXejYa10gK = 'Screening';
+  for (const [decision, status, shown] of [['Selected', 'Shortlisted', 'Selected'], ['BackUp', 'Under Review', 'Under Review'], ['Rejected', 'Rejected', 'Rejected'], [null, 'Under Review', '']]) {
+    raw.fields[DECISION] = decision;
+    const app = await mine();
+    assert.equal(app.applicationStatus, status, String(decision)); assert.equal(app.results.screening, shown); assert.equal(app.decision, shown);
+  }
+  raw.fields[DECISION] = 'BackUp';
+  const admin = (await api(ADMIN, 'GET', '/admin/applications')).body.items.find((a) => a.applicationId === row.id);
+  assert.equal(admin.decision, 'BackUp', 'admins see the Teable value');
+  assert.ok(!JSON.stringify((await api(email, 'GET', '/vci')).body).includes('BackUp'), 'nor through the VCI report');
+  raw.fields = before;
+});
+
 test('security: no request left the machine and no forbidden Teable writes happened', () => {
   assert.deepEqual(guard.external, []);
   const vciWrites = teable.writes.filter((w) => w.table === 'VCI_Report');
