@@ -22,6 +22,7 @@ class _CollegeShellState extends ConsumerState<CollegeShell> {
   String _studentQuery = '';
   String _deptFilter = 'All';
   final _homeSearchCtrl = TextEditingController();
+  bool _checkingApproval = false;
 
   @override
   void dispose() {
@@ -370,6 +371,41 @@ class _CollegeShellState extends ConsumerState<CollegeShell> {
     );
   }
 
+  Future<void> _checkApproval() async {
+    final before = ref.read(authProvider).user?.effectiveCollegeApprovalStatus;
+    setState(() => _checkingApproval = true);
+    String? message;
+    try {
+      await ref.read(authProvider.notifier).refreshUserSession();
+      final now = ref.read(authProvider).user?.effectiveCollegeApprovalStatus;
+      if (now == before) {
+        message = now == 'rejected'
+            ? 'The decision has not changed.'
+            : 'Your registration is still being reviewed.';
+      }
+    } catch (_) {
+      message = 'Could not check the status. Please try again.';
+    }
+    if (!mounted) return;
+    setState(() => _checkingApproval = false);
+    if (message != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  Future<void> _resubmit(AuthUser user) async {
+    final sent = await showDialog<bool>(
+      context: context,
+      builder: (_) => _ResubmitDialog(user: user),
+    );
+    if (sent == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Sent for review again.')),
+      );
+    }
+  }
+
   Widget _buildPendingApprovalScreen(AuthUser user) {
     return Scaffold(
       body: VoltareAuthDecor(
@@ -382,7 +418,6 @@ class _CollegeShellState extends ConsumerState<CollegeShell> {
                 child: Column(
                   children: [
                     const LinearProgressIndicator(),
-                    TextButton(onPressed:()=>ref.read(authProvider.notifier).refreshUserSession(),child:const Text('Check approval status')),
                     Container(
                       width: 78,
                       height: 78,
@@ -409,7 +444,7 @@ class _CollegeShellState extends ConsumerState<CollegeShell> {
                     ),
                     const SizedBox(height: 18),
                     Text(
-                      'Partnership Request Submitted!',
+                      'Review pending',
                       textAlign: TextAlign.center,
                       style: VoltareTheme.bodySans(
                         fontSize: 21,
@@ -418,7 +453,7 @@ class _CollegeShellState extends ConsumerState<CollegeShell> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Thank you for connecting with Voltare. Our authority team is reviewing your Placement Coordinator credentials.',
+                      'Your registration has been sent to the Voltare administrator. College access opens as soon as it is approved.',
                       textAlign: TextAlign.center,
                       style: VoltareTheme.bodySans(
                         fontSize: 13,
@@ -476,8 +511,7 @@ class _CollegeShellState extends ConsumerState<CollegeShell> {
                     ),
                     const SizedBox(height: 20),
                     ElevatedButton(
-                      onPressed: () =>
-                          ref.read(authProvider.notifier).refreshUserSession(),
+                      onPressed: _checkingApproval ? null : _checkApproval,
                       child: const Text('Check Verification Status'),
                     ),
                     const SizedBox(height: 10),
@@ -559,9 +593,15 @@ class _CollegeShellState extends ConsumerState<CollegeShell> {
                             label: 'Official Email',
                             value: user.email,
                           ),
+                          _PendingMetaRow(
+                            label: 'Reason',
+                            value: user.collegeRejectionReason?.trim().isNotEmpty == true
+                                ? user.collegeRejectionReason!.trim()
+                                : 'Not given. Please contact the administrator.',
+                          ),
                           const _PendingMetaRow(
                             label: 'Next Step',
-                            value: 'Contact Voltare Administrator',
+                            value: 'Correct your details and send them for review again',
                             showDivider: false,
                           ),
                         ],
@@ -569,6 +609,11 @@ class _CollegeShellState extends ConsumerState<CollegeShell> {
                     ),
                     const SizedBox(height: 20),
                     ElevatedButton(
+                      onPressed: () => _resubmit(user),
+                      child: const Text('Edit Details & Resubmit'),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton(
                       onPressed: () {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
@@ -583,8 +628,7 @@ class _CollegeShellState extends ConsumerState<CollegeShell> {
                     ),
                     const SizedBox(height: 10),
                     OutlinedButton(
-                      onPressed: () =>
-                          ref.read(authProvider.notifier).refreshUserSession(),
+                      onPressed: _checkingApproval ? null : _checkApproval,
                       child: const Text('Refresh Approval Status'),
                     ),
                     const SizedBox(height: 10),
@@ -1373,6 +1417,98 @@ class _CollegeMenuRow extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ResubmitDialog extends ConsumerStatefulWidget {
+  const _ResubmitDialog({required this.user});
+
+  final AuthUser user;
+
+  @override
+  ConsumerState<_ResubmitDialog> createState() => _ResubmitDialogState();
+}
+
+class _ResubmitDialogState extends ConsumerState<_ResubmitDialog> {
+  late final _institution =
+      TextEditingController(text: widget.user.collegeName ?? '');
+  late final _name = TextEditingController(text: widget.user.fullName);
+  late final _phone = TextEditingController(text: widget.user.phone);
+  final _designation = TextEditingController();
+  final _address = TextEditingController();
+  bool _sending = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    for (final field in [_institution, _name, _phone, _designation, _address]) {
+      field.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    if (_institution.text.trim().isEmpty || _name.text.trim().isEmpty) {
+      setState(() => _error = 'Enter the institution and coordinator names.');
+      return;
+    }
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    try {
+      await ref.read(authProvider.notifier).resubmitCollege(
+            institutionName: _institution.text,
+            representativeName: _name.text,
+            phone: _phone.text,
+            designation: _designation.text,
+            address: _address.text,
+          );
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _sending = false;
+          _error = 'Could not send your details. Please try again.';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Correct your details'),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (label, field, limit) in [
+              ('Institution name', _institution, 180),
+              ('Placement coordinator', _name, 120),
+              ('Phone', _phone, 32),
+              ('Designation (blank keeps the last one)', _designation, 120),
+              ('Address (blank keeps the last one)', _address, 500),
+            ])
+              TextField(
+                controller: field,
+                enabled: !_sending,
+                maxLength: limit,
+                decoration:
+                    InputDecoration(labelText: label, counterText: ''),
+              ),
+            if (_error != null) Text(_error!),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: _sending ? null : () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: _sending ? null : _send,
+            child: const Text('Send for review'),
+          ),
+        ],
+      );
 }
 
 class _PendingMetaRow extends StatelessWidget {

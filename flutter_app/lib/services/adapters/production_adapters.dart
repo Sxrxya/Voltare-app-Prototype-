@@ -496,6 +496,7 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
       }
 
       await _validateCollegeEmailOrThrow(email);
+      await SecureSessionStorage.instance.writeCollegeSignup(fbUser.uid);
       return CollegeAuthOutcome.pending(
         PendingCollegeAuth(
           email: email,
@@ -556,6 +557,7 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     if (fbUser == null) {
       throw AppSessionException('Firebase registration returned no user.');
     }
+    await SecureSessionStorage.instance.writeCollegeSignup(fbUser.uid);
     await fbUser.updateDisplayName(representativeName.trim());
     await fbUser.sendEmailVerification();
 
@@ -632,6 +634,7 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
       if (userJson == null) {
         throw AppSessionException('The backend returned no user profile.');
       }
+      await SecureSessionStorage.instance.writeCollegeSignup(null);
       return CollegeAuthOutcome.authenticated(
         AuthSessionResult(
           token: idToken,
@@ -662,6 +665,14 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     final idToken = await fbUser.getIdToken() ?? token ?? '';
     if (idToken.isEmpty) return null;
     _dioClient.setToken(idToken);
+
+    if (await SecureSessionStorage.instance.readCollegeSignup() == fbUser.uid) {
+      final response =
+          await _dioClient.raw.get<Map<String, dynamic>>('/api/profile');
+      // College registration is still to be finished: ask for college sign-in
+      // again instead of creating a candidate profile for this account.
+      if (response.data?['profileExists'] == false) return null;
+    }
 
     // Bootstrap is idempotent by Firebase UID: existing profiles are returned
     // untouched, while interrupted registrations can recover a missing profile.

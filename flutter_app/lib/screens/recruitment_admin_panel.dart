@@ -4,10 +4,13 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../models/admin_models.dart';
 import '../providers/voltare_providers.dart';
 import '../services/admin_service.dart';
 import '../services/file_saver.dart';
+import '../widgets/admin_search_field.dart';
 import '../widgets/voltare_ui.dart';
+import 'application_details_dialog.dart';
 
 class RecruitmentAdminPanel extends ConsumerStatefulWidget {
   const RecruitmentAdminPanel({super.key});
@@ -23,6 +26,8 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
   int _offset = 0;
   bool _working = false;
   final _uid = TextEditingController();
+  final _search = TextEditingController();
+  List<AdminManagedUser>? _people;
   Map<String, dynamic>? _vci;
 
   @override
@@ -34,6 +39,7 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
   @override
   void dispose() {
     _uid.dispose();
+    _search.dispose();
     super.dispose();
   }
 
@@ -46,12 +52,37 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
     }
     final result = await _api.get<Map<String, dynamic>>(
       _section == 'Applications' ? '/api/admin/applications' : '/api/admin/role-mappings',
-      queryParameters: _section == 'Applications' ? {'offset': _offset} : null,
+      queryParameters: _section == 'Applications'
+          ? {'offset': _offset, if (_search.text.trim().isNotEmpty) 'query': _search.text.trim()} : null,
     );
     return result.data ?? {};
   }
 
-  void _reload() => setState(() => _future = _load());
+  void _reload() => setState(() { _future = _load(); });
+
+  void _open(String section) {
+    _search.clear();
+    _people = null;
+    _offset = 0;
+    _section = section;
+    _future = _load();
+  }
+
+  /// Applications are searched in Teable and people in the accounts list; the
+  /// other pages are already loaded in full and filter on screen.
+  void _runSearch() {
+    if (_section == 'Applications') {
+      _offset = 0;
+      _reload();
+    } else if (_section == 'VCI' && _search.text.trim().isNotEmpty) {
+      _action(() async {
+        final found = await ref.read(adminServiceProvider).loadUsers(role: 'candidate', query: _search.text);
+        if (mounted) setState(() => _people = found);
+      }, reload: false);
+    } else {
+      setState(() => _people = null);
+    }
+  }
 
   Future<void> _action(Future<void> Function() perform, {bool reload = true}) async {
     if (_working) return;
@@ -110,6 +141,24 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
       data: {'round': round, 'result': result.isEmpty ? null : result, 'previous': current(round)});
   }
 
+  Future<void> _downloadResume(Map<String, dynamic> row) async {
+    final id = Uri.encodeComponent(row['applicationId'] as String);
+    final response = await _api.get<List<int>>('/api/admin/applications/$id/resume',
+      options: Options(responseType: ResponseType.bytes));
+    final bytes = response.data;
+    if (bytes != null) {
+      await saveBytes(
+        (row['resumeName'] as String?)?.isNotEmpty == true
+            ? row['resumeName'] as String : 'resume.pdf',
+        Uint8List.fromList(bytes),
+      );
+    }
+  }
+
+  void _showDetails(Map<String, dynamic> row) => showApplicationDetails(context, _api, row,
+    onDownloadResume: row['linked'] == true && '${row['resumeName'] ?? ''}'.isNotEmpty
+        ? () => _action(() => _downloadResume(row), reload: false) : null);
+
   Widget _applications(Map<String, dynamic> data) {
     final rows = (data['items'] as List? ?? []).whereType<Map<String, dynamic>>();
     return Column(children: [
@@ -122,7 +171,11 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
             for (final key in ['stage', 'decision']) if ('${row[key] ?? ''}'.isNotEmpty) '${row[key]}',
           ].join(' · ')}\nCandidate sees: ${row['applicationStatus'] ?? '—'}'),
           isThreeLine: true,
-          trailing: PopupMenuButton<String>(
+          onTap: () => _showDetails(row),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(tooltip: 'View all details', icon: const Icon(Icons.visibility_outlined),
+              onPressed: () => _showDetails(row)),
+            PopupMenuButton<String>(
             enabled: !_working && row['linked']==true,
             onSelected: (option) => _action(() async {
               final id = Uri.encodeComponent(row['applicationId'] as String);
@@ -133,16 +186,7 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
               }else if (option == 'Allow reapplication') {
                 await _api.post('/api/admin/applications/$id/reapplication');
               } else if (option == 'Download resume') {
-                final response = await _api.get<List<int>>('/api/admin/applications/$id/resume',
-                  options: Options(responseType: ResponseType.bytes));
-                final bytes = response.data;
-                if (bytes != null) {
-                  await saveBytes(
-                    (row['resumeName'] as String?)?.isNotEmpty == true
-                        ? row['resumeName'] as String : 'resume.pdf',
-                    Uint8List.fromList(bytes),
-                  );
-                }
+                await _downloadResume(row);
               } else {
                 await _api.patch('/api/admin/applications/$id/stage', data: {'stage': option});
               }
@@ -157,9 +201,9 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
               const PopupMenuItem(value: 'Allow reapplication', child: Text('Allow one reapplication')),
               const PopupMenuItem(value: 'Download resume', child: Text('Download current resume')),
             ],
-          ),
+          )]),
         )),
-      if (rows.isEmpty) const Text('No applications on this page.'),
+      if (rows.isEmpty) Text(_search.text.trim().isEmpty ? 'No applications on this page.' : 'No matching applications.'),
       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
         TextButton(onPressed: _offset == 0 ? null : () => setState(() {
           _offset -= 25;
@@ -174,8 +218,10 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
   }
 
   Widget _mappings(Map<String, dynamic> data) {
-    final wix = (data['wix'] as List? ?? []).whereType<Map<String, dynamic>>();
-    final roles = (data['roles'] as List? ?? []).whereType<Map<String, dynamic>>();
+    final wix = (data['wix'] as List? ?? []).whereType<Map<String, dynamic>>()
+        .where((row) => matchesSearch(_search, [row['title'], row['jobId'], row['status']]));
+    final roles = (data['roles'] as List? ?? []).whereType<Map<String, dynamic>>()
+        .where((role) => matchesSearch(_search, [role['title'], role['company'], role['jobId'], role['status']]));
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Text('Wix jobs that need mapping review'),
       for (final row in wix.where((row) => row['status'] != 'matched'))
@@ -201,8 +247,10 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
   // the account so an admin can verify or issue its candidate ID.
   Widget _queue(Map<String, dynamic> data) {
     final identity = _section == 'Identity reviews';
-    final items = (data['items'] as List? ?? []).whereType<Map<String, dynamic>>().toList();
-    if (items.isEmpty) return const Text('No pending requests.');
+    final items = (data['items'] as List? ?? []).whereType<Map<String, dynamic>>()
+        .where((item) => matchesSearch(_search, [for (final key in ['email', 'uid', 'reason', 'details', 'college', 'status']) item[key]]))
+        .toList();
+    if (items.isEmpty) return Text(_search.text.trim().isEmpty ? 'No pending requests.' : 'No matching requests.');
     return Column(children: [
       for (final item in items)
         Card(child: ListTile(
@@ -215,10 +263,9 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
                   tooltip: 'Look up candidate',
                   icon: const Icon(Icons.person_search),
                   onPressed: () => setState(() {
+                    _open('VCI');
                     _uid.text = '${item['uid']}';
                     _vci = null;
-                    _section = 'VCI';
-                    _future = _load();
                   }))
               : Wrap(children: [
                   for (final approve in [true, false])
@@ -250,6 +297,18 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
     final report = _vci?['report'] as Map<String, dynamic>?;
     final released = _vci?['released'] == true;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (_people?.isEmpty == true) const Text('No matching candidates.'),
+      for (final person in _people ?? const <AdminManagedUser>[])
+        ListTile(
+          leading: const Icon(Icons.person_outline),
+          title: Text(person.fullName.isEmpty ? person.email : person.fullName),
+          subtitle: Text([person.email, person.candidateUniqueId].where((part) => part.isNotEmpty).join(' · ')),
+          onTap: _working ? null : () => setState(() {
+            _uid.text = person.id;
+            _vci = null;
+            _people = null;
+          }),
+        ),
       TextField(controller: _uid, enabled: !_working,
         decoration: const InputDecoration(labelText: 'Candidate Firebase UID'),
         onChanged: (_) => setState(() => _vci = null)),
@@ -320,12 +379,22 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
         for (final section in ['Applications', 'Role mappings', 'VCI', 'Identity reviews', 'Roster approvals'])
           ChoiceChip(label: Text(section), selected: _section == section,
             onSelected: _working ? null : (_) => setState(() {
-              _section = section;
-              _future = _load();
+              _open(section);
             })),
         IconButton(tooltip: 'Refresh', onPressed: _working ? null : _reload,
           icon: const Icon(Icons.refresh)),
       ]),
+      Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: AdminSearchField(
+        controller: _search,
+        hint: switch (_section) {
+          'Applications' => 'Search name, email, candidate ID, role, college, phone or #number',
+          'VCI' => 'Find a candidate by name or email',
+          'Role mappings' => 'Search role, company, job ID or status',
+          _ => 'Search these requests',
+        },
+        onSearch: _working ? () {} : _runSearch,
+        onChanged: _section == 'Applications' || _section == 'VCI' ? null : () => setState(() {}),
+      )),
       if (_working) const LinearProgressIndicator(),
       if (_section == 'VCI') _vciPanel()
       else FutureBuilder<Map<String, dynamic>>(

@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/voltare_providers.dart';
+import '../widgets/admin_search_field.dart';
 
 class PortalPanel extends ConsumerStatefulWidget {
   const PortalPanel(this.path, {super.key, this.manage = false, this.college});
@@ -17,7 +18,7 @@ class PortalPanel extends ConsumerStatefulWidget {
 
 class _PortalState extends ConsumerState<PortalPanel> {
   String filter = 'All';
-  final title = TextEditingController(), body = TextEditingController();
+  final title = TextEditingController(), body = TextEditingController(), search = TextEditingController();
   late Future<Map> result;
   bool busy = false;
   Timer? poll;
@@ -47,6 +48,7 @@ class _PortalState extends ConsumerState<PortalPanel> {
     poll?.cancel();
     title.dispose();
     body.dispose();
+    search.dispose();
     super.dispose();
   }
 
@@ -56,6 +58,7 @@ class _PortalState extends ConsumerState<PortalPanel> {
     if(oldWidget.path!=widget.path || oldWidget.manage!=widget.manage){
       title.clear();
       body.clear();
+      search.clear();
       result=load();
       startPolling();
     }
@@ -125,6 +128,14 @@ class _PortalState extends ConsumerState<PortalPanel> {
                     {'title': title.text, 'body': body.text}),
             child: const Text('Publish')),
       ],
+      if (review || (blog && widget.manage))
+        Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: AdminSearchField(
+                controller: search,
+                hint: blog ? 'Search articles' : 'Search name, email, candidate ID or status',
+                onSearch: () => setState(() {}),
+                onChanged: () => setState(() {}))),
       if (widget.college != null) ...[
         TextField(
             controller: title,
@@ -157,12 +168,17 @@ class _PortalState extends ConsumerState<PortalPanel> {
               return const LinearProgressIndicator();
             }
             final data = snapshot.data!;
-            final items = data['items'] as List? ?? [];
+            bool matches(dynamic item) => matchesSearch(search, blog
+                ? [item['title'], item['body']]
+                : [item['name'], item['email'], item['candidateId'], item['status']]);
+            final items = (data['items'] as List? ?? []).where(matches).toList();
+            final closed = (data['closed'] as List? ?? []).where(matches).toList();
+            final searching = search.text.trim().isNotEmpty;
             if (blog) {
               return SizedBox(
                   height: 170,
                   child: items.isEmpty
-                      ? const Text('No articles yet.')
+                      ? Text(searching ? 'No matching articles.' : 'No articles yet.')
                       : ListView(scrollDirection: Axis.horizontal, children: [
                           for (final item in items)
                             SizedBox(
@@ -196,7 +212,7 @@ class _PortalState extends ConsumerState<PortalPanel> {
             }
             if (review) {
               return Column(children: [
-                if (items.isEmpty) const Text('No requests waiting'),
+                if (items.isEmpty) Text(searching ? 'No matching requests' : 'No requests waiting'),
                 for(final type in ['Initial','Reassessment'])
                   if(items.any((row)=>row['type']==type)) ...[
                     ListTile(title:Text(type=='Initial'?'First assessments':'Reassessments')),
@@ -209,8 +225,8 @@ class _PortalState extends ConsumerState<PortalPanel> {
                           if(saved&&mounted)setState(() { result = load(); });
                         }))
                   ],
-                if((data['closed'] as List?)?.isNotEmpty==true)ExpansionTile(title:const Text('Completed and rejected'),children:[
-                  for(final item in data['closed'])ListTile(title:Text((item['name']??'')==''?item['email']??item['uid']:item['name']),
+                if(closed.isNotEmpty)ExpansionTile(title:const Text('Completed and rejected'),children:[
+                  for(final item in closed)ListTile(title:Text((item['name']??'')==''?item['email']??item['uid']:item['name']),
                     subtitle:Text('${item['email']??''}\n${item['candidateId']??''}\nRequested ${vciDate(item['requestedAt']?.toString())}${item['completedAt']!=null?' · Released ${vciDate(item['completedAt'].toString())}':''}'),
                     isThreeLine:true,trailing:Text(item['status']))])
               ]);

@@ -85,9 +85,12 @@ class FakeTeable {
       if (!f) throw httpError(400);
       let v = this.value(t, row, f);
       // People are matched by user ID only, as verified against the live API.
+      if (f.type === 'link' && item.operator === 'isAnyOf') v = linkIdsOf(v)[0];
       if (v && typeof v === 'object' && !Array.isArray(v)) v = f.type === 'user' ? v.id : v.title;
       const s = v == null ? '' : String(v);
       if (item.operator === 'is') return f.type === 'checkbox' ? !!v === !!item.value : s === String(item.value);
+      // Live Teable refuses "contains" on these column types.
+      if (item.operator === 'contains' && ['number', 'autoNumber', 'singleSelect'].includes(f.type)) throw httpError(400);
       if (item.operator === 'contains') return s.toLowerCase().includes(String(item.value).toLowerCase());
       if (item.operator === 'isAnyOf') return item.value.map(String).includes(s);
       throw httpError(400);

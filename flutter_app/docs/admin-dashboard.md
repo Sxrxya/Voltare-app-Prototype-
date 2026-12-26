@@ -83,6 +83,15 @@ Do not expose backend service credentials in `--dart-define` values.
   `userProfiles` document only. It does not cascade to other databases or
   external services.
 
+## College approval
+
+A registered college is `pending` and sees "Review pending"; it appears under
+College Approvals. Only `PATCH /api/admin/colleges/:uid/approval` changes the
+status, on the college's Firestore profile. Rejection needs a reason, which the
+college sees with a form to correct its details and return to `pending`
+(`POST /api/profile/college-resubmit`). College data routes check the saved
+status on every request, so approval or withdrawal applies without a new sign-in.
+
 ## Current scope
 
 Candidate and recruiter account management and college approvals are backed by

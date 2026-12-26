@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:csv/csv.dart';
+import 'package:dio/dio.dart';
 import 'package:excel/excel.dart' as x;
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,9 +36,16 @@ class _CollegeState extends ConsumerState<LiveCollegePortal>{
  bool busy=false;
  late Future<Map> dashboard;
  @override void initState(){super.initState();dashboard=load();}
- Future<Map> load()async=>(await ref.read(dioClientProvider).raw.get<Map>('/api/college/dashboard')).data!;
+ Future<Map> load()async{
+  try{return (await ref.read(dioClientProvider).raw.get<Map>('/api/college/dashboard')).data!;}
+  on DioException catch(error){
+   // Approval may have been withdrawn while the portal was open; the shell then shows the decision.
+   if(error.response?.statusCode==403){try{await ref.read(authProvider.notifier).refreshUserSession();}catch(_){}}
+   rethrow;
+  }
+ }
  Future<void> refresh()async{
-   setState(()=>dashboard=load());
+   setState((){dashboard=load();});
    try{await Future.wait([dashboard,ref.read(voltareDataProvider.notifier).refreshAll()]);}catch(_){message('Could not refresh all data.');}
  }
  void message(String s){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s)));}

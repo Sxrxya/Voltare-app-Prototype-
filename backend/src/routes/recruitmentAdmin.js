@@ -13,6 +13,7 @@ const {
   mapPrimary, toRole, assignedTo, assignedApplications, verifiedEmail, applicationResponse, getCandidateApplications, getCandidateReport,
 } = require('../services/recruitment');
 const { publishNotification } = require('../services/recruitmentNotifications');
+const { applicationDetails } = require('../services/applicationDetails');
 
 const router = express.Router();
 const adminOnly = [requireFirebaseAuth, requireAdmin, requireBrowserOrigin];
@@ -23,6 +24,7 @@ const recordId = z.string().regex(/^rec[a-zA-Z0-9]{10,30}$/);
 const stageSchema = z.object({ stage: z.enum(stages) }).strict();
 const recruiterStageSchema = z.object({ stage: z.enum(stages), previous: z.string() }).strict();
 const pageSchema = z.object({ offset: z.coerce.number().int().min(0).default(0) });
+const searchSchema = pageSchema.extend({ query: z.string().trim().max(120).default('') });
 // Teable's own options for each decision column; null clears a decision.
 const decisions = {
   screening: { label: 'screening', field: appField.decision, options: ['Selected', 'BackUp', 'Rejected'] },
@@ -81,17 +83,45 @@ function listItems(records, roles) {
   });
 }
 
+/** Finds applications by candidate name, email or ID, role, college, phone or number. */
+function searchFilter(query, roles) {
+  if (!query) return undefined;
+  const filterSet = ['fldL93o9Us7adQ6stsX', 'fldw3QYV88RTG7Ddl3k', 'fldtabYzexVeyTQ0a6o', 'fldY1NWtuAVZrFa1eXZ']
+    .map((fieldId) => ({ fieldId, operator: 'contains', value: query }));
+  const roleIds = roles.filter((role) => [role.title, role.company, role.jobId].some((value) =>
+    String(value || '').toLowerCase().includes(query.toLowerCase()))).map((role) => role.id);
+  if (roleIds.length) filterSet.push({ fieldId: appField.role, operator: 'isAnyOf', value: roleIds });
+  const digits = query.replace(/^#/, '');
+  // Teable refuses "contains" on number columns, so these match exactly.
+  if (/^\d{1,15}$/.test(digits)) {
+    for (const fieldId of [appField.number, 'fld3cIIEQndZNWrn4BA']) filterSet.push({ fieldId, operator: 'is', value: Number(digits) });
+  }
+  return { conjunction: 'or', filterSet };
+}
+
 router.get('/admin/applications', ...adminOnly, handle(async (req, res) => {
-  const query = pageSchema.parse(req.query);
+  const query = searchSchema.parse(req.query);
+  const loading = loadRoles({ openOnly: false, refresh:false });
+  const filter = searchFilter(query.query, query.query ? await loading : []);
   const [{ records }, roles] = await Promise.all([
     // Teable returns the oldest rows first by default, which hid new applications
     // hundreds of pages deep. The auto number follows the order of submission.
     queryRecords(table.applications, { ...fieldIds, take: PAGE, skip: query.offset, forceRefresh: true,
+      filter,
       orderBy: [{ fieldId: appField.number, order: 'desc' }] }),
-    loadRoles({ openOnly: false, refresh:false }),
+    loading,
   ]);
   return res.json({ items: listItems(records, roles), nextOffset: records.length === PAGE ? query.offset + PAGE : null, stages,
     decisions: Object.fromEntries(Object.entries(decisions).map(([round, { options }]) => [round, options])) });
+}));
+
+// Also readable when the row's links need review: that is when the details matter most.
+router.get('/admin/applications/:id', ...adminOnly, handle(async (req, res) => {
+  const id = recordId.parse(req.params.id);
+  const [row, roles] = await Promise.all([
+    getRecord(table.applications, id, { fieldKeyType: 'name' }), loadRoles({ openOnly: false }),
+  ]);
+  return res.json({ applicationId: id, sections: applicationDetails(row, roles) });
 }));
 
 /** Tells the application's candidate, when they have an app account. */

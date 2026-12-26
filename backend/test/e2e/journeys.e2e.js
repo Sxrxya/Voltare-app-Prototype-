@@ -516,6 +516,119 @@ test('application: a screening decision made in Teable reaches the candidate on 
   raw.fields = before;
 });
 
+test('decisions: each candidate sees only their own, per role, whether set in Teable or by an admin', async () => {
+  // Two different people with the same name, applying to the same two roles.
+  const people = [];
+  const roles = ['One', 'Two'].map((n, i) => teable.seed(T.roles, { fldnhByP5CIsVJ1Vfoj: 'Iso ' + n, fldqNjVnafDdl7xcPUp: 'Acme', fldJpB3GAcNfJxA2KIK: 'E2E_ISO_000' + i, fldXhx1a5kyySX0vPwF: 'Open' }));
+  await api(ADMIN, 'GET', '/admin/role-mappings'); // new roles are picked up at once instead of after the cache time
+  for (const email of ['same.name.one@example.com', 'same.name.two@example.com']) {
+    people.push({ email, ...(await websiteCandidate(email, { [C.name]: 'Same Name', [C.roll]: 'SN' + people.length, [C.degree]: 'B.Tech', [C.year]: '2026' })) });
+  }
+  for (const p of people) p.apps = roles.map((role) => teable.seed(T.apps, { fldl9TO1q70bMSV2o8k: [p.id], fldTHGnf7WgoimKznDD: [role], fldA1oorJmXejYa10gK: 'Screening' }));
+  const [a, b] = people;
+  const seen = async (p) => {
+    const r = await api(p.email, 'GET', '/applications'); assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(r.body.applications.map((x) => x.applicationId).sort(), [...p.apps].sort(), 'exactly their own rows');
+    return Object.fromEntries(p.apps.map((id) => { const x = r.body.applications.find((y) => y.applicationId === id); return [x.jobTitleSnapshot, x.applicationStatus]; }));
+  };
+  const waiting = { 'Iso One': 'Under Review', 'Iso Two': 'Under Review' };
+  assert.deepEqual([await seen(a), await seen(b)], [waiting, waiting]);
+
+  // Typed straight into Teable: only this person, only this role.
+  teable.raw(T.apps, a.apps[0]).fields.fld6pZElN5DgoTIWAM6 = 'Rejected';
+  assert.deepEqual([await seen(a), await seen(b)], [{ ...waiting, 'Iso One': 'Rejected' }, waiting]);
+
+  // Set by an admin in the app: the same rule, and only this person is told.
+  const set = await api(ADMIN, 'PATCH', '/admin/applications/' + b.apps[1] + '/decision', { round: 'screening', result: 'Selected', previous: '' });
+  assert.equal(set.status, 200, JSON.stringify(set.body));
+  assert.equal(fields(T.apps, b.apps[1]).fld6pZElN5DgoTIWAM6, 'Selected');
+  assert.deepEqual([await seen(a), await seen(b)], [{ ...waiting, 'Iso One': 'Rejected' }, { ...waiting, 'Iso Two': 'Shortlisted' }]);
+  const told = async (p) => (await api(p.email, 'GET', '/notifications')).body.items.filter((n) => n.type === 'APPLICATION_DECISION').length;
+  assert.deepEqual([await told(a), await told(b)], [0, 1]);
+
+  // Changed again in Teable after the admin's decision: the latest value wins.
+  teable.raw(T.apps, b.apps[1]).fields.fld6pZElN5DgoTIWAM6 = 'Rejected';
+  assert.equal((await seen(b))['Iso Two'], 'Rejected');
+
+  // Another person's application cannot be opened, not even by its record ID.
+  for (const path of ['/applications/' + b.apps[1], '/admin/applications/' + b.apps[1], '/admin/applications?query=Same']) {
+    const r = await api(a.email, 'GET', path);
+    assert.ok([403, 404].includes(r.status), path + ' ' + r.status);
+  }
+  for (const id of people.flatMap((p) => p.apps)) teable.table(T.apps).rows.delete(id);
+});
+
+test('admin: application details are complete and search finds the right rows', async () => {
+  const id = teable.find(T.apps, (f) => [f.fldl9TO1q70bMSV2o8k].flat().some((c) => c?.id === webCandidate))[0].id;
+  const raw = teable.raw(T.apps, id); const before = { ...raw.fields };
+  const person = teable.raw(T.cand, webCandidate).fields; const resume = person.fld7E5bV6im7nC1Iu8i;
+  Object.assign(raw.fields, { fldLGesjWSXcVoAvu2b: 'Strong SQL', fldt1LgflbRcNMb6BWO: 21.5, fld6pZElN5DgoTIWAM6: 'BackUp',
+    fldQZWT9T54ue2Sc5o2: { id: 'usr1', title: 'Interviewer One', email: 's1@example.com', avatarUrl: 'https://x/y' }, });
+  person.fld7E5bV6im7nC1Iu8i = [{ name: 'cv.pdf', token: 'SECRET_TOKEN', presignedUrl: 'https://teable.fake/SECRET_URL' }];
+  const r = await api(ADMIN, 'GET', '/admin/applications/' + id);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const value = (section, label) => r.body.sections.find((s) => s.title === section)?.fields.find((f) => f.label === label)?.value;
+  assert.equal(value('Application', 'Application record ID'), id);
+  assert.equal(value('Candidate', 'Candidate record ID'), webCandidate);
+  assert.equal(value('Application', 'Role'), 'Data Analyst');
+  assert.equal(value('Application', 'Application Remark'), 'Strong SQL');
+  assert.equal(value('Screening', 'Screening Decision'), 'BackUp');
+  assert.equal(value('Interviews', 'Interviewer 1'), 'Interviewer One');
+  assert.equal(value('Interviews', 'Round 1 Result'), '', 'empty results are listed too');
+  assert.equal(value('AI screening', 'AI Score'), '21.5');
+  assert.equal(value('Application', 'Resume'), 'cv.pdf');
+  assert.ok(!/SECRET/.test(JSON.stringify(r.body)), 'no file tokens or links');
+  // Columns outside the usual groups are not lost.
+  assert.equal(value('Other details', 'Fillout Submission ID'), 'fillout-1');
+  raw.fields = before; person.fld7E5bV6im7nC1Iu8i = resume;
+  assert.equal((await api(ADMIN, 'GET', '/admin/applications/not-a-record')).status, 400);
+
+  const number = teable.view(T.apps, raw, 'id').fields.fldmK1cj5kNZN0XuzaE;
+  const find = async (q) => { const x = await api(ADMIN, 'GET', '/admin/applications?query=' + encodeURIComponent(q)); assert.equal(x.status, 200, q + JSON.stringify(x.body)); return x.body.items; };
+  for (const q of ['web.CANDIDATE@', 'web cand', '#' + number, String(number), 'data anal', 'E2E_DA_0001']) {
+    assert.ok((await find(q)).some((x) => x.applicationId === id), q);
+  }
+  assert.ok((await find('web.candidate@example.com')).every((x) => x.candidateEmail.toLowerCase() === 'web.candidate@example.com'));
+  assert.deepEqual(await find('no such person'), []);
+});
+
+test('college: pending, rejected, resubmitted, approved and withdrawn accounts get the right access', async () => {
+  const email = 'review@college-e2e.ac.in'; const uid = await emulatorUser(email);
+  // What the app sends when it reopens: the account's saved role must win over "candidate".
+  const reopen = async () => (await api(email, 'POST', '/profile/bootstrap', { accountType: 'candidate' })).body.user;
+  const profile = async () => (await db.collection('userProfiles').doc(uid).get()).data();
+  const blocked = async () => { for (const p of ['/college/dashboard', '/college/students']) assert.equal((await api(email, 'GET', p)).status, 403, p);
+    assert.equal((await api(email, 'POST', '/college/roster', { emails: ['x@example.com'] })).status, 403); };
+  const decide = (body) => api(ADMIN, 'PATCH', '/admin/colleges/' + uid + '/approval', body);
+  const listed = async () => (await api(ADMIN, 'GET', '/admin/colleges')).body.items.find((c) => c.id === uid);
+
+  await api(email, 'POST', '/profile/bootstrap', { accountType: 'college', fullName: 'Coordinator', institutionName: 'Review College' });
+  assert.equal((await reopen()).collegeApprovalStatus, 'pending'); await blocked();
+  assert.equal((await listed()).collegeApprovalStatus, 'pending'); assert.equal((await listed()).collegeName, 'Review College');
+  assert.equal((await api(email, 'PATCH', '/admin/colleges/' + uid + '/approval', { status: 'approved' })).status, 403, 'cannot approve itself');
+  const self = await api(email, 'PATCH', '/profile', { collegeApprovalStatus: 'approved' });
+  assert.equal(self.status, 400); assert.equal((await profile()).collegeApprovalStatus, 'pending');
+
+  assert.equal((await decide({ status: 'rejected' })).body.error, 'REASON_REQUIRED');
+  assert.equal((await decide({ status: 'rejected', reason: 'Name does not match' })).status, 200);
+  let user = await reopen();
+  assert.equal(user.collegeApprovalStatus, 'rejected'); assert.equal(user.collegeRejectionReason, 'Name does not match'); await blocked();
+
+  const again = await api(email, 'POST', '/profile/college-resubmit', { institutionName: 'Review College of Arts', collegeName: 'Review College of Arts' });
+  assert.equal(again.status, 200, JSON.stringify(again.body)); assert.equal(again.body.user.collegeApprovalStatus, 'pending'); await blocked();
+  assert.equal((await listed()).collegeApprovalStatus, 'pending'); assert.equal((await listed()).collegeName, 'Review College of Arts');
+
+  assert.equal((await decide({ status: 'approved' })).status, 200);
+  const saved = await profile();
+  assert.equal(saved.collegeApprovalStatus, 'approved'); assert.ok(saved.institutionId); assert.equal(saved.collegeRejectionReason, '');
+  user = await reopen(); // the same sign-in, no new token needed
+  assert.equal(user.role, 'college'); assert.equal(user.collegeVerified, true);
+  assert.equal((await api(email, 'GET', '/college/dashboard')).status, 200);
+  assert.equal((await api(email, 'POST', '/profile/college-resubmit', {})).status, 409, 'an approved college has nothing to resubmit');
+
+  assert.equal((await decide({ status: 'rejected', reason: 'Closed' })).status, 200); await blocked();
+});
+
 test('admin: the newest application is first, however many older ones exist', async () => {
   const rows = teable.table(T.apps).rows; const seeded = [];
   const add = () => { seeded.push(teable.seed(T.apps, { fldl9TO1q70bMSV2o8k: [webCandidate], fldTHGnf7WgoimKznDD: [roleOpen], fldA1oorJmXejYa10gK: 'Screening' })); return seeded.at(-1); };

@@ -562,6 +562,37 @@ class AuthController extends StateNotifier<AuthSessionState> {
     }
   }
 
+  /// Sends a rejected college registration back for review. Empty answers keep
+  /// what was submitted before.
+  Future<void> resubmitCollege({
+    String representativeName = '',
+    String phone = '',
+    String institutionName = '',
+    String designation = '',
+    String address = '',
+  }) async {
+    final current = state.user;
+    if (current == null || current.role != UserRole.college) return;
+    final response = await _repo.dioClient.raw.post<Map<String, dynamic>>(
+      '/api/profile/college-resubmit',
+      data: {
+        for (final MapEntry(:key, :value) in {
+          'fullName': representativeName,
+          'phone': phone,
+          'institutionName': institutionName,
+          'collegeName': institutionName,
+          'representativeDesignation': designation,
+          'institutionAddress': address,
+        }.entries)
+          if (value.trim().isNotEmpty) key: value.trim(),
+      },
+    );
+    final json = response.data?['user'] as Map<String, dynamic>?;
+    if (json != null && state.user?.id == current.id) {
+      state = state.copyWith(user: AuthUser.fromJson(json));
+    }
+  }
+
   Future<void> updateProfile(AuthUser updatedUser) async {
     final saved = await _repo.updateProfile(updatedUser);
     state = state.copyWith(user: saved);

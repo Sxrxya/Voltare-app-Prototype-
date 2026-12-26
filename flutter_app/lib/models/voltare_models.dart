@@ -52,6 +52,7 @@ class AuthUser {
     this.collegeName,
     this.collegeVerified = true,
     this.collegeApprovalStatus,
+    this.collegeRejectionReason,
     this.degree,
     this.department,
     this.graduationYear,
@@ -74,6 +75,7 @@ class AuthUser {
   final String? collegeName;
   final bool collegeVerified;
   final String? collegeApprovalStatus;
+  final String? collegeRejectionReason;
   final String? degree;
   final String? department;
   final int? graduationYear;
@@ -136,6 +138,7 @@ class AuthUser {
       collegeVerified: collegeVerified ?? this.collegeVerified,
       collegeApprovalStatus:
           collegeApprovalStatus ?? this.collegeApprovalStatus,
+      collegeRejectionReason: collegeRejectionReason,
       degree: degree ?? this.degree,
       department: department ?? this.department,
       graduationYear: graduationYear ?? this.graduationYear,
@@ -160,6 +163,7 @@ class AuthUser {
         'collegeName': collegeName,
         'collegeVerified': collegeVerified,
         'collegeApprovalStatus': collegeApprovalStatus,
+        'collegeRejectionReason': collegeRejectionReason,
         'degree': degree,
         'department': department,
         'graduationYear': graduationYear,
@@ -184,6 +188,7 @@ class AuthUser {
       collegeName: json['collegeName'] as String?,
       collegeVerified: json['collegeVerified'] as bool? ?? false,
       collegeApprovalStatus: json['collegeApprovalStatus'] as String?,
+      collegeRejectionReason: json['collegeRejectionReason'] as String?,
       degree: json['degree'] as String?,
       department: json['department'] as String?,
       graduationYear: (json['graduationYear'] as num?)?.toInt(),

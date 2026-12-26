@@ -58,6 +58,8 @@ R = read; W = write, subject to server authorization. IDs and field types were c
 | VCI join | Internal | VCI `fldUhMjn5z6Qv7M1sLW` | Text / R,W admin | Match computed Candidate Unique ID uniquely. Never matched by email |
 | VCI status and totals | `report` | VCI Report Status `fldmwvfmVngTuxucnz8`, Final `flduxwliRpGPKcKF6qX`, Overall `flddOURWxyRwKCQpY5j`, interview `fldnw9ODhTxsATfZMXY`, screening `fldxf7tOnAjHh2L1tfi`, assessment `fldYyXKBZpSMCccD29i` | Text or number / R | Display actual values. Missing values remain absent |
 
+Administrators can search every application with `GET /api/admin/applications?query=` (candidate name, email, Unique ID, college, role, company, job ID, exact phone or application number). `GET /api/admin/applications/:id` returns every readable column of one row, grouped by `services/applicationDetails.js`; files and people are reduced to their names. Both are administrator-only: they include internal remarks and AI columns that candidates never receive.
+
 Application disclaimer acceptance is required in the request and tied to the submission fingerprint. Preference rank is recorded in the backend submission receipt and returned per role. The production Teable schema is unchanged. A replacement Master Candidate PDF is reflected in historical Applications that look up that Candidate’s current resume. Per-role alternate files and immutable snapshots are deferred.
 
 A Candidate with an incomplete or shared Unique ID can still apply: applications link to the Candidate record ID. VCI stays unavailable (`id_review`) until recruitment confirms the ID, so nobody can see a report stored under someone else's ID.

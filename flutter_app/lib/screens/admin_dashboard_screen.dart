@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'portal_panels.dart';
 import 'user_export.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +11,7 @@ import '../models/admin_models.dart';
 import '../models/voltare_models.dart';
 import '../providers/voltare_providers.dart';
 import '../services/admin_service.dart';
+import '../widgets/admin_search_field.dart';
 import '../widgets/voltare_logo.dart';
 import '../widgets/job_editor_sheet.dart';
 import 'recruitment_admin_panel.dart';
@@ -68,10 +71,12 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     _overviewFuture = service.loadOverview();
     _candidatesFuture = service.loadUsers(
       role: 'candidate',
+      query: _searchController.text,
       status: _statusFilter == 'all' ? null : _statusFilter,
     );
     _recruitersFuture = service.loadUsers(
       role: 'recruiter',
+      query: _searchController.text,
       status: _statusFilter == 'all' ? null : _statusFilter,
     );
     _collegesFuture = service.loadColleges();
@@ -90,6 +95,22 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       _collegesFuture = _service.loadColleges();
     });
   }
+
+  /// Each page starts with an empty search box.
+  void _open(_AdminSection section) {
+    if (section == _section) return;
+    final searched = _searchController.text.isNotEmpty;
+    _searchController.clear();
+    setState(() => _section = section);
+    if (searched) _reloadUsers();
+  }
+
+  Widget _localSearch(String hint) => AdminSearchField(
+        controller: _searchController,
+        hint: hint,
+        onSearch: () => setState(() {}),
+        onChanged: () => setState(() {}),
+      );
 
   void _refreshAll() {
     setState(_reload);
@@ -280,7 +301,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
             width: 248,
             child: _AdminSidebar(
               selected: _section,
-              onSelect: (section) => setState(() => _section = section),
+              onSelect: _open,
             ),
           ),
           Expanded(
@@ -330,7 +351,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                   child: ChoiceChip(
                     label: Text(section.label),
                     selected: _section == section,
-                    onSelected: (_) => setState(() => _section = section),
+                    onSelected: (_) => _open(section),
                   ),
                 );
               }).toList(),
@@ -378,6 +399,11 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
           }
           if (!snapshot.hasData) return const _LoadingPanel();
           final overview = snapshot.requireData;
+          final registrations = overview.recentRegistrations
+              .where((user) => matchesSearch(_searchController,
+                  [user.fullName, user.email, user.role, user.collegeName]))
+              .toList();
+          final activity = overview.recentActivity.where(_activityMatches);
           return ListView(
             padding: const EdgeInsets.all(24),
             children: [
@@ -405,27 +431,37 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 _InfoBanner(message: overview.availability),
               ],
               const SizedBox(height: 24),
+              _localSearch('Search recent registrations and activity'),
+              const SizedBox(height: 16),
               const _SectionHeading(title: 'Recent registrations'),
               const SizedBox(height: 8),
-              if (overview.recentRegistrations.isEmpty)
+              if (registrations.isEmpty)
                 const _EmptyPanel(message: 'No registrations are available.')
               else
-                ...overview.recentRegistrations.map(
+                ...registrations.map(
                   (entry) => _RegistrationTile(user: entry),
                 ),
               const SizedBox(height: 24),
               const _SectionHeading(title: 'Recent administrator activity'),
               const SizedBox(height: 8),
-              if (overview.recentActivity.isEmpty)
+              if (activity.isEmpty)
                 const _EmptyPanel(message: 'No admin activity has been logged.')
               else
-                ...overview.recentActivity.map(_ActivityTile.new),
+                ...activity.map(_ActivityTile.new),
             ],
           );
         },
       ),
     );
   }
+
+  bool _activityMatches(AdminActivity item) => matchesSearch(_searchController, [
+        _actionLabel(item.action),
+        item.targetRecordId,
+        item.adminUserId,
+        item.result,
+        _dateLabel(item.createdAt),
+      ]);
 
   Widget _userContent(
     Future<List<AdminManagedUser>> future, {
@@ -439,25 +475,17 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
             child: Row(
               children: [
                 Expanded(
-                  child: TextField(
+                  child: AdminSearchField(
                     controller: _searchController,
-                    textInputAction: TextInputAction.search,
-                    onSubmitted: (_) => _reloadUsers(),
-                    decoration: InputDecoration(
-                      hintText: 'Search name or email',
-                      prefixIcon: const Icon(Icons.search_rounded),
-                      suffixIcon: IconButton(
-                        tooltip: 'Search',
-                        onPressed: _reloadUsers,
-                        icon: const Icon(Icons.arrow_forward_rounded),
-                      ),
-                    ),
+                    hint: 'Search name or email',
+                    onSearch: _reloadUsers,
                   ),
                 ),
                 const SizedBox(width: 12),
                 SizedBox(
-                  width: 150,
+                  width: 130,
                   child: DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: _statusFilter,
                     decoration: const InputDecoration(labelText: 'Status'),
                     items: const [
@@ -496,7 +524,9 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 }
                 return LayoutBuilder(
                   builder: (context, constraints) {
-                    if (constraints.maxWidth < 760) {
+                    // Narrower than the table's columns: use cards, so no
+                    // column or action is cut off.
+                    if (constraints.maxWidth < 1060) {
                       return ListView(
                         padding: const EdgeInsets.all(16),
                         children: users
@@ -508,36 +538,47 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                             .toList(),
                       );
                     }
+                    Widget cell(String text, double width) => ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: width),
+                          child: Tooltip(
+                            message: text,
+                            child: Text(text,
+                                maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ),
+                        );
                     return SingleChildScrollView(
                       padding: const EdgeInsets.all(16),
-                      scrollDirection: Axis.horizontal,
-                      child: DataTable(
-                        columns: const [
-                          DataColumn(label: Text('Name')),
-                          DataColumn(label: Text('Email')),
-                          DataColumn(label: Text('Provider')),
-                          DataColumn(label: Text('Registered')),
-                          DataColumn(label: Text('Status')),
-                          DataColumn(label: Text('Actions')),
-                        ],
-                        rows: users.map((user) {
-                          return DataRow(
-                            cells: [
-                              DataCell(Text(user.fullName)),
-                              DataCell(Text(user.email)),
-                              DataCell(Text(_providerLabel(user.providers))),
-                              DataCell(Text(_dateLabel(user.createdAt))),
-                              DataCell(_StatusBadge(status: user.status)),
-                              DataCell(
-                                _AccountActions(
-                                  user: user,
-                                  onView: _showUserDetails,
-                                  onStatusChange: _changeAccountStatus,
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: DataTable(
+                          columnSpacing: 18,
+                          columns: const [
+                            DataColumn(label: Text('Name')),
+                            DataColumn(label: Text('Email')),
+                            DataColumn(label: Text('Provider')),
+                            DataColumn(label: Text('Registered')),
+                            DataColumn(label: Text('Status')),
+                            DataColumn(label: Text('Actions')),
+                          ],
+                          rows: users.map((user) {
+                            return DataRow(
+                              cells: [
+                                DataCell(cell(user.fullName, 170)),
+                                DataCell(cell(user.email, 235)),
+                                DataCell(cell(_providerLabel(user.providers), 130)),
+                                DataCell(Text(_dateLabel(user.createdAt))),
+                                DataCell(_StatusBadge(status: user.status)),
+                                DataCell(
+                                  _AccountActions(
+                                    user: user,
+                                    onView: _showUserDetails,
+                                    onStatusChange: _changeAccountStatus,
+                                  ),
                                 ),
-                              ),
-                            ],
-                          );
-                        }).toList(),
+                              ],
+                            );
+                          }).toList(),
+                        ),
                       ),
                     );
                   },
@@ -589,25 +630,19 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
             );
           }
           if (!snapshot.hasData) return const _LoadingPanel();
-          final query = _searchController.text.trim().toLowerCase();
-          final colleges = snapshot.requireData.where((college) {
-            if (query.isEmpty) return true;
-            return '${college.collegeName} ${college.email} ${college.fullName}'
-                .toLowerCase()
-                .contains(query);
-          }).toList();
+          final colleges = snapshot.requireData
+              .where((college) => matchesSearch(_searchController, [
+                    college.collegeName,
+                    college.email,
+                    college.fullName,
+                    college.collegeApprovalStatus,
+                  ]))
+              .toList();
 
           return ListView(
             padding: const EdgeInsets.all(22),
             children: [
-              TextField(
-                controller: _searchController,
-                onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                  hintText: 'Filter by college, contact person, or email',
-                  prefixIcon: Icon(Icons.search_rounded),
-                ),
-              ),
+              _localSearch('Search college, contact person, email or status'),
               const SizedBox(height: 14),
               if(colleges.isEmpty)const Text('No matching registrations.'),
               ...colleges.map(
@@ -639,6 +674,15 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
           }
           if (!snapshot.hasData) return const _LoadingPanel();
           final jobs = snapshot.requireData;
+          final shown = jobs
+              .where((job) => matchesSearch(_searchController, [
+                    job.jobTitle,
+                    job.companyName,
+                    job.location,
+                    job.jobType,
+                    job.jobId,
+                  ]))
+              .toList();
           if (jobs.isEmpty) {
             return const _EmptyPanel(
               message: 'The Wix candidate feed returned no jobs.',
@@ -658,7 +702,10 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              ...jobs.map(
+              _localSearch('Search job title, company, location or job ID'),
+              const SizedBox(height: 16),
+              if (shown.isEmpty) const Text('No matching jobs.'),
+              ...shown.map(
                 (job) => Card(
                   child: ListTile(
                     leading: IconButton(tooltip:'Delete from Wix',icon:const Icon(Icons.delete_outline),onPressed:()async{
@@ -732,6 +779,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
           const SizedBox(height: 24),
           const _SectionHeading(title: 'Administrator activity log'),
           const SizedBox(height: 8),
+          _localSearch('Search the activity log'),
+          const SizedBox(height: 8),
           FutureBuilder<List<AdminActivity>>(
             future: _activityFuture,
             builder: (context, snapshot) {
@@ -747,9 +796,11 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                   message: 'No administrator actions have been recorded.',
                 );
               }
-              return Column(
-                children: snapshot.requireData.map(_ActivityTile.new).toList(),
-              );
+              final shown = snapshot.requireData.where(_activityMatches);
+              if (shown.isEmpty) {
+                return const _EmptyPanel(message: 'No matching activity.');
+              }
+              return Column(children: shown.map(_ActivityTile.new).toList());
             },
           ),
           const SizedBox(height: 24),
@@ -822,24 +873,32 @@ class _AdminSidebar extends StatelessWidget {
                 ),
               ),
             ),
-            ..._AdminSection.values.map((section) {
-              final isSelected = selected == section;
-              return Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                child: ListTile(
-                  selected: isSelected,
-                  selectedTileColor: VoltareColors.maroonSoft,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
+            Expanded(
+              child: Material(
+                type: MaterialType.transparency,
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: _AdminSection.values.map((section) {
+                      final isSelected = selected == section;
+                      return Padding(
+                        padding:
+                            const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                        child: ListTile(
+                          selected: isSelected,
+                          selectedTileColor: VoltareColors.maroonSoft,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          leading: Icon(section.icon),
+                          title: Text(section.label),
+                          onTap: () => onSelect(section),
+                        ),
+                      );
+                    }).toList(),
                   ),
-                  leading: Icon(section.icon),
-                  title: Text(section.label),
-                  onTap: () => onSelect(section),
                 ),
-              );
-            }),
-            const Spacer(),
+              ),
+            ),
             const Padding(
               padding: EdgeInsets.all(16),
               child: Text(
@@ -882,12 +941,16 @@ class _AdminHeader extends StatelessWidget {
       child: Row(
         children: [
           Text(section.label, style: VoltareTheme.brandSerif(fontSize: 23)),
-          const Spacer(),
-          Text(
-            user.email,
-            style: VoltareTheme.bodySans(
-              fontSize: 12,
-              color: VoltareColors.inkSecondary,
+          const SizedBox(width: 16),
+          Expanded(
+            child: Text(
+              user.email,
+              textAlign: TextAlign.right,
+              overflow: TextOverflow.ellipsis,
+              style: VoltareTheme.bodySans(
+                fontSize: 12,
+                color: VoltareColors.inkSecondary,
+            ),
             ),
           ),
           IconButton(
@@ -926,7 +989,11 @@ class _MetricGrid extends StatelessWidget {
           physics: const NeverScrollableScrollPhysics(),
           crossAxisSpacing: 12,
           mainAxisSpacing: 12,
-          childAspectRatio: 1.8,
+          // Two label lines must fit on phone-width windows.
+          childAspectRatio: math.min(
+            1.8,
+            (constraints.maxWidth - 12 * (columns - 1)) / columns / 120,
+          ),
           children: children,
         );
       },
@@ -1038,8 +1105,8 @@ class _AccountActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 6,
+    return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         TextButton(
           onPressed: () => onView(user),
