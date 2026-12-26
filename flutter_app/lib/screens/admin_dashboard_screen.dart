@@ -618,6 +618,28 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     }
   }
 
+  void _showCollegeStudents(AdminManagedUser college) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(college.collegeName),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: PortalPanel('admin/colleges/${college.id}/students',
+                college: college.id),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _collegeContent() {
     return _page(
       FutureBuilder<List<AdminManagedUser>>(
@@ -646,13 +668,23 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               const SizedBox(height: 14),
               if(colleges.isEmpty)const Text('No matching registrations.'),
               ...colleges.map(
-                (college) => Column(children:[
-                  _CollegeCard(college:college,onSetApproval:_setCollegeApproval),
-                  if(college.collegeApprovalStatus=='pending')TextButton(
-                    onPressed:()=>_approveOfficer(college,snapshot.requireData),
-                    child:const Text('Approve as additional placement officer')),
-                  if(college.collegeApprovalStatus=='approved')TextButton(onPressed:()=>showDialog(context:context,builder:(ctx)=>AlertDialog(actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text("Close"))],title:Text(college.collegeName),content:SizedBox(width:520,child:SingleChildScrollView(child:PortalPanel('admin/colleges/${college.id}/students',college:college.id))))),child:const Text('View students')),
-                ]),
+                (college) => _CollegeCard(
+                  college: college,
+                  onSetApproval: _setCollegeApproval,
+                  extraAction: switch (college.collegeApprovalStatus) {
+                    'pending' => TextButton(
+                        onPressed: () =>
+                            _approveOfficer(college, snapshot.requireData),
+                        child:
+                            const Text('Approve as additional placement officer'),
+                      ),
+                    'approved' => TextButton(
+                        onPressed: () => _showCollegeStudents(college),
+                        child: const Text('View students'),
+                      ),
+                    _ => null,
+                  },
+                ),
               ),
             ],
           );
@@ -1124,10 +1156,15 @@ class _AccountActions extends StatelessWidget {
 }
 
 class _CollegeCard extends StatelessWidget {
-  const _CollegeCard({required this.college, required this.onSetApproval});
+  const _CollegeCard({
+    required this.college,
+    required this.onSetApproval,
+    this.extraAction,
+  });
 
   final AdminManagedUser college;
   final Future<void> Function(AdminManagedUser, String) onSetApproval;
+  final Widget? extraAction;
 
   @override
   Widget build(BuildContext context) {
@@ -1185,6 +1222,7 @@ class _CollegeCard extends StatelessWidget {
                   ),
                   child: const Text('Reject'),
                 ),
+                if (extraAction != null) extraAction!,
               ],
             ),
           ],

@@ -104,6 +104,17 @@ void main() {
     });
   }
 
+  testWidgets('each college\'s actions sit inside its own card', (tester) async {
+    await open(tester, const Size(1366, 1000));
+    await go(tester, 'College Approvals');
+    for (final name in ['College 0', 'College 2']) {
+      final card = find.ancestor(of: find.text(name), matching: find.byType(Card));
+      for (final action in ['Approve', 'Reject', 'Approve as additional placement officer']) {
+        expect(find.descendant(of: card, matching: find.text(action)), findsOneWidget, reason: '$name: $action');
+      }
+    }
+  });
+
   testWidgets('every page has a working search that starts empty', (tester) async {
     final api = await open(tester, const Size(1366, 1400));
 

@@ -117,10 +117,12 @@ class _PortalState extends ConsumerState<PortalPanel> {
         TextField(
             controller: title,
             decoration: const InputDecoration(labelText: 'Title')),
+        const SizedBox(height: 12),
         TextField(
             controller: body,
             maxLines: 5,
-            decoration: const InputDecoration(labelText: 'Article')),
+            decoration: const InputDecoration(labelText: 'Article', alignLabelWithHint: true)),
+        const SizedBox(height: 12),
         FilledButton(
             onPressed: busy
                 ? null
