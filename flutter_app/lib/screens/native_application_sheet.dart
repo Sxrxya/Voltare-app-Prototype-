@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -10,6 +11,8 @@ import '../core/config/app_config.dart';
 import '../core/theme/voltare_theme.dart';
 import '../models/voltare_models.dart';
 import '../providers/voltare_providers.dart';
+import '../services/dio_client.dart';
+import '../widgets/voltare_loading.dart';
 
 class NativeApplicationSheet extends ConsumerStatefulWidget {
   const NativeApplicationSheet({super.key, required this.job, required this.user});
@@ -23,6 +26,7 @@ class NativeApplicationSheet extends ConsumerStatefulWidget {
 
 class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet> {
   final _form = GlobalKey<FormState>();
+  final _scroll = ScrollController();
   final _preferences = List<String?>.filled(3, null);
   late final _name = TextEditingController(text: widget.user.fullName);
   late final _phone = TextEditingController(text: widget.user.phone);
@@ -33,10 +37,15 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
   String? _recommended;
   String? _mapping;
   String? _error;
+  /// Heads [_error] when a submission, rather than a form check, went wrong.
+  String? _failureTitle;
   String? _submissionId;
   String? _lastPayload;
   bool _loading = true;
+  /// Stays true after success: the sheet is closing and takes no more input.
   bool _submitting = false;
+  bool _submitted = false;
+  bool _closed = false;
   bool _accepted = false;
   bool _verificationRequired = false;
   PlatformFile? _resume;
@@ -53,6 +62,7 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
     for (final controller in [_name, _phone, _college, _registration, _degree]) {
       controller.dispose();
     }
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -60,6 +70,7 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
     setState(() {
       _loading = true;
       _error = null;
+      _failureTitle = null;
     });
     try {
       final data = AppConfig.demoMode
@@ -139,12 +150,16 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
     if (!mounted || result == null) return;
     final file = result.files.single;
     if (file.bytes == null || file.size == 0 || file.size > 5 * 1024 * 1024) {
-      setState(() => _error = 'Choose a PDF resume of 5 MB or less.');
+      setState(() {
+        _failureTitle = null;
+        _error = 'Choose a PDF resume of 5 MB or less.';
+      });
       return;
     }
     setState(() {
       _resume = file;
       _error = null;
+      _failureTitle = null;
     });
   }
 
@@ -157,16 +172,45 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
     return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
   }
 
+  /// Scrolls to the progress, error or success shown below the form.
+  void _revealOutcome() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final end = _scroll.position.maxScrollExtent;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _scroll.jumpTo(end);
+      } else {
+        _scroll.animateTo(
+          end,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  void _closeAfterSuccess() {
+    if (_closed || !mounted) return;
+    _closed = true;
+    Navigator.of(context).pop(true);
+  }
+
   Future<void> _submit() async {
-    if (!_form.currentState!.validate()) return;
+    if (_submitting || !_form.currentState!.validate()) return;
     if (!_accepted || !_hasResume) {
-      setState(() => _error = 'Attach a resume and confirm the disclaimer.');
+      setState(() {
+        _failureTitle = null;
+        _error = 'Attach a resume and confirm the disclaimer.';
+      });
       return;
     }
     setState(() {
       _submitting = true;
       _error = null;
+      _failureTitle = null;
     });
+    _revealOutcome();
+    const notSubmitted = 'Your application could not be submitted';
     try {
       final notifier = ref.read(voltareDataProvider.notifier);
       if (AppConfig.demoMode) {
@@ -197,19 +241,25 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
         }
         final response = await ref.read(dioClientProvider).raw.post<Map<String, dynamic>>(
           '/api/applications', data: {...body, 'submissionId': _submissionId},
-          options: Options(receiveTimeout: const Duration(minutes: 3)),
+          options: VoltareDioClient.inlineErrors(receiveTimeout: const Duration(minutes: 3)),
         );
         final results = (response.data?['results'] as List? ?? const []).whereType<Map<String, dynamic>>();
-        // Show confirmed rows at once, then reload the full history.
+        // Show confirmed rows at once, then reload the full history without
+        // holding back the result.
         notifier.addApplications(results
             .where((item) => item['status'] == 'submitted')
             .map((item) => item['application'])
             .whereType<Map<String, dynamic>>()
             .map(ApplicationRecord.fromJson));
-        await notifier.refreshAll();
+        unawaited(notifier.refreshAll());
         if (results.isEmpty || results.any((item) => item['status'] != 'submitted')) {
           if (!mounted) return;
           setState(() {
+            _failureTitle = results.any((item) => item['status'] == 'submitted')
+                ? 'Some roles were not submitted'
+                : results.any((item) => item['status'] == 'pending_review')
+                    ? 'Your application is not confirmed yet'
+                    : notSubmitted;
             _error = results.map((item) {
               final state = switch (item['status']) {
                 'submitted' => 'submitted',
@@ -225,11 +275,12 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
           return;
         }
       }
-      if (mounted) Navigator.of(context).pop(true);
+      if (mounted) setState(() => _submitted = true);
     } on DioException catch (error) {
       if (!mounted) return;
       final data = error.response?.data;
       setState(() {
+        _failureTitle = notSubmitted;
         _verificationRequired = data is Map && data['error'] == 'EMAIL_VERIFICATION_REQUIRED';
         _error = data is Map && data['message'] is String
             ? data['message'] as String
@@ -238,9 +289,17 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
                 : 'The submission could not be confirmed. Submit again to check it. You will not be entered twice.';
       });
     } catch (_) {
-      if (mounted) setState(() => _error = 'The submission could not be confirmed. Please retry.');
+      if (mounted) {
+        setState(() {
+          _failureTitle = notSubmitted;
+          _error = 'The submission could not be confirmed. Please retry.';
+        });
+      }
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      if (mounted) {
+        if (!_submitted) setState(() => _submitting = false);
+        _revealOutcome();
+      }
     }
   }
 
@@ -401,7 +460,8 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
   @override
   Widget build(BuildContext context) {
     final resumeName = _resume?.name ?? widget.user.resumeName ?? _recordResume?['name']?.toString();
-    return Container(
+    final submit = _loading || _submitting || _roles.isEmpty || _mapping != 'matched' ? null : _submit;
+    final sheet = Container(
       decoration: const BoxDecoration(
         color: VoltareColors.cream,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -413,6 +473,7 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
         24 + MediaQuery.of(context).viewInsets.bottom,
       ),
       child: SingleChildScrollView(
+        controller: _scroll,
         child: Form(
           key: _form,
           child: Column(
@@ -592,13 +653,43 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
                     color: VoltareColors.maroonSoft,
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Text(
-                    _error!,
-                    style: VoltareTheme.bodySans(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: VoltareColors.danger,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Semantics(
+                        liveRegion: true,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (_failureTitle != null) ...[
+                              Text(
+                                _failureTitle!,
+                                style: VoltareTheme.bodySans(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: VoltareColors.danger,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                            ],
+                            Text(
+                              _error!,
+                              style: VoltareTheme.bodySans(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: VoltareColors.danger,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (_failureTitle != null)
+                        TextButton.icon(
+                          onPressed: submit,
+                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                          label: const Text('Retry'),
+                        ),
+                    ],
                   ),
                 ),
               if (_verificationRequired)
@@ -609,25 +700,45 @@ class _NativeApplicationSheetState extends ConsumerState<NativeApplicationSheet>
                           final message = await ref
                               .read(authProvider.notifier)
                               .sendCandidateVerification();
-                          if (mounted) setState(() => _error = message);
+                          if (mounted) {
+                            setState(() {
+                              _failureTitle = null;
+                              _error = message;
+                            });
+                          }
                         },
                   child: const Text('Send verification email'),
                 ),
-              ElevatedButton(
-                onPressed: _loading || _submitting || _roles.isEmpty || _mapping!='matched' ? null : _submit,
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 15),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+              if (_submitted)
+                ApplicationSubmissionSuccess(onShown: _closeAfterSuccess)
+              else if (_submitting)
+                const ApplicationSubmissionProgress()
+              else
+                ElevatedButton(
+                  onPressed: submit,
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 15),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
                   ),
+                  child: const Text('Submit Application'),
                 ),
-                child: Text(
-                  _submitting ? 'Submitting Application…' : 'Submit Application',
-                ),
-              ),
             ],
           ),
         ),
+      ),
+    );
+    // Closing mid-request would hide the outcome and invite a second attempt.
+    // The sheet's own drag-to-close ignores PopScope, so absorb that too.
+    return PopScope(
+      canPop: !_submitting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _submitted) _closeAfterSuccess();
+      },
+      child: GestureDetector(
+        onVerticalDragUpdate: _submitting ? (_) {} : null,
+        child: sheet,
       ),
     );
   }

@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
+import '../core/theme/voltare_theme.dart';
 import '../providers/voltare_providers.dart';
+import '../widgets/voltare_logo.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
@@ -15,6 +17,10 @@ class SplashScreen extends ConsumerStatefulWidget {
 class _SplashScreenState extends ConsumerState<SplashScreen> {
   static const String _splashVideoAsset = 'assets/video/voltare_splash.mp4';
 
+  /// Longest wait for the video to start, and for it to end once it is due.
+  static const _startLimit = Duration(seconds: 5);
+  static const _overrunLimit = Duration(seconds: 3);
+
   VideoPlayerController? _videoController;
   bool _videoReady = false;
   bool _completed = false;
@@ -24,6 +30,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   void initState() {
     super.initState();
     _enterImmersiveMode();
+    _finishAfter(_startLimit);
     _initVideo();
   }
 
@@ -46,6 +53,11 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
     }
   }
 
+  void _finishAfter(Duration delay) {
+    _fallbackTimer?.cancel();
+    _fallbackTimer = Timer(delay, _finishSplash);
+  }
+
   Future<void> _initVideo() async {
     final controller = VideoPlayerController.asset(_splashVideoAsset);
     _videoController = controller;
@@ -54,20 +66,25 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
       if (!mounted || _completed) return;
       await controller.setLooping(false);
       await controller.setVolume(0.0);
+      if (!mounted || _completed) return;
       controller.addListener(_onVideoTick);
       setState(() => _videoReady = true);
+      _finishAfter(controller.value.duration + _overrunLimit);
       await controller.play();
     } catch (_) {
       if (!mounted || _completed) return;
-      _fallbackTimer = Timer(const Duration(milliseconds: 50), _finishSplash);
+      _finishAfter(const Duration(milliseconds: 50));
     }
   }
 
   void _onVideoTick() {
     final controller = _videoController;
-    if (controller == null || _completed || !controller.value.isInitialized) {
+    if (controller == null || _completed) return;
+    if (controller.value.hasError) {
+      _finishSplash();
       return;
     }
+    if (!controller.value.isInitialized) return;
     final duration = controller.value.duration;
     final position = controller.value.position;
     if (duration > Duration.zero &&
@@ -122,7 +139,43 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
                   ),
                 ),
               )
-            : const SizedBox.expand(),
+            : const _SplashBrand(),
+      ),
+    );
+  }
+}
+
+/// Shown until the first video frame is ready.
+class _SplashBrand extends StatelessWidget {
+  const _SplashBrand();
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox.expand(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        // Shrinks to fit at large system text sizes.
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ExcludeSemantics(
+                child: VoltareSymbol(height: 116, color: Colors.white),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'VOLTARE',
+                style: VoltareTheme.brandSerif(
+                  fontSize: 40,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                  letterSpacing: 5,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

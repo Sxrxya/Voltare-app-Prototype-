@@ -295,7 +295,14 @@ void main() {
       await _advance(tester);
       expect(find.byType(NativeApplicationSheet), findsOneWidget);
 
+      const confirmation = 'Application submitted. Good luck!';
+      expect(find.text(confirmation), findsNothing);
       backend.submissions.single.complete('submitted');
+      await _advance(tester);
+      expect(find.text(confirmation).hitTestable(), findsOneWidget);
+      expect(find.byType(VoltareProgressBar), findsNothing);
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(find.text(confirmation), findsOneWidget);
       // Settling proves the progress animation has stopped.
       await tester.pumpAndSettle();
       expect(find.text('Application Submitted!'), findsOneWidget);
@@ -353,7 +360,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
           find.text('Your application could not be submitted'), findsOneWidget);
-      expect(find.text('Role 1: no longer available'), findsOneWidget);
+      expect(find.text('Analyst: no longer accepting applications'), findsOneWidget);
       expect(find.text('Application Submitted!'), findsNothing);
     }, skip: AppConfig.demoMode);
 
@@ -366,9 +373,31 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(VoltareProgressBar), findsOneWidget);
       backend.submissions.single.complete('submitted');
+      // Reduced motion must not shorten the confirmation.
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1500));
+      expect(
+        find.text('Application submitted. Good luck!').hitTestable(),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
       await tester.pumpAndSettle();
       expect(find.text('Good Luck!'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('back during the confirmation closes only the sheet',
+        (tester) async {
+      await openFilledForm(tester);
+      await tester.tap(find.text('Submit Application'));
+      await _advance(tester);
+      backend.submissions.single.complete('submitted');
+      await _advance(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(NativeApplicationSheet), findsNothing);
+      expect(find.text('Application Submitted!'), findsOneWidget);
     });
   });
 
