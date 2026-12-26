@@ -11,8 +11,53 @@
   <meta name="theme-color" content="#74182A">
   <title>VOLTARE — Talent, Elevated</title>
   <link rel="manifest" href="manifest.json">
+  <link rel="preload" href="assets/assets/images/voltare_symbol.png" as="image">
+  <link rel="preload" href="assets/assets/fonts/CormorantGaramond-Bold.ttf" as="font" type="font/ttf" crossorigin>
+  <style>
+    /* The opening frame of SplashScreen (lib/screens/splash_screen.dart), shown
+       while Flutter loads. Keep it matching _SplashBrand. */
+    @font-face {
+      font-family: 'Voltare Splash';
+      src: url('assets/assets/fonts/CormorantGaramond-Bold.ttf') format('truetype');
+      font-weight: 700;
+      font-display: block;
+    }
+    body { margin: 0; background-color: #65111B; }
+    #splash {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background-color: #65111B;
+      color: #FFFFFF;
+      font: 700 40px 'Voltare Splash', serif;
+      letter-spacing: 5px;
+      pointer-events: none;
+    }
+  </style>
 </head>
-<body style="background-color: #F8F4F0; margin: 0;">
+<body>
+  <div id="splash">
+    <img src="assets/assets/images/voltare_symbol.png" alt="" height="116">
+    <span>VOLTARE</span>
+  </div>
+  <script>
+    // Flutter's first frame precedes its images and fonts, so stay until the
+    // splash video is moving or the app has left /splash.
+    window.addEventListener('flutter-first-frame', function () {
+      var timer = setInterval(function () {
+        var video = document.querySelector('video');
+        if (location.hash.startsWith('#/splash') &&
+            !(video && video.currentTime > 0)) return;
+        clearInterval(timer);
+        document.getElementById('splash').remove();
+      }, 50);
+    }, { once: true });
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

@@ -236,6 +236,90 @@ class ApplicationSubmissionProgress extends StatelessWidget {
   }
 }
 
+/// Confirms an accepted application, then calls [onShown] once the message has
+/// been up long enough to read.
+class ApplicationSubmissionSuccess extends StatefulWidget {
+  const ApplicationSubmissionSuccess({super.key, required this.onShown});
+
+  final VoidCallback onShown;
+
+  @override
+  State<ApplicationSubmissionSuccess> createState() =>
+      _ApplicationSubmissionSuccessState();
+}
+
+class _ApplicationSubmissionSuccessState
+    extends State<ApplicationSubmissionSuccess>
+    with SingleTickerProviderStateMixin {
+  // Also times the message, so it must not be cut short by reduced motion.
+  late final _shown = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2000),
+    animationBehavior: AnimationBehavior.preserve,
+  );
+  late final _scale = Tween<double>(begin: 0.6, end: 1).animate(
+    CurvedAnimation(
+      parent: _shown,
+      curve: const Interval(0, 0.2, curve: Curves.easeOutBack),
+    ),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _shown
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.completed) widget.onShown();
+      })
+      ..forward();
+  }
+
+  @override
+  void dispose() {
+    _shown.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const icon = Icon(
+      Icons.check_circle_rounded,
+      size: 32,
+      color: VoltareColors.burgundy,
+    );
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: VoltareColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (MediaQuery.disableAnimationsOf(context))
+            icon
+          else
+            ScaleTransition(scale: _scale, child: icon),
+          const SizedBox(height: 8),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              'Application submitted. Good luck!',
+              textAlign: TextAlign.center,
+              style: VoltareTheme.bodySans(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: VoltareColors.burgundy,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Replaces the job list when it could not be loaded and nothing is cached.
 class JobsLoadErrorCard extends ConsumerWidget {
   const JobsLoadErrorCard({super.key});

@@ -14,6 +14,8 @@ import 'package:voltare_app/providers/voltare_providers.dart';
 import 'package:voltare_app/screens/splash_screen.dart';
 import 'package:voltare_app/widgets/voltare_error_view.dart';
 
+import 'support/fake_video_player.dart';
+
 void main() {
   setUpAll(() {
     GoogleFonts.config.allowRuntimeFetching = false;
@@ -21,6 +23,7 @@ void main() {
   });
 
   setUp(() async {
+    FakeVideoPlayer.installFailing();
     SharedPreferences.setMockInitialValues({});
     if (AppConfig.demoMode) {
       await DemoDatabase.instance.resetToSeed();
