@@ -1,6 +1,6 @@
 const express = require('express');
 const { z } = require('zod');
-const { requireFirebaseAuth, requireAdmin, requirePermission, requireBrowserOrigin, getFirebaseAdmin } = require('../middleware/auth');
+const { requireFirebaseAuth, requireAdmin, requireAdminOrRecruiter, requirePermission, requireBrowserOrigin, getFirebaseAdmin } = require('../middleware/auth');
 const { writeActivity } = require('../services/adminStore');
 const { getRecord, queryRecords, updateRecord } = require('../services/teable/teableService');
 const { findAccountByFirebaseUid, updateAccount } = require('../services/teableClient');
@@ -9,15 +9,19 @@ const { readAttachment } = require('../services/recruitmentFiles');
 const { documentKey, workflowError } = require('../services/operationGuard');
 const {
   table, roleField, candidateField, appField, fieldIds, linkIds, loadRoles,
-  mapPrimary, toRole, applicationResponse, getCandidateApplications, getCandidateReport,
+  mapPrimary, toRole, assignedTo, assignedApplications, verifiedEmail, applicationResponse, getCandidateApplications, getCandidateReport,
 } = require('../services/recruitment');
 const { publishNotification } = require('../services/recruitmentNotifications');
 
 const router = express.Router();
 const adminOnly = [requireFirebaseAuth, requireAdmin, requireBrowserOrigin];
+const recruiterWith = (permission) => [requireFirebaseAuth, requireAdminOrRecruiter, requirePermission(permission)];
+const PAGE = 25;
 const stages = ['Screening', 'Round 1', 'Round 2'];
 const recordId = z.string().regex(/^rec[a-zA-Z0-9]{10,30}$/);
 const stageSchema = z.object({ stage: z.enum(stages) }).strict();
+const recruiterStageSchema = z.object({ stage: z.enum(stages), previous: z.string() }).strict();
+const pageSchema = z.object({ offset: z.coerce.number().int().min(0).default(0) });
 // Teable's own options for each decision column; null clears a decision.
 const decisions = {
   screening: { field: appField.decision, options: ['Selected', 'BackUp', 'Rejected'] },
@@ -63,17 +67,9 @@ router.patch('/admin/roles/:id/status', ...adminOnly, handle(async (req, res) =>
   return res.json({ role: { ...role, status } });
 }));
 
-router.get('/admin/applications', ...adminOnly, handle(async (req, res) => {
-  const query = z.object({ offset: z.coerce.number().int().min(0).default(0) }).parse(req.query);
-  const [{ records }, roles] = await Promise.all([
-    // Teable returns the oldest rows first by default, which hid new applications
-    // hundreds of pages deep. The auto number follows the order of submission.
-    queryRecords(table.applications, { ...fieldIds, take: 25, skip: query.offset, forceRefresh: true,
-      orderBy: [{ fieldId: appField.number, order: 'desc' }] }),
-    loadRoles({ openOnly: false, refresh:false }),
-  ]);
+function listItems(records, roles) {
   const byId = new Map(roles.map((role) => [role.id, role]));
-  return res.json({ items: records.map((row) => {
+  return records.map((row) => {
     const role = byId.get(linkIds(row.fields[appField.role])[0]);
     return {
       ...applicationResponse(row, role),
@@ -81,14 +77,24 @@ router.get('/admin/applications', ...adminOnly, handle(async (req, res) => {
       candidateName: row.fields.fldL93o9Us7adQ6stsX || row.fields[appField.candidate]?.title || '',
       candidateEmail: row.fields.fldw3QYV88RTG7Ddl3k || '',
     };
-  }), nextOffset: records.length === 25 ? query.offset + 25 : null, stages,
+  });
+}
+
+router.get('/admin/applications', ...adminOnly, handle(async (req, res) => {
+  const query = pageSchema.parse(req.query);
+  const [{ records }, roles] = await Promise.all([
+    // Teable returns the oldest rows first by default, which hid new applications
+    // hundreds of pages deep. The auto number follows the order of submission.
+    queryRecords(table.applications, { ...fieldIds, take: PAGE, skip: query.offset, forceRefresh: true,
+      orderBy: [{ fieldId: appField.number, order: 'desc' }] }),
+    loadRoles({ openOnly: false, refresh:false }),
+  ]);
+  return res.json({ items: listItems(records, roles), nextOffset: records.length === PAGE ? query.offset + PAGE : null, stages,
     decisions: Object.fromEntries(Object.entries(decisions).map(([round, { options }]) => [round, options])) });
 }));
 
-router.patch('/admin/applications/:id/stage', ...adminOnly, handle(async (req, res) => {
-  const id = recordId.parse(req.params.id);
-  const { stage } = stageSchema.parse(req.body);
-  const app = await getRecord(table.applications, id, fieldIds);
+async function saveStage(req, res, app, stage) {
+  const { id } = app;
   await require('../services/recruitment').validateLinks(app);
   if (stage === app.fields[appField.stage]) return res.json({ stage, changed: false });
   const updated = await updateRecord(table.applications, id, { [appField.stage]: stage }, {
@@ -103,6 +109,37 @@ router.patch('/admin/applications/:id/stage', ...adminOnly, handle(async (req, r
       body: 'Your application is now at ' + stage + '.', type: 'APPLICATION_STAGE' });
   }
   return res.json({ stage: updated.fields[appField.stage], changed: true });
+}
+
+router.patch('/admin/applications/:id/stage', ...adminOnly, handle(async (req, res) => {
+  const id = recordId.parse(req.params.id);
+  const { stage } = stageSchema.parse(req.body);
+  return saveStage(req, res, await getRecord(table.applications, id, fieldIds), stage);
+}));
+
+// Recruiters work only with applications Teable assigns to their verified email.
+router.get('/recruiter/applications', ...recruiterWith('applications.read.assigned'), handle(async (req, res) => {
+  const { offset } = pageSchema.parse(req.query);
+  const email = verifiedEmail(req.user);
+  const [records, roles] = await Promise.all([
+    assignedApplications(email, { take: PAGE, skip: offset }), loadRoles({ openOnly: false }),
+  ]);
+  return res.json({ items: listItems(records.filter((row) => assignedTo(row, email)), roles),
+    nextOffset: records.length === PAGE ? offset + PAGE : null, stages });
+}));
+
+router.patch('/recruiter/applications/:id/stage', ...recruiterWith('applications.update.stage'), handle(async (req, res) => {
+  const id = recordId.parse(req.params.id);
+  const { stage, previous } = recruiterStageSchema.parse(req.body);
+  const app = await getRecord(table.applications, id, fieldIds);
+  if (!assignedTo(app, verifiedEmail(req.user))) {
+    throw workflowError(403, 'NOT_ASSIGNED', 'This application is not assigned to you.');
+  }
+  const current = app.fields[appField.stage] || '';
+  if (current !== stage && current !== previous) {
+    throw workflowError(409, 'STAGE_CHANGED', 'The stage was changed by someone else. Refresh and try again.');
+  }
+  return saveStage(req, res, app, stage);
 }));
 
 router.patch('/admin/applications/:id/decision', ...adminOnly, handle(async (req, res) => {

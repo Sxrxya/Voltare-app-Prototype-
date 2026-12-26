@@ -84,7 +84,8 @@ class FakeTeable {
       const t = this.table(tableId); const f = t.byId.get(item.fieldId);
       if (!f) throw httpError(400);
       let v = this.value(t, row, f);
-      if (v && typeof v === 'object' && !Array.isArray(v)) v = v.title;
+      // People are matched by user ID only, as verified against the live API.
+      if (v && typeof v === 'object' && !Array.isArray(v)) v = f.type === 'user' ? v.id : v.title;
       const s = v == null ? '' : String(v);
       if (item.operator === 'is') return f.type === 'checkbox' ? !!v === !!item.value : s === String(item.value);
       if (item.operator === 'contains') return s.toLowerCase().includes(String(item.value).toLowerCase());
@@ -108,6 +109,10 @@ class FakeTeable {
   }
   async handle(method, url, body) {
     const u = new URL(url); const parts = u.pathname.replace(/^\/api\//, '').split('/');
+    if (parts[0] === 'base' && parts[2] === 'collaborators' && parts[3] === 'users') {
+      const q = (u.searchParams.get('search') || '').toLowerCase();
+      return { users: (this.people || []).filter((p) => p.email.toLowerCase().includes(q)), total: 0 };
+    }
     if (parts[0] !== 'table') throw httpError(404);
     const t = this.table(parts[1]);
     if (method === 'GET' && parts.length === 3) {

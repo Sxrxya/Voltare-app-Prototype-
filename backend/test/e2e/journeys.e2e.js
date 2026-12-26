@@ -609,6 +609,60 @@ test('status flow: candidate applies, admin decides, Teable stores it and the ca
   assert.equal(JSON.stringify([...teable.table(T.apps).rows.values()].filter((r) => !ids.includes(r.id))), history);
 });
 
+test('recruiter: sees only assigned applications and moves their stage', async () => {
+  const [mine, other, plain] = ['Asha.R@voltare-e2e.test', 'asha.r@voltare-e2e.test.other', 'ben@voltare-e2e.test'];
+  teable.people = [{ id: 'usrOther', email: other, name: 'Other' }, { id: 'usrAsha', email: mine, name: 'Asha' }];
+  const person = (p) => ({ id: p.id, email: p.email, title: p.name });
+  const recruiter = mine.toLowerCase();
+  const uid = await emulatorUser(recruiter, { mfa: true }); await admin.auth().setCustomUserClaims(uid, { role: 'recruiter' });
+  const withRole = async (email, id, mfa) => { // Same unsigned emulator token as the admin, with the recruiter claim.
+    await refreshToken(id, email, { mfa: true });
+    const [h, p] = tokens[email].split('.'); const c = JSON.parse(Buffer.from(p, 'base64url'));
+    c.role = 'recruiter'; if (!mfa) delete c.firebase.sign_in_second_factor;
+    tokens[email] = h + '.' + Buffer.from(JSON.stringify(c)).toString('base64url') + '.';
+  };
+  await withRole(recruiter, uid, true);
+  const seed = (extra) => teable.seed(T.apps, { fldl9TO1q70bMSV2o8k: [webCandidate], fldTHGnf7WgoimKznDD: [roleOpen], ...extra });
+  const [asha, someone] = [teable.people[1], teable.people[0]].map(person);
+  const theirs = seed({ fldQZWT9T54ue2Sc5o2: someone, fldA1oorJmXejYa10gK: 'Screening' });
+  const unassigned = seed({});
+  const first = seed({ fldQZWT9T54ue2Sc5o2: asha }); // never given a stage, like most live rows
+  const second = seed({ fldMz1eu7F0UKRy7zxD: asha, fldA1oorJmXejYa10gK: 'Screening', fld6pZElN5DgoTIWAM6: 'Selected' });
+  const seeded = [theirs, unassigned, first, second];
+
+  const list = await api(recruiter, 'GET', '/recruiter/applications');
+  assert.equal(list.status, 200, JSON.stringify(list.body));
+  assert.deepEqual(list.body.items.map((a) => a.applicationId), [second, first], 'assigned only, newest first');
+  assert.deepEqual(list.body.stages, ['Screening', 'Round 1', 'Round 2']);
+  assert.equal(list.body.items[1].stage, '');
+
+  const move = (id, stage, previous, who = recruiter) => api(who, 'PATCH', '/recruiter/applications/' + id + '/stage', { stage, previous });
+  const before = teable.writes.length;
+  assert.equal((await move(theirs, 'Round 1', 'Screening')).body.error, 'NOT_ASSIGNED');
+  assert.equal((await move(unassigned, 'Round 1', '')).body.error, 'NOT_ASSIGNED');
+  assert.equal((await move(second, 'Round 2', 'Round 1')).body.error, 'STAGE_CHANGED');
+  assert.equal((await move(second, 'Interview Scheduled', 'Screening')).status, 400);
+  assert.equal((await move(second, 'Round 1', 'Screening', 'web.candidate@example.com')).status, 403);
+  assert.equal((await api('web.candidate@example.com', 'GET', '/recruiter/applications')).status, 403);
+  assert.equal((await api(recruiter, 'GET', '/admin/applications')).status, 403, 'the full list stays with admins');
+  assert.equal((await api(recruiter, 'PATCH', '/admin/applications/' + second + '/decision', { round: 'screening', result: 'Rejected', previous: 'Selected' })).status, 403);
+  assert.equal(teable.writes.length, before);
+
+  const moved = await move(second, 'Round 1', 'Screening');
+  assert.equal(moved.status, 200, JSON.stringify(moved.body));
+  assert.equal((await move(first, 'Screening', '')).status, 200);
+  assert.deepEqual(teable.writes.slice(before).map((w) => [w.id, w.keys]), [[second, ['fldA1oorJmXejYa10gK']], [first, ['fldA1oorJmXejYa10gK']]]);
+  assert.equal(fields(T.apps, second).fldA1oorJmXejYa10gK, 'Round 1');
+  const seen = (await api('web.candidate@example.com', 'GET', '/applications')).body.applications.find((a) => a.applicationId === second);
+  assert.equal(seen.stage, 'Round 1'); assert.equal(seen.applicationStatus, 'Shortlisted');
+
+  await withRole(recruiter, uid, false);
+  assert.equal((await api(recruiter, 'GET', '/recruiter/applications')).body.error, 'MFA_REQUIRED');
+  const benId = await emulatorUser(plain, { mfa: true }); await withRole(plain, benId, true);
+  assert.deepEqual((await api(plain, 'GET', '/recruiter/applications')).body.items, [], 'not a Teable collaborator');
+  for (const id of seeded) teable.table(T.apps).rows.delete(id);
+});
+
 test('security: no request left the machine and no forbidden Teable writes happened', () => {
   assert.deepEqual(guard.external, []);
   const vciWrites = teable.writes.filter((w) => w.table === 'VCI_Report');

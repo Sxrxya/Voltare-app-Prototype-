@@ -1,6 +1,7 @@
 const { config } = require('../config/env');
 const { getFirebaseAdmin } = require('../middleware/auth');
 const { queryRecords, fetchAllRecords, getRecord, createRecords } = require('./teable/teableService');
+const { teableRequest } = require('./teable/teableHttp');
 const { queryAllJobs } = require('./wixClient');
 const { documentKey, guardedCreate, workflowError } = require('./operationGuard');
 
@@ -25,6 +26,9 @@ const appField = {
   decision: 'fld6pZElN5DgoTIWAM6', round1: 'fldGyNBNbOqC7ZIts9c', round2: 'fldBj2gdroUrvYLrAza',
   resume: 'fldgso6B4Bau7OkCgV0', websiteSubmission: 'fldIGbv3FHzl7JDFeAY', number: 'fldmK1cj5kNZN0XuzaE',
 };
+// Teable users responsible for an application: Assigned To Screen, both
+// interviewers and the interviewer lead.
+const assigneeFields = ['flde5IBtZLaeLfvj3db', 'fldQZWT9T54ue2Sc5o2', 'fldkJkOoBSLtfF5ErOG', 'fldMz1eu7F0UKRy7zxD'];
 
 const exact = (fieldId, value) => ({ conjunction: 'and', filterSet: [{ fieldId, operator: 'is', value }] });
 const fieldIds = { fieldKeyType: 'id' };
@@ -189,6 +193,21 @@ async function getCandidateApplications(candidate) {
   return rows;
 }
 
+const assignedTo = (row, email) => assigneeFields.some((id) =>
+  [row.fields[id]].flat().some((person) => normalizeEmail(person?.email) === email));
+
+/** Teable filters people by user ID, so the verified email is resolved first. */
+async function assignedApplications(email, { take, skip }) {
+  const { users = [] } = await teableRequest('/base/' + encodeURIComponent(config.teableApplicationsBaseId || 'bsesUY9Q271AsPSQxd9') +
+    '/collaborators/users?take=100&search=' + encodeURIComponent(email));
+  const person = users.find((item) => normalizeEmail(item.email) === email);
+  if (!person) return [];
+  const { records } = await queryRecords(table.applications, { ...fieldIds, take, skip, forceRefresh: true,
+    filter: { conjunction: 'or', filterSet: assigneeFields.map((fieldId) => ({ fieldId, operator: 'is', value: person.id })) },
+    orderBy: [{ fieldId: appField.number, order: 'desc' }] });
+  return records;
+}
+
 // "BackUp" is recruitment's own shortlist wording; candidates read it as pending.
 const publicResult = (value) => (value === 'BackUp' ? 'Under Review' : value || '');
 
@@ -238,5 +257,5 @@ async function getCandidateReport(candidate, keyType = 'name', releasedId = null
 module.exports = {
   table, roleField, candidateField, appField, fieldIds, exact, linkIds, verifiedEmail, rowsByEmail, normalizeEmail, sameOwner, canonicalCandidate,
   resolveCandidate, validateLinks, toRole, loadRoles, mapPrimary, roleSelection, getCandidateApplications,
-  applicationResponse, publicResult, getCandidateReport,
+  assignedTo, assignedApplications, applicationResponse, publicResult, getCandidateReport,
 };

@@ -1,12 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../core/config/app_config.dart';
 import '../core/theme/voltare_theme.dart';
 import '../models/voltare_models.dart';
 import '../providers/voltare_providers.dart';
 import '../widgets/job_editor_sheet.dart';
 import '../widgets/voltare_shell_scaffold.dart';
 import '../widgets/voltare_ui.dart';
+import 'recruiter_applications.dart';
 
 class RecruiterShell extends ConsumerStatefulWidget {
   const RecruiterShell({super.key});
@@ -18,6 +20,7 @@ class RecruiterShell extends ConsumerStatefulWidget {
 class _RecruiterShellState extends ConsumerState<RecruiterShell> {
   int _tabIndex = 0;
   String _appStageFilter = 'All';
+  final _assigned = GlobalKey<RecruiterApplicationsState>();
 
   Future<void> _openCreateDriveModal(List<CollegeOrgRecord> colleges) async {
     final titleCtrl = TextEditingController();
@@ -177,12 +180,18 @@ class _RecruiterShellState extends ConsumerState<RecruiterShell> {
         ),
       ],
       body: RefreshIndicator(
-        onRefresh: () => ref.read(voltareDataProvider.notifier).refreshAll(),
+        onRefresh: () => Future.wait([
+          ref.read(voltareDataProvider.notifier).refreshAll(),
+          if (_assigned.currentState case final assigned?) assigned.reload(),
+        ]),
         child: IndexedStack(
           index: _tabIndex,
           children: [
             _buildJobsTab(data.jobs),
-            _buildCandidatesTab(data.applications),
+            if (AppConfig.demoMode)
+              _buildCandidatesTab(data.applications)
+            else
+              RecruiterApplications(key: _assigned),
             _buildDrivesTab(data.drives, data.colleges),
             _buildProfileTab(user),
           ],

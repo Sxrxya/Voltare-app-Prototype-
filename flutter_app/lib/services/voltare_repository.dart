@@ -145,14 +145,35 @@ class VoltareRepository {
     if (AppConfig.demoMode) {
       return demoDb.updateApplicationStatus(applicationId, status);
     }
-    final res = await dioClient.raw.patch<Map<String, dynamic>>(
-      '/api/admin/applications/${Uri.encodeComponent(applicationId)}/status',
-      data: {'status': status.label},
+    // Teable has no single status column; live recruiters use [updateAssignedStage].
+    throw StateError('Application status is derived from the Teable stage.');
+  }
+
+  /// One page of the applications Teable assigns to the signed-in recruiter.
+  Future<({List<ApplicationRecord> items, List<String> stages, int? nextOffset})>
+      loadAssignedApplications({int offset = 0}) async {
+    final res = await dioClient.raw.get<Map<String, dynamic>>(
+      '/api/recruiter/applications',
+      queryParameters: {'offset': offset},
+      options: VoltareDioClient.inlineErrors(),
     );
-    return ApplicationRecord.fromJson(
-      res.data?['application'] as Map<String, dynamic>,
+    final data = res.data ?? const {};
+    return (
+      items: (data['items'] as List? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .map(ApplicationRecord.fromJson)
+          .toList(),
+      stages: (data['stages'] as List? ?? []).whereType<String>().toList(),
+      nextOffset: data['nextOffset'] as int?,
     );
   }
+
+  Future<void> updateAssignedStage(ApplicationRecord app, String stage) =>
+      dioClient.raw.patch<Map<String, dynamic>>(
+        '/api/recruiter/applications/${Uri.encodeComponent(app.applicationId)}/stage',
+        data: {'stage': stage, 'previous': app.stage},
+        options: VoltareDioClient.inlineErrors(),
+      );
 
   /// Result of the last master-record sync: synced, review, pending or skipped.
   String? lastMasterSync;
