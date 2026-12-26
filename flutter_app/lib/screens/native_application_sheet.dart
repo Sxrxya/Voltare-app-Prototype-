@@ -41,12 +41,15 @@ class _NativeApplicationSheetState
   String? _recommended;
   String? _mapping;
   String? _error;
-  // Set only when a submission failed, not for incomplete form fields.
+  /// Heads [_error] when a submission, rather than a form check, went wrong.
   String? _failureTitle;
   String? _submissionId;
   String? _lastPayload;
   bool _loading = true;
+  /// Stays true after success: the sheet is closing and takes no more input.
   bool _submitting = false;
+  bool _submitted = false;
+  bool _closed = false;
   bool _accepted = false;
   bool _verificationRequired = false;
   PlatformFile? _resume;
@@ -73,7 +76,7 @@ class _NativeApplicationSheetState
     super.dispose();
   }
 
-  /// Progress, errors and Retry are the last items, often below the fold.
+  /// Progress, errors, Retry and success are the last items, often below the fold.
   void _revealOutcome() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients) return;
@@ -221,6 +224,12 @@ class _NativeApplicationSheetState
     return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
   }
 
+  void _closeAfterSuccess() {
+    if (_closed || !mounted) return;
+    _closed = true;
+    Navigator.of(context).pop(true);
+  }
+
   Future<void> _submit() async {
     if (_submitting || !_form.currentState!.validate()) return;
     if (!_accepted || !_hasResume) {
@@ -237,7 +246,6 @@ class _NativeApplicationSheetState
     });
     _revealOutcome();
     const notSubmitted = 'Your application could not be submitted';
-    var confirmed = false;
     try {
       final notifier = ref.read(voltareDataProvider.notifier);
       if (AppConfig.demoMode) {
@@ -314,8 +322,7 @@ class _NativeApplicationSheetState
           return;
         }
       }
-      confirmed = true;
-      if (mounted) Navigator.of(context).pop(true);
+      if (mounted) setState(() => _submitted = true);
     } on DioException catch (error) {
       if (!mounted) return;
       final data = error.response?.data;
@@ -337,9 +344,8 @@ class _NativeApplicationSheetState
         });
       }
     } finally {
-      // After success the sheet is closing and must not accept another tap.
-      if (mounted && !confirmed) {
-        setState(() => _submitting = false);
+      if (mounted) {
+        if (!_submitted) setState(() => _submitting = false);
         _revealOutcome();
       }
     }
@@ -509,6 +515,9 @@ class _NativeApplicationSheetState
     // The sheet's own drag-to-close ignores PopScope, so absorb that too.
     return PopScope(
       canPop: !_submitting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _submitted) _closeAfterSuccess();
+      },
       child: GestureDetector(
         onVerticalDragUpdate: _submitting ? (_) {} : null,
         child: Container(
@@ -752,7 +761,9 @@ class _NativeApplicationSheetState
                             },
                       child: const Text('Send verification email'),
                     ),
-                  if (_submitting)
+                  if (_submitted)
+                    ApplicationSubmissionSuccess(onShown: _closeAfterSuccess)
+                  else if (_submitting)
                     const ApplicationSubmissionProgress()
                   else
                     ElevatedButton(
