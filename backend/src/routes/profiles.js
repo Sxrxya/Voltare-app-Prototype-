@@ -105,7 +105,7 @@ router.get(['/profile', '/auth/me'], requireFirebaseAuth, async (req, res, next)
       }
       throw adminErr;
     }
-    const doc = await firebaseAdmin
+    const doc = require('../middleware/auth').requestProfile(req) || await firebaseAdmin
       .firestore()
       .collection(PROFILE_COLLECTION)
       .doc(req.user.uid)

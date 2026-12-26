@@ -41,6 +41,11 @@ async function table(){
 }
 const posts=()=>getFirebaseAdmin().firestore().collection('careerBlogs');
 async function list(){
+ return require('./cache').read('blogs',[process.env.TEABLE_TABLE_BLOGS||'tblaMUYwqZsneaXslMn',viewId],require('../config/env').config.blogsCacheTtl,listSource,{
+  valid:value=>value&&Array.isArray(value.items)&&typeof value.source==='string'
+ });
+}
+async function listSource(){
  const id=await table();
  const [legacy,external,records]=await Promise.all([
    posts().orderBy('createdAt','desc').limit(50).get(),articles(),
@@ -56,8 +61,13 @@ async function list(){
 async function publish(post,actor){
  const id=await table();
  const now=new Date().toISOString();
- if(!id)return {id:(await posts().add({...post,createdAt:now})).id};
+ if(!id){
+   const saved=await posts().add({...post,createdAt:now});
+   await require('./cache').invalidate('blogs');
+   return {id:saved.id};
+ }
  const [record]=await createRecords(id,[{Label:post.title,Body:post.body,Published:true,'Published At':now}],{actor,typecast:false});
+ await require('./cache').invalidate('blogs');
  return {id:record.id};
 }
 async function remove(recordId,actor){
@@ -65,6 +75,7 @@ async function remove(recordId,actor){
  if(recordId.startsWith('legacy_'))await posts().doc(recordId.slice(7)).delete();
  else if(id)await updateRecord(id,recordId,{Published:false},{actor,typecast:false});
  else throw new Error('Blog table unavailable');
+ await require('./cache').invalidate('blogs');
  return {removed:true};
 }
 module.exports={list,publish,remove,readFeed,articles};

@@ -850,18 +850,23 @@ class VoltareDataController extends StateNotifier<VoltareDataState> {
         state = VoltareDataState(jobs:jobs,notifications:notices,isLoading: false);
         return;
       }
-      final apps = await _repo
-          .loadApplications(forUser: user)
-          .then<List<ApplicationRecord>?>(
-            (items) => items,
-            onError: (_, __) => null,
-          );
+      // These reads are independent. Keep applications recoverable and attach
+      // error handlers immediately so a failed request cannot become unhandled.
+      final results = await Future.wait<Object?>([
+        _repo.loadApplications(forUser: user).then<List<ApplicationRecord>?>(
+          (items) => items,
+          onError: (_, __) => null,
+        ),
+        _repo.loadNotifications(user.id),
+        _repo.loadDrives(
+          collegeId: user.role == UserRole.college ? user.collegeId : null,
+        ),
+      ]);
       if (_ref.read(authProvider).user?.id != user.id) return;
+      final apps = results[0] as List<ApplicationRecord>?;
+      final notifs = results[1] as List<NotificationItem>;
+      final drives = results[2] as List<CampusDrive>;
       if (apps != null) state = state.copyWith(applications: apps);
-      final notifs = await _repo.loadNotifications(user.id);
-      final drives = await _repo.loadDrives(
-        collegeId: user.role == UserRole.college ? user.collegeId : null,
-      );
 
       CollegeDashboardData? collegeDash;
       List<StudentRecord> students = state.students;

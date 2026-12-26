@@ -195,7 +195,7 @@ router.patch(
         });
       }
 
-      const existing = await getJobItemById(wixRecordId);
+      const existing = await getJobItemById(wixRecordId,{forceRefresh:true});
       if (parsed.data.isOpen!==undefined) {
         await require('../services/jobAvailability').syncRole(mapWixItemToJobRecord(existing),parsed.data.isOpen,req.user);
       }
@@ -225,7 +225,7 @@ router.delete('/admin/jobs/:id', requireFirebaseAuth, requireAdmin, requireBrows
   try {
     const id=req.params.id;
     if (!/^[a-zA-Z0-9_-]{1,128}$/.test(id)) return res.sendStatus(400);
-    const before=await getJobItemById(id);
+    const before=await getJobItemById(id,{forceRefresh:true});
     const db=require('../middleware/auth').getFirebaseAdmin().firestore();
     const backup=await db.collection('wixJobDeletions').add({id,before,actor:req.user.uid,at:new Date().toISOString()});
     await require('../services/jobAvailability').syncRole(mapWixItemToJobRecord(before),false,req.user);

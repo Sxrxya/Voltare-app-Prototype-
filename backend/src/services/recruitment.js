@@ -128,13 +128,16 @@ function toRole(record) {
   };
 }
 
-async function loadRoles({ openOnly = true, refresh = true } = {}) {
-  const records = await fetchAllRecords(table.roles, {
-    ...fieldIds, pageSize: 100, forceRefresh: refresh,
-    ...(openOnly ? { viewId: config.teableRolesViewId } : {}),
-  });
-  const roles = records.map(toRole);
-  return openOnly ? roles.filter((role) => role.status === 'Open' && role.title) : roles;
+async function loadRoles({ openOnly = true, refresh = false } = {}) {
+  return require('./cache').read('roles',[table.roles,openOnly?config.teableRolesViewId:null,
+    roleField.title,roleField.jobId,roleField.status,openOnly],config.rolesCacheTtl,async()=>{
+    const records = await fetchAllRecords(table.roles, {
+      ...fieldIds, pageSize:100, forceRefresh:true,
+      ...(openOnly ? {viewId:config.teableRolesViewId} : {}),
+    });
+    const roles=records.map(toRole);
+    return openOnly ? roles.filter(role=>role.status==='Open'&&role.title) : roles;
+  },{refresh,valid:value=>Array.isArray(value)&&value.every(role=>typeof role.id==='string')});
 }
 
 function mapPrimary(wixRecordId, jobs, roles) {
@@ -152,9 +155,9 @@ function mapPrimary(wixRecordId, jobs, roles) {
   return { status: 'matched', jobId, roleId: role.id };
 }
 
-async function roleSelection(wixRecordId) {
+async function roleSelection(wixRecordId, {refresh=false}={}) {
   const [roles, allRoles, jobs] = await Promise.all([
-    loadRoles(), loadRoles({ openOnly: false }), queryAllJobs({ forceRefresh: true }),
+    loadRoles({refresh}), loadRoles({ openOnly: false,refresh }), queryAllJobs({ forceRefresh: refresh }),
   ]);
   const primary = mapPrimary(wixRecordId, jobs, allRoles);
   if (primary.status === 'matched' && !roles.some((r) => r.id === primary.roleId)) {

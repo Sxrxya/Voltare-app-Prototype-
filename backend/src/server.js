@@ -120,6 +120,8 @@ function createApp() {
 if (require.main === module) {
   validateEnv();
   const app = createApp();
+  const redis = require('./services/redis');
+  redis.start();
   const server = app.listen(config.port, '0.0.0.0', () => {
     console.log(
       `[VOLTARE-BACKEND] Listening on 0.0.0.0:${config.port} (collection=${config.wixCollection}, Wix writes=admin)`
@@ -130,7 +132,7 @@ if (require.main === module) {
 
   const shutdown = (signal) => {
     console.log(`[VOLTARE-BACKEND] Received ${signal}, shutting down gracefully...`);
-    server.close(() => process.exit(0));
+    server.close(() => {redis.close().finally(()=>process.exit(0));});
     setTimeout(() => process.exit(1), 10000).unref();
   };
   process.on('SIGTERM', () => shutdown('SIGTERM'));

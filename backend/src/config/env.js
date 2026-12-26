@@ -10,7 +10,18 @@ function parseCsvList(raw) {
     .filter(Boolean);
 }
 
+function positiveSeconds(name, fallback) {
+  const n=Number(process.env[name]);
+  return Number.isFinite(n)&&n>0?Math.max(1,Math.min(3600,Math.floor(n))):fallback;
+}
 const config = {
+  redisUrl: (process.env.REDIS_URL || '').trim(),
+  cachePrefix: 'voltare:'+(process.env.CACHE_NAMESPACE || process.env.NODE_ENV || 'development').replace(/[^a-zA-Z0-9_-]/g,'')+':v1',
+  redisConnectTimeoutMs: 1500,
+  redisCommandTimeoutMs: 200,
+  cacheLog: process.env.CACHE_LOG === 'true',
+  rolesCacheTtl: positiveSeconds('ROLES_CACHE_TTL_SECONDS',30),
+  blogsCacheTtl: positiveSeconds('BLOGS_CACHE_TTL_SECONDS',120),
   port: Number(process.env.PORT || 3000),
   wixApiKey: (process.env.WIX_API_KEY || '').trim(),
   wixSiteId: (process.env.WIX_SITE_ID || '').trim(),
@@ -43,7 +54,7 @@ const config = {
   requireMfaForPrivileged:
     String(process.env.REQUIRE_MFA_FOR_PRIVILEGED || 'false').toLowerCase() === 'true',
   nodeEnv: (process.env.NODE_ENV || 'development').trim(),
-  cacheTtlMs: Number(process.env.JOBS_CACHE_TTL_MS || 60000),
+  cacheTtlMs: positiveSeconds('JOBS_CACHE_TTL_SECONDS', Math.max(1,Math.min(3600,Math.ceil(Number(process.env.JOBS_CACHE_TTL_MS)||60000)/1000)))*1000,
   wixTimeoutMs: Number(process.env.WIX_TIMEOUT_MS || 10000),
   teableBaseUrl: (process.env.TEABLE_BASE_URL || 'https://app.teable.ai')
     .trim()

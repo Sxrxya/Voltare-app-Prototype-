@@ -38,7 +38,7 @@ router.get('/profile', requireFirebaseAuth, async (req, res, next) => {
   try {
     if (req.user.role !== 'candidate') return next('router');
     const db=require('../middleware/auth').getFirebaseAdmin().firestore();
-    const profile=await db.collection(config.profileCollection).doc(req.user.uid).get();
+    const profile=require('../middleware/auth').requestProfile(req) || await db.collection(config.profileCollection).doc(req.user.uid).get();
     if(!profile.exists)return res.json({profileExists:false});
     if(profile.data().role!=='candidate')return next('router');
     const record = await ensureTeableAccount(req.user);

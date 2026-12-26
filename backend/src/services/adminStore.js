@@ -60,10 +60,22 @@ function mapManagedUser(user, profile = {}) {
   };
 }
 
-async function listManagedUsers({ firebaseAdmin, role, query = '', status = '' }) {
+const pendingUsers = new WeakMap();
+async function listManagedUsers({firebaseAdmin,role,query='',status=''}) {
+  let pending=pendingUsers.get(firebaseAdmin);
+  if(!pending){
+    pending=scanManagedUsers(firebaseAdmin);
+    pendingUsers.set(firebaseAdmin,pending);
+    pending.finally(()=>{if(pendingUsers.get(firebaseAdmin)===pending)pendingUsers.delete(firebaseAdmin);}).catch(()=>{});
+  }
+  const users=await pending;
+  const search=query.trim().toLowerCase();
+  return users.filter(user=>(!role||user.role===role)&&(!status||user.status===status)&&
+    (!search||`${user.fullName} ${user.email}`.toLowerCase().includes(search)));
+}
+async function scanManagedUsers(firebaseAdmin) {
   const db = firebaseAdmin.firestore();
   const auth = firebaseAdmin.auth();
-  const normalizedQuery = query.trim().toLowerCase();
   const matches = [];
   let pageToken;
 
@@ -77,14 +89,6 @@ async function listManagedUsers({ firebaseAdmin, role, query = '', status = '' }
     for (let index = 0; index < page.users.length; index += 1) {
       const profile = profileDocs[index]?.exists ? profileDocs[index].data() : {};
       const user = mapManagedUser(page.users[index], profile);
-      if (role && user.role !== role) continue;
-      if (status && user.status !== status) continue;
-      if (
-        normalizedQuery &&
-        !`${user.fullName} ${user.email}`.toLowerCase().includes(normalizedQuery)
-      ) {
-        continue;
-      }
       matches.push(user);
     }
 

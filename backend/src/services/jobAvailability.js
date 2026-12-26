@@ -20,7 +20,7 @@ async function syncRole(job,open,actor,create=false) {
   const jobId=String(job.jobId||'').trim();
   if(!jobId)throw workflowError(409,'MISSING_JOB_ID','Provide a Job ID.');
   const find=async()=>{
-    const roles=(await loadRoles({openOnly:false})).filter(r=>r.jobId===jobId);
+    const roles=(await loadRoles({openOnly:false,refresh:true})).filter(r=>r.jobId===jobId);
     if(roles.length>1)throw workflowError(409,'AMBIGUOUS_JOB','Resolve duplicate job IDs first.');
     return roles[0]||null;
   };

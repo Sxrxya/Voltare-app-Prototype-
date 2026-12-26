@@ -37,7 +37,7 @@ function audit(req, action, targetId) {
 }
 
 router.get('/admin/role-mappings', ...adminOnly, handle(async (_req, res) => {
-  const [roles, jobs] = await Promise.all([loadRoles({ openOnly: false }), queryAllJobs({ forceRefresh: true })]);
+  const [roles, jobs] = await Promise.all([loadRoles({ openOnly: false, refresh:true }), queryAllJobs({ forceRefresh: true })]);
   return res.json({ roles, wix: jobs.map((job) => ({
     wixRecordId: job._id, title: job.job_title, ...mapPrimary(job._id, jobs, roles),
   })) });

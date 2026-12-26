@@ -158,6 +158,11 @@ async function getRecord(tableId, recordId, { fieldKeyType = 'name' } = {}) {
   );
 }
 
+async function invalidateSharedTableCache(tableId) {
+  if(tableId===require('../../config/env').config.teableTableRoles) {
+    await require('../cache').invalidate('roles');
+  }
+}
 async function createRecords(
   tableId,
   records,
@@ -174,6 +179,7 @@ async function createRecords(
     },
   });
   invalidateTableCache(tableId);
+  await invalidateSharedTableCache(tableId);
   const created = Array.isArray(body.records) ? body.records : [];
   appendTeableAuditLog({
     actor,
@@ -204,6 +210,7 @@ async function updateRecord(
     }
   );
   invalidateTableCache(tableId);
+  await invalidateSharedTableCache(tableId);
   appendTeableAuditLog({
     actor,
     action: 'UPDATE_RECORD',
@@ -235,6 +242,7 @@ async function uploadAttachment(
     }
   );
   invalidateTableCache(tableId);
+  await invalidateSharedTableCache(tableId);
   appendTeableAuditLog({
     actor,
     action: 'UPLOAD_ATTACHMENT',

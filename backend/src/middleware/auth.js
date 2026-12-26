@@ -5,6 +5,9 @@ const { verifySession } = require('../services/sessionService');
 const { recordSecurityEvent } = require('../services/auditService');
 
 let adminInitialized = false;
+const authenticated = new WeakMap();
+const profileSnapshots = new WeakMap();
+function requestProfile(req) { return profileSnapshots.get(req); }
 
 function initFirebaseAdminIfConfigured() {
   if (admin.apps.length > 0) {
@@ -99,6 +102,7 @@ const SUSPENDED_READABLE_PATHS = new Set([
 ]);
 
 async function requireFirebaseAuth(req, res, next) {
+  if(authenticated.has(req))return next();
   const authHeader = req.headers.authorization || '';
   if (!authHeader.startsWith('Bearer ')) {
     return res.status(401).json({
@@ -168,6 +172,7 @@ async function requireFirebaseAuth(req, res, next) {
     const db = firebaseAdmin.firestore();
     const doc = await db.collection(config.profileCollection).doc(decoded.uid).get();
     profile = doc.exists ? doc.data() : null;
+    profileSnapshots.set(req,doc);
   } catch (_err) {
     require('../services/requestErrors').logFailure(_err,req,'FIRESTORE_READ');
     return res.status(503).json({error:'PROFILE_LOOKUP_FAILED',message:'Unable to verify account status.'});
@@ -241,6 +246,7 @@ async function requireFirebaseAuth(req, res, next) {
     });
   }
 
+  authenticated.set(req,decoded);
   return next();
 }
 
@@ -295,7 +301,7 @@ async function requireAdmin(req, res, next) {
 
   try {
     const token = (req.headers.authorization || '').slice(7).trim();
-    const decoded = await verifyFirebaseIdToken(token);
+    const decoded = authenticated.get(req) || await verifyFirebaseIdToken(token);
     const role = resolveServerRole(decoded);
     if (role !== 'superAdmin') {
       return res.status(403).json({
@@ -342,7 +348,7 @@ async function requireApprovedCollege(req, res, next) {
   }
 
   try {
-    const doc = await getFirebaseAdmin()
+    const doc = requestProfile(req) || await getFirebaseAdmin()
       .firestore()
       .collection(config.profileCollection)
       .doc(req.user.uid)
@@ -387,6 +393,7 @@ async function requireApprovedCollege(req, res, next) {
 }
 
 module.exports = {
+  requestProfile,
   requireFirebaseAuth,
   requirePermission,
   requireMfa,

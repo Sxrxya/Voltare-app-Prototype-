@@ -2,10 +2,8 @@ const { config } = require('../config/env');
 
 const WIX_API_BASE = 'https://www.wixapis.com/data/v2';
 
-let jobsCache = {
-  items: null,
-  expiresAt: 0,
-};
+const cache = require('./cache');
+const scope = () => [config.wixSiteId,config.wixCollection];
 
 function wixHeaders() {
   return {
@@ -15,8 +13,8 @@ function wixHeaders() {
   };
 }
 
-function invalidateJobsCache() {
-  jobsCache = { items: null, expiresAt: 0 };
+async function invalidateJobsCache() {
+  await cache.invalidate('jobs');
 }
 
 async function getCollectionSchema() {
@@ -43,11 +41,11 @@ async function getCollectionSchema() {
 }
 
 async function queryAllJobs({ forceRefresh = false } = {}) {
-  const now = Date.now();
-  if (!forceRefresh && jobsCache.items && now < jobsCache.expiresAt) {
-    return jobsCache.items;
-  }
-
+  return cache.read('jobs',['all',...scope()],Math.ceil(config.cacheTtlMs/1000),fetchAllJobs,{
+    refresh:forceRefresh,valid:value=>Array.isArray(value)&&value.every(row=>row&&typeof row._id==='string')
+  });
+}
+async function fetchAllJobs() {
   const allItems = [];
   let cursor = undefined;
   let offset = 0;
@@ -74,13 +72,17 @@ async function queryAllJobs({ forceRefresh = false } = {}) {
     }
 
     const body = await res.json();
-    const batch = Array.isArray(body.dataItems) ? body.dataItems : [];
+    if(!Array.isArray(body.dataItems))throw Object.assign(new Error('Invalid Wix result.'),{code:'INVALID_RESPONSE'});
+    const batch = body.dataItems;
     for (const entry of batch) {
       allItems.push(entry.data || entry);
     }
 
     const meta = body.pagingMetadata || {};
-    if (!meta.hasNext || batch.length === 0) {
+    if (meta.hasNext && (batch.length===0 || page===maxPages-1)) {
+      throw Object.assign(new Error('Incomplete Wix pagination.'),{code:'INVALID_RESPONSE'});
+    }
+    if (!meta.hasNext) {
       break;
     }
 
@@ -91,14 +93,15 @@ async function queryAllJobs({ forceRefresh = false } = {}) {
     }
   }
 
-  jobsCache = {
-    items: allItems,
-    expiresAt: now + config.cacheTtlMs,
-  };
   return allItems;
 }
 
-async function getJobItemById(wixRecordId) {
+async function getJobItemById(wixRecordId,{forceRefresh=false}={}) {
+  return cache.read('jobs',['detail',...scope(),wixRecordId],Math.ceil(config.cacheTtlMs/1000),()=>fetchJobItem(wixRecordId),{
+    refresh:forceRefresh,valid:item=>item&&item._id===wixRecordId
+  });
+}
+async function fetchJobItem(wixRecordId) {
   const url = `${WIX_API_BASE}/items/${encodeURIComponent(wixRecordId)}?dataCollectionId=${encodeURIComponent(config.wixCollection)}`;
   const res = await fetch(url, {
     method: 'GET',
@@ -126,7 +129,7 @@ async function insertJobItem(fields) {
   if (!res.ok) {
     throw new Error(`Wix insert item failed with status ${res.status}`);
   }
-  invalidateJobsCache();
+  await invalidateJobsCache();
   const body = await res.json();
   const item = body.dataItem || body;
   return item.data || item;
@@ -146,7 +149,7 @@ async function updateJobItem(wixRecordId, fields) {
   if (!res.ok) {
     throw new Error(`Wix update item failed with status ${res.status}`);
   }
-  invalidateJobsCache();
+  await invalidateJobsCache();
   const body = await res.json();
   const item = body.dataItem || body;
   return item.data || item;
@@ -156,7 +159,7 @@ async function deleteJobItem(id) {
   const url = `${WIX_API_BASE}/items/${encodeURIComponent(id)}?dataCollectionId=${encodeURIComponent(config.wixCollection)}`;
   const res = await fetch(url,{method:'DELETE',headers:wixHeaders(),signal:AbortSignal.timeout(config.wixTimeoutMs)});
   if (!res.ok) throw new Error('Wix delete failed: '+res.status);
-  invalidateJobsCache();
+  await invalidateJobsCache();
 }
 module.exports = {
   deleteJobItem,

@@ -188,7 +188,7 @@ async function submit(req, data, choices) {
       throw workflowError(409, 'SUBMISSION_CHANGED', 'Start a new submission after editing the application.');
     }
     if (current?.complete) return current.results;
-    const selection = await roleSelection(data.wixRecordId);
+    const selection = await roleSelection(data.wixRecordId,{refresh:true});
     if (selection.primary.status === 'wix_not_found') {
       throw workflowError(404, 'WIX_JOB_NOT_FOUND', 'Refresh Jobs and select an existing listing.');
     }
