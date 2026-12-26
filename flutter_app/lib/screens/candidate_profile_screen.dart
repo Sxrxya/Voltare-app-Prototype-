@@ -98,7 +98,7 @@ class _CandidateProfileScreenState
     } else if (context.canPop()) {
       context.pop('go_applications');
     } else {
-      context.go('/candidate');
+      context.go('/candidate/applications');
     }
   }
 

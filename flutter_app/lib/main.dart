@@ -134,6 +134,11 @@ class _VoltareAppState extends ConsumerState<VoltareApp> {
       }
       return;
     }
+    if (route == '/candidate/applications') {
+      unawaited(ref
+          .read(voltareDataProvider.notifier)
+          .refreshApplications(force: true));
+    }
     ref.read(goRouterProvider).go(route);
   }
 

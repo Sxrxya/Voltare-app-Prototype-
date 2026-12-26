@@ -707,6 +707,7 @@ test('status flow: candidate applies, admin decides, Teable stores it and the ca
   const told = await notices();
   assert.equal(told.length, 5);
   assert.equal(told[0].body, 'There is a new Round 2 result for your Flow 1 application. Open My Applications to see it.');
+  assert.ok(told.every((n) => n.relatedRoute === '/candidate/applications'), 'tapping one opens My Applications');
   assert.ok(told.every((n) => !n.read && !/BackUp|Selected|Rejected/.test(n.title + n.body)));
 
   // Refused: unknown options, a stale screen, a candidate, and undoing a confirmed placement.

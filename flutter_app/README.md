@@ -1,5 +1,7 @@
 # VOLTARE Mobile App (`flutter_app/`)
 
+> Start with the [main README](../README.md) for setup, routes, testing and release steps. This page covers the app itself.
+
 Genuine native **Flutter & Dart** implementation of **VOLTARE — Talent, Elevated** targeting Android first (`VOLTARE_Demo_v1.0.0.apk`), with manual workflow support for iOS and Flutter Web.
 
 ---

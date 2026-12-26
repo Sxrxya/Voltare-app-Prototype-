@@ -12,11 +12,12 @@ import '../screens/candidate_shell.dart';
 import '../screens/career_reads_screen.dart';
 import '../screens/college_shell.dart';
 import '../screens/job_detail_screen.dart';
+import '../screens/my_applications_page.dart';
 import '../screens/recruiter_shell.dart';
 import '../screens/splash_screen.dart';
 import '../widgets/voltare_error_view.dart';
 
-String homeRouteForRole(UserRole role) {
+String homeRouteForRole(UserRole role, {bool? isWeb}) {
   switch (role) {
     case UserRole.candidate:
       return '/candidate';
@@ -25,8 +26,64 @@ String homeRouteForRole(UserRole role) {
     case UserRole.recruiter:
       return '/recruiter';
     case UserRole.superAdmin:
-      return AppConfig.isWeb ? '/admin' : '/admin-unavailable';
+      return (isWeb ?? AppConfig.isWeb) ? '/admin' : '/admin-unavailable';
   }
+}
+
+/// Where [auth] may go when it asks for [uri]; null lets it through.
+String? appRedirect(AuthSessionState auth, Uri uri, {required bool isWeb}) {
+  final loc = uri.path.isEmpty ? '/' : uri.path;
+
+  if (!isWeb && (loc == '/admin' || loc.startsWith('/admin/'))) {
+    return auth.isAuthenticated ? '/admin-unavailable' : '/auth';
+  }
+
+  if (!auth.splashCompleted || auth.isRestoring) {
+    if (loc == '/splash') return null;
+    // Remember a direct link or refreshed page until the session is restored.
+    return loc == '/' || loc == '/auth'
+        ? '/splash'
+        : Uri(path: '/splash', queryParameters: {'from': '$uri'}).toString();
+  }
+  final requested = loc == '/splash' ? uri.queryParameters['from'] ?? '' : '';
+
+  if (!auth.isAuthenticated) {
+    if (requested == '/admin/login') return requested;
+    return loc == '/auth' || loc == '/admin/login' ? null : '/auth';
+  }
+
+  final user = auth.user!;
+  final targetHome = homeRouteForRole(user.role, isWeb: isWeb);
+
+  // The checks below run again for the requested page.
+  if (requested.startsWith('/') &&
+      !requested.startsWith('//') &&
+      !requested.startsWith('/splash')) {
+    return requested;
+  }
+  if (loc == '/splash' || loc == '/auth' || loc == '/') return targetHome;
+  if (loc == '/admin/login') return targetHome;
+  if (loc == '/admin-unavailable') {
+    return user.role == UserRole.superAdmin && !isWeb ? null : targetHome;
+  }
+
+  // Role isolation guards
+  bool within(String root) => loc == root || loc.startsWith('$root/');
+  if (within('/candidate') && user.role != UserRole.candidate) {
+    return targetHome;
+  }
+  if (within('/college') && user.role != UserRole.college) return targetHome;
+  if ((loc.startsWith('/college/') || within('/jobs')) &&
+      user.role == UserRole.college &&
+      !user.isCollegeApproved) {
+    return '/college';
+  }
+  if (within('/recruiter') && user.role != UserRole.recruiter) {
+    return targetHome;
+  }
+  if (within('/admin') && user.role != UserRole.superAdmin) return targetHome;
+
+  return null;
 }
 
 class _RouterRefreshNotifier extends ChangeNotifier {
@@ -45,62 +102,8 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       message: 'We could not find the page you requested.',
       onRetry: () async => context.go('/'),
     ),
-    redirect: (context, state) {
-      final auth = ref.read(authProvider);
-      final loc = state.matchedLocation;
-
-      if (!AppConfig.isWeb && (loc == '/admin' || loc.startsWith('/admin/'))) {
-        return auth.isAuthenticated ? '/admin-unavailable' : '/auth';
-      }
-
-      if (!auth.splashCompleted || auth.isRestoring) {
-        return loc == '/splash' ? null : '/splash';
-      }
-
-      if (!auth.isAuthenticated) {
-        return loc == '/auth' || loc == '/admin/login' ? null : '/auth';
-      }
-
-      final targetHome = homeRouteForRole(auth.user!.role);
-
-      if (loc == '/splash' || loc == '/auth' || loc == '/') {
-        return targetHome;
-      }
-      if (loc == '/admin/login') return targetHome;
-      if (loc == '/admin-unavailable') {
-        return auth.user!.role == UserRole.superAdmin && !AppConfig.isWeb
-            ? null
-            : targetHome;
-      }
-
-      // Role isolation guards
-      if (loc.startsWith('/candidate') &&
-          auth.user!.role != UserRole.candidate) {
-        return targetHome;
-      }
-      if (loc.startsWith('/college') && auth.user!.role != UserRole.college) {
-        return targetHome;
-      }
-      if (loc.startsWith('/college/') &&
-          auth.user!.role == UserRole.college &&
-          !auth.user!.isCollegeApproved) {
-        return '/college';
-      }
-      if (loc.startsWith('/jobs/') &&
-          auth.user!.role == UserRole.college &&
-          !auth.user!.isCollegeApproved) {
-        return '/college';
-      }
-      if (loc.startsWith('/recruiter') &&
-          auth.user!.role != UserRole.recruiter) {
-        return targetHome;
-      }
-      if (loc.startsWith('/admin') && auth.user!.role != UserRole.superAdmin) {
-        return targetHome;
-      }
-
-      return null;
-    },
+    redirect: (context, state) =>
+        appRedirect(ref.read(authProvider), state.uri, isWeb: AppConfig.isWeb),
     routes: [
       GoRoute(
         path: '/splash',
@@ -121,6 +124,12 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/candidate',
         builder: (context, state) => const CandidateShell(),
+        routes: [
+          GoRoute(
+            path: 'applications',
+            builder: (context, state) => const MyApplicationsPage(),
+          ),
+        ],
       ),
       GoRoute(
         path: '/candidate/profile',

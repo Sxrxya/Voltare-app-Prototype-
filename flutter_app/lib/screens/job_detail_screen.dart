@@ -84,7 +84,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
             if (context.canPop()) {
               context.pop('go_applications');
             } else {
-              context.go('/candidate');
+              context.go('/candidate/applications');
             }
           }
         },
@@ -215,7 +215,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
                               if (context.canPop()) {
                                 context.pop('go_applications');
                               } else {
-                                context.go('/candidate');
+                                context.go('/candidate/applications');
                               }
                             },
                             child: const Text('Go to My Applications'),

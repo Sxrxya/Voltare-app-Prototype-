@@ -8,9 +8,13 @@ String? notificationRouteFor(
   if (audience == 'college' && role != UserRole.college) return null;
   if (audience == 'candidate' && role != UserRole.candidate) return null;
 
+  final type = data['type']?.toUpperCase();
   var route = data['route'] ?? data['relatedRoute'];
+  // The message asks the candidate to open My Applications, so go there.
+  if (type != null && type.startsWith('APPLICATION_')) {
+    route = '/candidate/applications';
+  }
   if (route == null) {
-    final type = data['type']?.toUpperCase();
     switch (type) {
       case 'NEW_JOB':
       case 'JOB_OPPORTUNITY':
@@ -19,7 +23,6 @@ String? notificationRouteFor(
           route = '/jobs/${Uri.encodeComponent(jobId)}';
         }
         break;
-      case 'APPLICATION_STATUS':
       case 'INTERVIEW_SCHEDULED':
       case 'INTERVIEW_REMINDER':
       case 'PLACEMENT_ANNOUNCEMENT':
@@ -49,6 +52,7 @@ String? notificationRouteFor(
 
   final path = uri.path;
   if (path == '/candidate' ||
+      path == '/candidate/applications' ||
       path == '/candidate/profile' ||
       path == '/candidate/edit-profile') {
     return role == UserRole.candidate ? path : null;

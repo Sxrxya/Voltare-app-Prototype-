@@ -65,7 +65,6 @@ void main() {
       authProvider.overrideWith((ref) => _LiveAuth(ref, user, onServer)),
       voltareDataProvider.overrideWith(_Data.new),
     ], child: MaterialApp(home: page)));
-    // The pending screen shows an endless progress bar, so it never settles.
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
     return api;
@@ -85,6 +84,7 @@ void main() {
   testWidgets('a pending college is told when nothing has changed or the check failed', (tester) async {
     AuthUser? server = _college('pending');
     await open(tester, const CollegeShell(), _college('pending'), () => server, () => (403, {}));
+    expect(find.byType(LinearProgressIndicator), findsNothing, reason: 'nothing is loading');
     await tap(tester, 'Check Verification Status');
     expect(find.text('Your registration is still being reviewed.'), findsOneWidget);
     server = null;

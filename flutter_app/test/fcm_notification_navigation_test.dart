@@ -14,6 +14,15 @@ void main() {
       );
     });
 
+    test('application updates open My Applications, for candidates only', () {
+      for (final type in ['APPLICATION_DECISION', 'APPLICATION_STAGE']) {
+        final data = {'type': type, 'route': '/candidate', 'audience': 'candidate'};
+        expect(notificationRouteFor(data, UserRole.candidate), '/candidate/applications');
+        expect(notificationRouteFor(data, UserRole.college), isNull);
+        expect(notificationRouteFor({'type': type}, UserRole.recruiter), isNull);
+      }
+    });
+
     test('rejects unauthorized and external routes', () {
       expect(
         notificationRouteFor(

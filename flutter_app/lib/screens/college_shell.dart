@@ -417,7 +417,15 @@ class _CollegeShellState extends ConsumerState<CollegeShell> {
                 constraints: const BoxConstraints(maxWidth: 420),
                 child: Column(
                   children: [
-                    const LinearProgressIndicator(),
+                    SizedBox(
+                      height: 24,
+                      child: _checkingApproval
+                          ? const Align(
+                              alignment: Alignment.topCenter,
+                              child: LinearProgressIndicator(),
+                            )
+                          : null,
+                    ),
                     Container(
                       width: 78,
                       height: 78,

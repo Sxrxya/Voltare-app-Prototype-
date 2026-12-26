@@ -10,7 +10,8 @@ router.get('/notifications', requireFirebaseAuth, async (req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
     return res.json({ items: items.docs.map((doc) => {
       const { delivery, ...data } = doc.data();
-      return { ...data, id: doc.id, message: data.body, relatedRoute: data.route || null };
+      return { ...data, id: doc.id, message: data.body, relatedRoute: data.route ||
+        (/^APPLICATION_/.test(data.type || '') ? '/candidate/applications' : null) };
     }) });
   } catch (error) { return next(error); }
 });

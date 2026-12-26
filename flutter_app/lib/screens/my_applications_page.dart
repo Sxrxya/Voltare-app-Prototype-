@@ -121,7 +121,11 @@ class _MyApplicationsPageState extends ConsumerState<MyApplicationsPage> {
             subtitle:
                 'Explore open roles in the Jobs tab to submit your first application.',
             actionLabel: 'Explore Jobs',
-            onAction: () => Navigator.of(context).pop(true),
+            onAction: () {
+              // Opened from a link or notification there may be nothing below.
+              final navigator = Navigator.of(context);
+              navigator.canPop() ? navigator.pop(true) : context.go('/candidate');
+            },
           )
         else
           ...filtered.map(
