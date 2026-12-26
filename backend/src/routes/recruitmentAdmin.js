@@ -18,6 +18,15 @@ const adminOnly = [requireFirebaseAuth, requireAdmin, requireBrowserOrigin];
 const stages = ['Screening', 'Round 1', 'Round 2'];
 const recordId = z.string().regex(/^rec[a-zA-Z0-9]{10,30}$/);
 const stageSchema = z.object({ stage: z.enum(stages) }).strict();
+// Teable's own options for each decision column; null clears a decision.
+const decisions = {
+  screening: { field: appField.decision, options: ['Selected', 'BackUp', 'Rejected'] },
+  round1: { field: appField.round1, options: ['Selected', 'Rejected'] },
+  round2: { field: appField.round2, options: ['Selected', 'Rejected'] },
+};
+const decisionSchema = z.object({
+  round: z.enum(Object.keys(decisions)), result: z.string().nullable(), previous: z.string(),
+}).strict().refine(({ round, result }) => result === null || decisions[round].options.includes(result));
 const roleStatusSchema = z.object({ status: z.enum(['Open', 'Closed']) }).strict();
 
 function handle(action) {
@@ -57,7 +66,10 @@ router.patch('/admin/roles/:id/status', ...adminOnly, handle(async (req, res) =>
 router.get('/admin/applications', ...adminOnly, handle(async (req, res) => {
   const query = z.object({ offset: z.coerce.number().int().min(0).default(0) }).parse(req.query);
   const [{ records }, roles] = await Promise.all([
-    queryRecords(table.applications, { ...fieldIds, take: 25, skip: query.offset, forceRefresh: true }),
+    // Teable returns the oldest rows first by default, which hid new applications
+    // hundreds of pages deep. The auto number follows the order of submission.
+    queryRecords(table.applications, { ...fieldIds, take: 25, skip: query.offset, forceRefresh: true,
+      orderBy: [{ fieldId: appField.number, order: 'desc' }] }),
     loadRoles({ openOnly: false, refresh:false }),
   ]);
   const byId = new Map(roles.map((role) => [role.id, role]));
@@ -69,7 +81,8 @@ router.get('/admin/applications', ...adminOnly, handle(async (req, res) => {
       candidateName: row.fields.fldL93o9Us7adQ6stsX || row.fields[appField.candidate]?.title || '',
       candidateEmail: row.fields.fldw3QYV88RTG7Ddl3k || '',
     };
-  }), nextOffset: records.length === 25 ? query.offset + 25 : null, stages });
+  }), nextOffset: records.length === 25 ? query.offset + 25 : null, stages,
+    decisions: Object.fromEntries(Object.entries(decisions).map(([round, { options }]) => [round, options])) });
 }));
 
 router.patch('/admin/applications/:id/stage', ...adminOnly, handle(async (req, res) => {
@@ -90,6 +103,31 @@ router.patch('/admin/applications/:id/stage', ...adminOnly, handle(async (req, r
       body: 'Your application is now at ' + stage + '.', type: 'APPLICATION_STAGE' });
   }
   return res.json({ stage: updated.fields[appField.stage], changed: true });
+}));
+
+router.patch('/admin/applications/:id/decision', ...adminOnly, handle(async (req, res) => {
+  const id = recordId.parse(req.params.id);
+  const { round, result, previous } = decisionSchema.parse(req.body);
+  const app = await getRecord(table.applications, id, fieldIds);
+  const role = await require('../services/recruitment').validateLinks(app);
+  const { field } = decisions[round];
+  const current = app.fields[field] || null;
+  const respond = (row, changed) => {
+    const { stage, decision, results, applicationStatus } = applicationResponse(row, role);
+    return res.json({ stage, decision, results, applicationStatus, changed });
+  };
+  if (current === result) return respond(app, false);
+  // Decisions are also made directly in Teable; never replace one this admin has not seen.
+  if ((current || '') !== previous) {
+    throw workflowError(409, 'DECISION_CHANGED', 'This decision was changed by someone else. Refresh and try again.');
+  }
+  if (round === 'round2' && current === 'Selected' &&
+      (await getFirebaseAdmin().firestore().collection('confirmedPlacements').doc(id).get()).exists) {
+    throw workflowError(409, 'PLACEMENT_CONFIRMED', 'Withdraw the confirmed placement before changing the Round 2 result.');
+  }
+  await updateRecord(table.applications, id, { [field]: result }, { ...fieldIds, typecast: false, actor: req.user });
+  await audit(req, 'application_' + round + '_decision_updated', id);
+  return respond({ ...app, fields: { ...app.fields, [field]: result } }, true);
 }));
 
 router.post('/admin/applications/:id/reapplication', ...adminOnly, handle(async (req, res) => {

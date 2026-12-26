@@ -52,7 +52,7 @@ R = read; W = write, subject to server authorization. IDs and field types were c
 | Application owner | Internal | Applications `fldl9TO1q70bMSV2o8k` | Many-to-one link / R,W | Server resolves the Master Candidate and writes a single `{id}` |
 | Application ID | `applicationNumber` | Applications `fldmK1cj5kNZN0XuzaE` | Auto number / R | Separate from the Applications record ID |
 | Application stage | `stage` | Applications `fldA1oorJmXejYa10gK` | Select / R,W | Screening, Round 1, Round 2. Native submissions start at Screening |
-| Decisions | `decision` | Applications `fld6pZElN5DgoTIWAM6`, `fldGyNBNbOqC7ZIts9c`, `fldBj2gdroUrvYLrAza` | Select / R | Use latest available round outcome, then screening decision |
+| Decisions | `decision` | Applications `fld6pZElN5DgoTIWAM6`, `fldGyNBNbOqC7ZIts9c`, `fldBj2gdroUrvYLrAza` | Select / R,W admin | Use latest available round outcome, then screening decision. `PATCH /api/admin/applications/:id/decision` writes one round's column and refuses a stale `previous` value |
 | Legacy Fillout reference | `submissionSource` | Applications `fldIGbv3FHzl7JDFeAY` | Text / R | Native submission never sets a Fillout identifier |
 | Application name, email, resume | Display only | Applications `fldL93o9Us7adQ6stsX`, `fldw3QYV88RTG7Ddl3k`, `fldgso6B4Bau7OkCgV0` | Computed lookups / R | Populated through the Candidate relationship |
 | VCI join | Internal | VCI `fldUhMjn5z6Qv7M1sLW` | Text / R,W admin | Match computed Candidate Unique ID uniquely. Never matched by email |

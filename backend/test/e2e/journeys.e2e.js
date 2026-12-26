@@ -516,6 +516,99 @@ test('application: a screening decision made in Teable reaches the candidate on 
   raw.fields = before;
 });
 
+test('admin: the newest application is first, however many older ones exist', async () => {
+  const rows = teable.table(T.apps).rows; const seeded = [];
+  const add = () => { seeded.push(teable.seed(T.apps, { fldl9TO1q70bMSV2o8k: [webCandidate], fldTHGnf7WgoimKznDD: [roleOpen], fldA1oorJmXejYa10gK: 'Screening' })); return seeded.at(-1); };
+  for (let i = 0; i < 30; i++) add();
+  const newest = add();
+  const first = (await api(ADMIN, 'GET', '/admin/applications')).body;
+  assert.equal(first.items.length, 25);
+  assert.equal(first.items[0].applicationId, newest); assert.equal(first.items[0].linked, true);
+  const all = [...first.items];
+  for (let offset = first.nextOffset; offset !== null;) {
+    const page = (await api(ADMIN, 'GET', '/admin/applications?offset=' + offset)).body;
+    all.push(...page.items); offset = page.nextOffset;
+  }
+  assert.equal(new Set(all.map((a) => a.applicationId)).size, rows.size, 'paging reaches every application once');
+  const numbers = all.map((a) => a.applicationNumber);
+  assert.deepEqual(numbers, [...numbers].sort((a, b) => b - a));
+  for (const id of seeded) rows.delete(id);
+});
+
+test('status flow: candidate applies, admin decides, Teable stores it and the candidate sees it', async () => {
+  const email = 'web.candidate@example.com';
+  const roles = [1, 2, 3, 4].map((n) => teable.seed(T.roles, { fldnhByP5CIsVJ1Vfoj: 'Flow ' + n, fldqNjVnafDdl7xcPUp: 'Acme', fldJpB3GAcNfJxA2KIK: 'E2E_FL_000' + n, fldXhx1a5kyySX0vPwF: 'Open' }));
+  const wixId = 'wix-flow-1';
+  wix.items.set(wixId, { ...wix.items.get(wixOpen), _id: wixId, id: wixId, job_id: 'E2E_FL_0001', job_title: 'Flow 1' });
+  const history = JSON.stringify([...teable.table(T.apps).rows.values()]);
+  const resume = (await api(email, 'GET', '/application-roles?wixRecordId=' + wixId)).body.applicant;
+  const body = (extra = {}) => ({ submissionId: uuid(), wixRecordId: wixId, name: resume.name, registrationNumber: resume.registrationNumber, phone: resume.phone,
+    collegeName: resume.collegeName, degree: resume.degree, roles: { first: roles[0], second: roles[1], third: roles[2] }, disclaimerAccepted: true,
+    resume: { fileName: 'cv.pdf', contentBase64: PDF }, ...extra });
+
+  // Candidate -> Teable: one row per role, at most three, never a duplicate.
+  assert.equal((await api(email, 'POST', '/applications', body({ roles: { first: roles[0], second: roles[1], third: roles[2], fourth: roles[3] } }))).status, 400);
+  const sent = await api(email, 'POST', '/applications', body());
+  assert.equal(sent.status, 201, JSON.stringify(sent.body));
+  const ids = sent.body.results.map((r) => r.application.applicationId);
+  assert.equal(new Set(ids).size, 3);
+  ids.forEach((id, i) => {
+    const f = fields(T.apps, id);
+    assert.equal([f.fldTHGnf7WgoimKznDD].flat()[0].id, roles[i]); assert.equal([f.fldl9TO1q70bMSV2o8k].flat()[0].id, webCandidate);
+    assert.equal(f.fldA1oorJmXejYa10gK, 'Screening');
+  });
+  const again = await api(email, 'POST', '/applications', body());
+  assert.ok(again.body.results.every((r) => r.status === 'already_applied'), JSON.stringify(again.body));
+  assert.equal(teable.find(T.apps, (f) => roles.includes([f.fldTHGnf7WgoimKznDD].flat()[0]?.id)).length, 3);
+
+  // Teable -> admin.
+  const id = ids[0], other = JSON.stringify(ids.slice(1).map((x) => teable.raw(T.apps, x)));
+  const onAdmin = async () => (await api(ADMIN, 'GET', '/admin/applications')).body.items.find((a) => a.applicationId === id);
+  const onCandidate = async () => (await api(email, 'GET', '/applications')).body.applications.find((a) => a.applicationId === id);
+  assert.equal((await onAdmin()).applicationStatus, 'Under Review');
+
+  // Admin -> Teable -> candidate, for each kind of change.
+  const writesBefore = teable.writes.length;
+  const decide = (round, result, previous) => api(ADMIN, 'PATCH', '/admin/applications/' + id + '/decision', { round, result, previous });
+  const steps = [
+    [() => decide('screening', 'BackUp', ''), 'fld6pZElN5DgoTIWAM6', 'BackUp', 'Under Review'],
+    [() => decide('screening', 'Selected', 'BackUp'), 'fld6pZElN5DgoTIWAM6', 'Selected', 'Shortlisted'],
+    [() => api(ADMIN, 'PATCH', '/admin/applications/' + id + '/stage', { stage: 'Round 1' }), 'fldA1oorJmXejYa10gK', 'Round 1', 'Shortlisted'],
+    [() => decide('round1', 'Rejected', ''), 'fldGyNBNbOqC7ZIts9c', 'Rejected', 'Rejected'],
+    [() => decide('round1', null, 'Rejected'), 'fldGyNBNbOqC7ZIts9c', undefined, 'Shortlisted'],
+    [() => decide('round1', 'Selected', ''), 'fldGyNBNbOqC7ZIts9c', 'Selected', 'Shortlisted'],
+    [() => decide('round2', 'Selected', ''), 'fldBj2gdroUrvYLrAza', 'Selected', 'Selected'],
+  ];
+  for (const [act, field, stored, status] of steps) {
+    const label = field + ' ' + stored;
+    const done = await act(); assert.equal(done.status, 200, label + JSON.stringify(done.body));
+    assert.equal(fields(T.apps, id)[field], stored, label);
+    assert.equal((await onAdmin()).applicationStatus, status, label);
+    assert.equal((await onCandidate()).applicationStatus, status, label);
+  }
+  assert.deepEqual((await onCandidate()).results, { screening: 'Selected', round1: 'Selected', round2: 'Selected' }, 'earlier rounds stay');
+
+  // Refused: unknown options, a stale screen, a candidate, and undoing a confirmed placement.
+  const count = teable.writes.length;
+  assert.equal((await decide('round1', 'BackUp', 'Selected')).status, 400);
+  assert.equal((await decide('name', 'Selected', '')).status, 400);
+  assert.equal((await decide('screening', 'Rejected', 'BackUp')).body.error, 'DECISION_CHANGED');
+  assert.equal((await api(email, 'PATCH', '/admin/applications/' + id + '/decision', { round: 'screening', result: 'Rejected', previous: 'Selected' })).status, 403);
+  assert.equal((await api(ADMIN, 'PUT', '/admin/placements/' + id, { confirmed: true })).status, 200);
+  assert.equal((await decide('round2', 'Rejected', 'Selected')).body.error, 'PLACEMENT_CONFIRMED');
+  assert.equal((await decide('screening', 'Selected', 'Selected')).body.changed, false);
+  assert.equal(teable.writes.length, count, 'refused and repeated decisions write nothing');
+  await api(ADMIN, 'PUT', '/admin/placements/' + id, { confirmed: false });
+
+  // Only this row's status columns changed; other rows and older applications are intact.
+  const allowed = ['fldA1oorJmXejYa10gK', 'fld6pZElN5DgoTIWAM6', 'fldGyNBNbOqC7ZIts9c', 'fldBj2gdroUrvYLrAza'];
+  for (const w of teable.writes.slice(writesBefore)) {
+    assert.equal(w.id, id); assert.equal(w.keys.length, 1); assert.ok(allowed.includes(w.keys[0]), w.keys[0]);
+  }
+  assert.equal(JSON.stringify(ids.slice(1).map((x) => teable.raw(T.apps, x))), other);
+  assert.equal(JSON.stringify([...teable.table(T.apps).rows.values()].filter((r) => !ids.includes(r.id))), history);
+});
+
 test('security: no request left the machine and no forbidden Teable writes happened', () => {
   assert.deepEqual(guard.external, []);
   const vciWrites = teable.writes.filter((w) => w.table === 'VCI_Report');

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../providers/voltare_providers.dart';
 import '../services/admin_service.dart';
 import '../services/file_saver.dart';
+import '../widgets/voltare_ui.dart';
 
 class RecruitmentAdminPanel extends ConsumerStatefulWidget {
   const RecruitmentAdminPanel({super.key});
@@ -69,19 +70,65 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
     }
   }
 
+  Future<void> _setDecision(Map<String, dynamic> row, Map<String, dynamic> decisions) async {
+    const labels = {'screening': 'Screening Decision', 'round1': 'Round 1 Result', 'round2': 'Round 2 Result'};
+    final results = row['results'] as Map? ?? {};
+    String current(String round) => '${results[round] ?? ''}';
+    var round = const {'Round 1': 'round1', 'Round 2': 'round2'}[row['stage']] ?? 'screening';
+    var result = current(round);
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, update) => AlertDialog(
+        title: const Text('Set selection decision'),
+        scrollable: true,
+        content: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${row['candidateName']} · ${row['jobTitleSnapshot']}'),
+          const SizedBox(height: 12),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final key in decisions.keys)
+              ChoiceChip(label: Text(labels[key] ?? key), selected: round == key,
+                onSelected: (_) => update(() { round = key; result = current(key); })),
+          ]),
+          const Divider(),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final option in ['', ...(decisions[round] as List).cast<String>()])
+              ChoiceChip(label: Text(option.isEmpty ? 'Not decided' : option), selected: result == option,
+                onSelected: (_) => update(() => result = option)),
+          ]),
+          const SizedBox(height: 12),
+          const Text('This is saved to Teable and the candidate can see it.'),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: result == current(round) ? null : () => Navigator.pop(ctx, true),
+            child: const Text('Save decision')),
+        ],
+      )),
+    );
+    if (save != true) return;
+    await _api.patch('/api/admin/applications/${Uri.encodeComponent(row['applicationId'] as String)}/decision',
+      data: {'round': round, 'result': result.isEmpty ? null : result, 'previous': current(round)});
+  }
+
   Widget _applications(Map<String, dynamic> data) {
     final rows = (data['items'] as List? ?? []).whereType<Map<String, dynamic>>();
     return Column(children: [
       for (final row in rows)
         Card(child: ListTile(
           title: Text('${row['linked'] == true ? row['jobTitleSnapshot'] : 'Link needs review'} · ${row['candidateName']}'),
-          subtitle: Text('${row['candidateEmail']}\n${row['stage']}  ${row['decision']}'),
+          subtitle: Text('${row['candidateEmail']}\n${[
+            if (row['applicationNumber'] != null) '#${row['applicationNumber']}',
+            'Submitted ${formatShortDate('${row['submittedAt'] ?? ''}')}',
+            for (final key in ['stage', 'decision']) if ('${row[key] ?? ''}'.isNotEmpty) '${row[key]}',
+          ].join(' · ')}\nCandidate sees: ${row['applicationStatus'] ?? '—'}'),
           isThreeLine: true,
           trailing: PopupMenuButton<String>(
             enabled: !_working && row['linked']==true,
             onSelected: (option) => _action(() async {
               final id = Uri.encodeComponent(row['applicationId'] as String);
-              if(option=='Confirm placement'||option=='Withdraw placement'){
+              if (option == 'Set decision') {
+                await _setDecision(row, data['decisions'] as Map<String, dynamic>);
+              } else if(option=='Confirm placement'||option=='Withdraw placement'){
                 await _api.put('/api/admin/placements/$id',data:{'confirmed':option=='Confirm placement'});
               }else if (option == 'Allow reapplication') {
                 await _api.post('/api/admin/applications/$id/reapplication');
@@ -103,6 +150,8 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
             itemBuilder: (_) => [
               for (final stage in (data['stages'] as List? ?? []).whereType<String>())
                 PopupMenuItem(value: stage, child: Text('Move to $stage')),
+              if (data['decisions'] is Map)
+                const PopupMenuItem(value: 'Set decision', child: Text('Set selection decision')),
               if(row['decision']=='Selected')const PopupMenuItem(value:'Confirm placement',child:Text('Confirm placement')),
               const PopupMenuItem(value:'Withdraw placement',child:Text('Withdraw placement')),
               const PopupMenuItem(value: 'Allow reapplication', child: Text('Allow one reapplication')),

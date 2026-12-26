@@ -118,6 +118,12 @@ class FakeTeable {
       const view = u.searchParams.get('viewId') ? t.views.find((x) => x.id === u.searchParams.get('viewId')) : null;
       if (u.searchParams.get('viewId') && !view) throw httpError(400);
       const rows = [...t.rows.values()].filter((r) => this.match(t.id, r, view?.filter) && this.match(t.id, r, filter));
+      const [sort] = JSON.parse(u.searchParams.get('orderBy') || '[]');
+      if (sort) { // Without orderBy, rows come back oldest first, as in Teable.
+        const f = t.byId.get(sort.fieldId); if (!f) throw httpError(400);
+        const sign = sort.order === 'desc' ? -1 : 1;
+        rows.sort((a, b) => { const [x, y] = [this.value(t, a, f), this.value(t, b, f)]; return sign * (x > y ? 1 : x < y ? -1 : 0); });
+      }
       return { records: rows.slice(skip, skip + take).map((r) => this.view(t.id, r, keyType)), total: rows.length };
     }
     if (method === 'GET' && parts.length === 4) {

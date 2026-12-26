@@ -89,7 +89,7 @@ test('recruitment reads and admin writes require a Firebase bearer token', async
   for (const [method, path] of [
     ['GET', '/application-roles?wixRecordId=w1'],
     ['GET', '/applications'], ['POST', '/applications'], ['GET', '/vci'],
-    ['GET', '/admin/applications'], ['PATCH', '/admin/roles/recAbcdef1234/status'],
+    ['GET', '/admin/applications'], ['PATCH', '/admin/applications/recAbcdef1234/decision'], ['PATCH', '/admin/roles/recAbcdef1234/status'],
     ['PATCH', '/admin/candidates/test/vci'], ['GET', '/notifications'],
   ]) {
     const response = await fetch(url + path, { method });
