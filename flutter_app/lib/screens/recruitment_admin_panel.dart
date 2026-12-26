@@ -96,7 +96,7 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
                 onSelected: (_) => update(() => result = option)),
           ]),
           const SizedBox(height: 12),
-          const Text('This is saved to Teable and the candidate can see it.'),
+          const Text('This is saved to Teable. The candidate can see it and is notified in the app.'),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),

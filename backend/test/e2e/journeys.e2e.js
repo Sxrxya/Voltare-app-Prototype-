@@ -568,6 +568,8 @@ test('status flow: candidate applies, admin decides, Teable stores it and the ca
   assert.equal((await onAdmin()).applicationStatus, 'Under Review');
 
   // Admin -> Teable -> candidate, for each kind of change.
+  const notices = async () => (await api(email, 'GET', '/notifications')).body.items.filter((n) => n.type === 'APPLICATION_DECISION');
+  assert.equal((await notices()).length, 0);
   const writesBefore = teable.writes.length;
   const decide = (round, result, previous) => api(ADMIN, 'PATCH', '/admin/applications/' + id + '/decision', { round, result, previous });
   const steps = [
@@ -588,6 +590,12 @@ test('status flow: candidate applies, admin decides, Teable stores it and the ca
   }
   assert.deepEqual((await onCandidate()).results, { screening: 'Selected', round1: 'Selected', round2: 'Selected' }, 'earlier rounds stay');
 
+  // One notice per decision set (5), none for clearing it, and never the result itself.
+  const told = await notices();
+  assert.equal(told.length, 5);
+  assert.equal(told[0].body, 'There is a new Round 2 result for your Flow 1 application. Open My Applications to see it.');
+  assert.ok(told.every((n) => !n.read && !/BackUp|Selected|Rejected/.test(n.title + n.body)));
+
   // Refused: unknown options, a stale screen, a candidate, and undoing a confirmed placement.
   const count = teable.writes.length;
   assert.equal((await decide('round1', 'BackUp', 'Selected')).status, 400);
@@ -598,6 +606,7 @@ test('status flow: candidate applies, admin decides, Teable stores it and the ca
   assert.equal((await decide('round2', 'Rejected', 'Selected')).body.error, 'PLACEMENT_CONFIRMED');
   assert.equal((await decide('screening', 'Selected', 'Selected')).body.changed, false);
   assert.equal(teable.writes.length, count, 'refused and repeated decisions write nothing');
+  assert.equal((await notices()).length, 5, 'refused and repeated decisions notify nobody');
   await api(ADMIN, 'PUT', '/admin/placements/' + id, { confirmed: false });
 
   // Only this row's status columns changed; other rows and older applications are intact.

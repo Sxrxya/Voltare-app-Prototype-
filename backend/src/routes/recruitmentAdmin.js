@@ -7,6 +7,7 @@ const { findAccountByFirebaseUid, updateAccount } = require('../services/teableC
 const { queryAllJobs } = require('../services/wixClient');
 const { readAttachment } = require('../services/recruitmentFiles');
 const { documentKey, workflowError } = require('../services/operationGuard');
+const { logFailure } = require('../services/requestErrors');
 const {
   table, roleField, candidateField, appField, fieldIds, linkIds, loadRoles,
   mapPrimary, toRole, assignedTo, assignedApplications, verifiedEmail, applicationResponse, getCandidateApplications, getCandidateReport,
@@ -24,9 +25,9 @@ const recruiterStageSchema = z.object({ stage: z.enum(stages), previous: z.strin
 const pageSchema = z.object({ offset: z.coerce.number().int().min(0).default(0) });
 // Teable's own options for each decision column; null clears a decision.
 const decisions = {
-  screening: { field: appField.decision, options: ['Selected', 'BackUp', 'Rejected'] },
-  round1: { field: appField.round1, options: ['Selected', 'Rejected'] },
-  round2: { field: appField.round2, options: ['Selected', 'Rejected'] },
+  screening: { label: 'screening', field: appField.decision, options: ['Selected', 'BackUp', 'Rejected'] },
+  round1: { label: 'Round 1', field: appField.round1, options: ['Selected', 'Rejected'] },
+  round2: { label: 'Round 2', field: appField.round2, options: ['Selected', 'Rejected'] },
 };
 const decisionSchema = z.object({
   round: z.enum(Object.keys(decisions)), result: z.string().nullable(), previous: z.string(),
@@ -93,6 +94,15 @@ router.get('/admin/applications', ...adminOnly, handle(async (req, res) => {
     decisions: Object.fromEntries(Object.entries(decisions).map(([round, { options }]) => [round, options])) });
 }));
 
+/** Tells the application's candidate, when they have an app account. */
+async function notifyCandidate(app, message) {
+  const candidateId = linkIds(app.fields[appField.candidate])[0];
+  if (!candidateId) return;
+  const db = getFirebaseAdmin().firestore();
+  const uid = (await db.collection('voltareCandidateOwners').doc(candidateId).get()).data()?.uid;
+  if (uid) await publishNotification({ uid, title: 'Application updated', ...message });
+}
+
 async function saveStage(req, res, app, stage) {
   const { id } = app;
   await require('../services/recruitment').validateLinks(app);
@@ -101,13 +111,7 @@ async function saveStage(req, res, app, stage) {
     ...fieldIds, typecast: false, actor: req.user,
   });
   const eventId = await audit(req, 'application_stage_updated', id);
-  const candidateId = linkIds(app.fields[appField.candidate])[0];
-  if (candidateId) {
-    const db = getFirebaseAdmin().firestore();
-    const uid = (await db.collection('voltareCandidateOwners').doc(candidateId).get()).data()?.uid;
-    if (uid) await publishNotification({ uid, eventId, title: 'Application updated',
-      body: 'Your application is now at ' + stage + '.', type: 'APPLICATION_STAGE' });
-  }
+  await notifyCandidate(app, { eventId, body: 'Your application is now at ' + stage + '.', type: 'APPLICATION_STAGE' });
   return res.json({ stage: updated.fields[appField.stage], changed: true });
 }
 
@@ -163,7 +167,13 @@ router.patch('/admin/applications/:id/decision', ...adminOnly, handle(async (req
     throw workflowError(409, 'PLACEMENT_CONFIRMED', 'Withdraw the confirmed placement before changing the Round 2 result.');
   }
   await updateRecord(table.applications, id, { [field]: result }, { ...fieldIds, typecast: false, actor: req.user });
-  await audit(req, 'application_' + round + '_decision_updated', id);
+  const eventId = await audit(req, 'application_' + round + '_decision_updated', id);
+  // The result itself stays out of the message: it can show on a locked phone.
+  if (result) {
+    await notifyCandidate(app, { eventId, type: 'APPLICATION_DECISION',
+      body: 'There is a new ' + decisions[round].label + ' result for your ' + role.title + ' application. Open My Applications to see it.',
+    }).catch((error) => logFailure(error, req, 'DECISION_NOTIFICATION')); // the decision is already saved
+  }
   return respond({ ...app, fields: { ...app.fields, [field]: result } }, true);
 }));
 
