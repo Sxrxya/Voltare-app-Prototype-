@@ -30,6 +30,9 @@ String? notificationRouteFor(
         break;
       case 'COLLEGE_APPROVED':
       case 'COLLEGE_REJECTED':
+      case 'COLLEGE_SUSPENDED':
+      case 'COLLEGE_INFO_REQUESTED':
+      case 'COLLEGE_PENDING':
         route = role == UserRole.college ? '/college' : null;
         break;
       case 'ADMIN_ANNOUNCEMENT':

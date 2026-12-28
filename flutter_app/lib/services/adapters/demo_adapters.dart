@@ -13,8 +13,6 @@ class DemoAuthAdapter implements AuthServiceAdapter {
   DemoAuthAdapter(this._db);
 
   final DemoDatabase _db;
-  PendingCollegeAuth? _pendingCollege;
-  String? _pendingCollegePassword;
 
   @override
   bool get isSimulated => true;
@@ -137,42 +135,6 @@ class DemoAuthAdapter implements AuthServiceAdapter {
   }
 
   @override
-  Future<AuthSessionResult> registerCollege({
-    required String representativeName,
-    required String email,
-    required String password,
-    required String phone,
-    required String institutionName,
-    required String designation,
-    required String address,
-  }) async {
-    final check = validateCollegeEmail(email);
-    if (!check.isValid) {
-      throw AppSessionException(
-        check.message ?? kInvalidCollegeEmailMessage,
-        code: check.errorCode ?? 'INVALID_COLLEGE_EMAIL',
-      );
-    }
-
-    final user = await _db.registerCollege(
-      representativeName: representativeName,
-      email: email,
-      password: password,
-      phone: phone,
-      institutionName: institutionName,
-      designation: designation,
-      address: address,
-    );
-
-    await _db.saveActiveSessionUserId(user.id);
-
-    return AuthSessionResult(
-      token: 'demo:${user.id}',
-      user: user,
-    );
-  }
-
-  @override
   Future<CollegeAuthOutcome> signInCollegeWithEmail({
     required String email,
     required String password,
@@ -189,14 +151,6 @@ class DemoAuthAdapter implements AuthServiceAdapter {
   }
 
   @override
-  Future<CollegeAuthOutcome> signInCollegeWithGoogle() async {
-    throw AppSessionException(
-      'College Google Sign-In is available only in Production Mode.',
-      code: 'GOOGLE_SIGNIN_DISABLED_IN_DEMO',
-    );
-  }
-
-  @override
   Future<CollegeAuthOutcome> startCollegeRegistration({
     required String representativeName,
     required String email,
@@ -208,32 +162,26 @@ class DemoAuthAdapter implements AuthServiceAdapter {
   }) async {
     final check = validateCollegeEmail(email);
     if (!check.isValid) {
-      throw AppSessionException(
-        check.message ?? kInvalidCollegeEmailMessage,
-        code: check.errorCode ?? 'INVALID_COLLEGE_EMAIL',
-      );
+      throw AppSessionException(check.message!, code: check.errorCode!);
     }
-    final pending = PendingCollegeAuth(
-      email: email.trim(),
-      emailVerified: false,
-      provider: 'password',
-      representativeName: representativeName.trim(),
-      phone: phone.trim(),
-      institutionName: institutionName.trim(),
-      designation: designation.trim(),
-      address: address.trim(),
+    // No email is sent in demo mode, so the request goes straight to review.
+    final user = await _db.registerCollege(
+      representativeName: representativeName,
+      email: email,
+      password: password,
+      phone: phone,
+      institutionName: institutionName,
+      designation: designation,
+      address: address,
     );
-    _pendingCollege = pending;
-    _pendingCollegePassword = password;
-    return CollegeAuthOutcome.pending(pending);
+    await _db.saveActiveSessionUserId(user.id);
+    return CollegeAuthOutcome.authenticated(
+      AuthSessionResult(token: 'demo:${user.id}', user: user),
+    );
   }
 
   @override
-  Future<void> resendCollegeVerificationEmail() async {
-    if (_pendingCollege == null) {
-      throw AppSessionException('No pending college registration found.');
-    }
-  }
+  Future<void> resendCollegeVerificationEmail() async {}
 
   @override
   Future<CollegeAuthOutcome> completeCollegeRegistration({
@@ -242,31 +190,32 @@ class DemoAuthAdapter implements AuthServiceAdapter {
     required String institutionName,
     required String designation,
     required String address,
-  }) async {
-    final pending = _pendingCollege;
-    final password = _pendingCollegePassword;
-    if (pending == null || password == null) {
-      throw AppSessionException('No pending college registration found.');
-    }
-    final result = await registerCollege(
-      representativeName: representativeName,
-      email: pending.email,
-      password: password,
-      phone: phone,
-      institutionName: institutionName,
-      designation: designation,
-      address: address,
-    );
-    _pendingCollege = null;
-    _pendingCollegePassword = null;
-    return CollegeAuthOutcome.authenticated(result);
-  }
+  }) =>
+      throw _liveOnly();
 
   @override
-  Future<void> cancelPendingCollegeRegistration() async {
-    _pendingCollege = null;
-    _pendingCollegePassword = null;
-  }
+  Future<void> cancelPendingCollegeRegistration() async {}
+
+  AppSessionException _liveOnly() => AppSessionException(
+        'This is available only in the live app.',
+        code: 'LIVE_ONLY',
+      );
+
+  @override
+  Future<AuthSessionResult> continueAsCandidate() => throw _liveOnly();
+
+  @override
+  Future<PendingCollegeAuth> continueAsCollege() => throw _liveOnly();
+
+  @override
+  Future<void> requestCollegeAccount(String institutionName) =>
+      throw _liveOnly();
+
+  @override
+  bool get signsInWithPassword => true;
+
+  @override
+  Future<void> confirmIdentity({String? password}) => throw _liveOnly();
 
   @override
   Future<void> requestPasswordReset(String email) async {

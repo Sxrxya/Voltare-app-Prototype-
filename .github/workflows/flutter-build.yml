@@ -72,6 +72,13 @@ jobs:
         working-directory: flutter_app
         run: flutter test
 
+      - name: Run Flutter tests against the live-mode code
+        working-directory: flutter_app
+        run: >-
+          flutter test --dart-define=DEMO_MODE=false
+          test/college_approval_access_test.dart test/my_applications_test.dart
+          test/loading_states_test.dart test/native_application_sheet_test.dart
+
       - name: Build Debug Android APK (Demo Mode)
         working-directory: flutter_app
         run: flutter build apk --debug --dart-define=DEMO_MODE=true
@@ -97,9 +104,12 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          API_BASE_URL: ${{ secrets.VOLTARE_API_BASE_URL }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEY_ALIAS" ]; then
+            if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+              echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > android/app/google-services.json
+            fi
             echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/voltare-release.jks
             cat <<EOF > android/key.properties
           storePassword=$ANDROID_STORE_PASSWORD
@@ -107,7 +117,7 @@ jobs:
           keyAlias=$ANDROID_KEY_ALIAS
           storeFile=voltare-release.jks
           EOF
-            flutter build appbundle --release --dart-define=DEMO_MODE=false --dart-define=API_BASE_URL="$API_BASE_URL"
+            flutter build appbundle --release --dart-define-from-file=render.json
             echo "built=true" >> "$GITHUB_OUTPUT"
           else
             echo "Skipping Release AAB (ANDROID_KEYSTORE_BASE64 secret not configured)."

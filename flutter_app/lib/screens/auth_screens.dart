@@ -12,6 +12,7 @@ import '../models/voltare_models.dart';
 import '../providers/voltare_providers.dart';
 import '../services/adapters/service_interfaces.dart';
 import '../services/college_email_validator.dart';
+import '../widgets/account_actions.dart';
 import '../widgets/voltare_decor.dart';
 import '../widgets/voltare_logo.dart';
 import '../widgets/voltare_ui.dart';
@@ -20,7 +21,6 @@ enum _AuthSubScreen {
   login,
   candidateSignup,
   collegePartnerSignup,
-  collegeEmailVerification,
   forgotPassword,
   otpVerification,
 }
@@ -168,19 +168,76 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   // EMAIL LOGIN
   // ---------------------------------------------------------
 
-  void _applyPendingCollegeToForm(PendingCollegeAuth pending) {
+  void _openCollegeForm() {
+    final pending = ref.read(authProvider).pendingCollegeAuth;
+    if (pending == null) return;
     _colEmailCtrl.text = pending.email;
     if (pending.representativeName.isNotEmpty) {
       _colRepCtrl.text = pending.representativeName;
     }
-    if (pending.phone.isNotEmpty) {
-      _colPhoneCtrl.text = pending.phone;
+    setState(() {
+      _roleTab = _LoginRoleTab.college;
+      _subScreen = _AuthSubScreen.collegePartnerSignup;
+    });
+  }
+
+  /// Asks what a sign-in is for instead of letting the open tab decide.
+  Future<void> _resolveAccountChoice() async {
+    final choice = ref.read(authProvider).accountChoice;
+    if (choice == null || !mounted) return;
+    final controller = ref.read(authProvider.notifier);
+    if (choice == AccountChoiceCode.newAccount) {
+      final answer = await showDialog<_LoginRoleTab>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          title: const Text('How will you use VOLTARE?'),
+          content: const Text(
+            'This email has no VOLTARE account yet. Choose carefully: the two account types are separate.',
+          ),
+          actionsOverflowButtonSpacing: 8,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(_LoginRoleTab.college),
+              child: const Text('I represent a college'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(_LoginRoleTab.candidate),
+              child: const Text('I am looking for a job'),
+            ),
+          ],
+        ),
+      );
+      switch (answer) {
+        case _LoginRoleTab.candidate:
+          await controller.continueAsCandidate();
+        case _LoginRoleTab.college:
+          if (await controller.continueAsCollege() && mounted) {
+            _openCollegeForm();
+          }
+        case null:
+          await controller.cancelPendingCollegeRegistration();
+      }
+      return;
     }
-    if (pending.institutionName.isNotEmpty) {
-      _colInstCtrl.text = pending.institutionName;
-    }
-    if (pending.designation.isNotEmpty) {
-      _colDesigCtrl.text = pending.designation;
+    final answer = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const _CandidateAccountDialog(),
+    );
+    if (answer == 'open') {
+      await controller.continueAsCandidate();
+    } else {
+      if (answer == 'requested') {
+        _showToast(
+          'Sent to the administrator. Your account keeps working as it is until they reply.',
+        );
+      }
+      await controller.cancelPendingCollegeRegistration();
     }
   }
 
@@ -212,15 +269,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             password,
           );
       if (!mounted || ok) return;
-      final pending = ref.read(authProvider).pendingCollegeAuth;
-      if (pending != null) {
-        _applyPendingCollegeToForm(pending);
-        setState(() {
-          _subScreen = pending.emailVerified
-              ? _AuthSubScreen.collegePartnerSignup
-              : _AuthSubScreen.collegeEmailVerification;
-        });
-      }
+      _openCollegeForm();
+      await _resolveAccountChoice();
       return;
     }
 
@@ -228,6 +278,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           email,
           password,
         );
+    await _resolveAccountChoice();
   }
 
   // ---------------------------------------------------------
@@ -236,18 +287,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
   Future<void> _submitGoogleLogin() async {
     if (!_supportsGoogleSignIn) return;
-    if (_roleTab == _LoginRoleTab.college) {
-      _showToast(
-        'College accounts must sign in with official institutional email and password.',
-      );
-      return;
-    }
-
     ref.read(authProvider.notifier).clearError();
 
     final success = await ref.read(authProvider.notifier).signInWithGoogle();
 
     if (!mounted) return;
+    if (ref.read(authProvider).accountChoice != null) {
+      await _resolveAccountChoice();
+      return;
+    }
 
     if (!success) {
       final error = ref.read(authProvider).error;
@@ -370,84 +418,54 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   // ---------------------------------------------------------
 
   Future<void> _submitCollegePartner() async {
-    final auth = ref.read(authProvider);
-    final pending = auth.pendingCollegeAuth;
-    final hasVerifiedSession = pending != null && pending.emailVerified;
-    final email = hasVerifiedSession ? pending.email : _colEmailCtrl.text.trim();
+    // Signed in already: only the college's details are missing.
+    final pending = ref.read(authProvider).pendingCollegeAuth;
+    final institution = _colInstCtrl.text.trim();
+    final representative = _colRepCtrl.text.trim();
+    if (institution.isEmpty || representative.isEmpty) {
+      _showToast('Enter the institution name and coordinator name.');
+      return;
+    }
+    if (pending == null) {
+      final email = validateCollegeEmail(_colEmailCtrl.text);
+      if (!email.isValid) {
+        _showToast(email.message!);
+        return;
+      }
+      if (_colPasswordCtrl.text.length < 8) {
+        _showToast('Password must be at least 8 characters long.');
+        return;
+      }
+    }
 
-    if (_colInstCtrl.text.trim().isEmpty ||
-        _colRepCtrl.text.trim().isEmpty ||
-        email.isEmpty ||
-        (!hasVerifiedSession && _colPasswordCtrl.text.length < 6)) {
-      _showToast(
-        hasVerifiedSession
-            ? 'Enter institution name and coordinator name.'
-            : 'Enter institution, coordinator, official email, and 6+ char password.',
+    // The administrator checks these, so they are sent as plain labelled text.
+    final aicte = _colAicteCtrl.text.trim();
+    final address = [
+      _colCityCtrl.text.trim(),
+      if (aicte.isNotEmpty) 'AICTE code: $aicte',
+      'Graduating batch: $_batchSize',
+    ].where((part) => part.isNotEmpty).join('\n');
+    final controller = ref.read(authProvider.notifier);
+    // Once saved, the router opens the status screen.
+    if (pending != null) {
+      await controller.completeCollegeRegistration(
+        representativeName: representative,
+        phone: _colPhoneCtrl.text.trim(),
+        institutionName: institution,
+        designation: _colDesigCtrl.text.trim(),
+        address: address,
       );
-      return;
+    } else {
+      await controller.startCollegeRegistration(
+        representativeName: representative,
+        email: _colEmailCtrl.text.trim(),
+        password: _colPasswordCtrl.text,
+        phone: _colPhoneCtrl.text.trim(),
+        institutionName: institution,
+        designation: _colDesigCtrl.text.trim(),
+        address: address,
+      );
     }
-
-    final emailCheck = validateCollegeEmail(email);
-    if (!emailCheck.isValid) {
-      _showToast(emailCheck.message ?? kInvalidCollegeEmailMessage);
-      return;
-    }
-
-    final address = '${_colCityCtrl.text.trim()} (${_colAicteCtrl.text.trim()})';
-    if (hasVerifiedSession) {
-      await ref.read(authProvider.notifier).completeCollegeRegistration(
-            representativeName: _colRepCtrl.text.trim(),
-            phone: _colPhoneCtrl.text.trim(),
-            institutionName: _colInstCtrl.text.trim(),
-            designation: _colDesigCtrl.text.trim(),
-            address: address,
-          );
-      return;
-    }
-
-    final ok = await ref.read(authProvider.notifier).startCollegeRegistration(
-          representativeName: _colRepCtrl.text.trim(),
-          email: email,
-          password: _colPasswordCtrl.text,
-          phone: _colPhoneCtrl.text.trim(),
-          institutionName: _colInstCtrl.text.trim(),
-          designation: _colDesigCtrl.text.trim(),
-          address: address,
-        );
-    if (!mounted || ok) return;
-    if (ref.read(authProvider).pendingCollegeAuth != null) {
-      setState(() {
-        _subScreen = _AuthSubScreen.collegeEmailVerification;
-      });
-    }
-  }
-
-  Future<void> _resendCollegeVerification() async {
-    final ok =
-        await ref.read(authProvider.notifier).resendCollegeVerificationEmail();
-    if (!mounted) return;
-    if (ok) {
-      _showToast('Verification email sent. Check your institutional inbox.');
-    }
-  }
-
-  Future<void> _completeCollegeEmailVerification() async {
-    if (_colInstCtrl.text.trim().isEmpty || _colRepCtrl.text.trim().isEmpty) {
-      _showToast('Complete your institution details to finish registration.');
-      setState(() {
-        _subScreen = _AuthSubScreen.collegePartnerSignup;
-      });
-      return;
-    }
-
-    final address = '${_colCityCtrl.text.trim()} (${_colAicteCtrl.text.trim()})';
-    await ref.read(authProvider.notifier).completeCollegeRegistration(
-          representativeName: _colRepCtrl.text.trim(),
-          phone: _colPhoneCtrl.text.trim(),
-          institutionName: _colInstCtrl.text.trim(),
-          designation: _colDesigCtrl.text.trim(),
-          address: address,
-        );
   }
 
   // ---------------------------------------------------------
@@ -507,8 +525,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           unawaited(
             _returnToLogin(
               cancelPendingCollege:
-                  _subScreen == _AuthSubScreen.collegePartnerSignup ||
-                      _subScreen == _AuthSubScreen.collegeEmailVerification,
+                  _subScreen == _AuthSubScreen.collegePartnerSignup,
             ),
           );
         }
@@ -582,9 +599,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
       case _AuthSubScreen.collegePartnerSignup:
         return _buildCollegePartnerView(auth);
-
-      case _AuthSubScreen.collegeEmailVerification:
-        return _buildCollegeEmailVerificationView(auth);
 
       case _AuthSubScreen.forgotPassword:
         return _buildForgotPasswordView();
@@ -829,7 +843,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             keyboardType: TextInputType.emailAddress,
             decoration: InputDecoration(
               hintText: _roleTab == _LoginRoleTab.college
-                  ? 'Official College Email ID'
+                  ? 'College Email ID'
                   : 'Email ID',
               prefixIcon: const Icon(
                 Icons.mail_rounded,
@@ -1051,6 +1065,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             color: VoltareColors.inkSecondary,
           ),
         ),
+
+        const PolicyLinks(),
 
         if (AppConfig.isWeb) ...[
           const SizedBox(height: 8),
@@ -1444,7 +1460,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
   Widget _buildCollegePartnerView(AuthSessionState auth) {
     final pending = auth.pendingCollegeAuth;
-    final hasVerifiedEmail = pending != null && pending.emailVerified;
+    final signedIn = pending != null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1489,9 +1505,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         ),
         const SizedBox(height: 4),
         Text(
-          hasVerifiedEmail
-              ? 'Your official organisation email is verified. Complete your Placement Cell details for authority approval.'
-              : 'Use your official organisation email address. Personal email addresses cannot be used.',
+          signedIn
+              ? 'You are signed in. Complete your Placement Cell details to send the request.'
+              : 'Use your college or personal email. We verify it, and the Voltare administrator reviews every institution before access opens.',
           style: VoltareTheme.bodySans(
             fontSize: 12.5,
             color: VoltareColors.inkSecondary,
@@ -1499,7 +1515,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         ),
         const SizedBox(height: 14),
         _buildErrorBanner(auth),
-        if (hasVerifiedEmail) ...[
+        if (signedIn) ...[
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             margin: const EdgeInsets.only(bottom: 10),
@@ -1507,15 +1523,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               color: Colors.white,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: VoltareColors.success.withValues(alpha: 0.35),
+                color: VoltareColors.border,
               ),
             ),
             child: Row(
               children: [
                 const Icon(
-                  Icons.verified_rounded,
+                  Icons.mail_rounded,
                   size: 18,
-                  color: VoltareColors.success,
+                  color: VoltareColors.maroon,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -1570,12 +1586,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           ),
         ),
         const SizedBox(height: 10),
-        if (!hasVerifiedEmail) ...[
+        if (!signedIn) ...[
           TextField(
             controller: _colEmailCtrl,
             keyboardType: TextInputType.emailAddress,
             decoration: const InputDecoration(
-              hintText: 'Official Organisation Email ID',
+              hintText: 'Email ID',
               prefixIcon: Icon(
                 Icons.mail_rounded,
                 size: 18,
@@ -1655,13 +1671,13 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             });
           },
         ),
-        if (!hasVerifiedEmail) ...[
+        if (!signedIn) ...[
           const SizedBox(height: 10),
           TextField(
             controller: _colPasswordCtrl,
             obscureText: true,
             decoration: const InputDecoration(
-              hintText: 'Create Portal Password (min 6 chars)',
+              hintText: 'Create Password (min 8 characters)',
               prefixIcon: Icon(
                 Icons.lock_rounded,
                 size: 18,
@@ -1674,76 +1690,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         const SizedBox(height: 16),
         ElevatedButton(
           onPressed: auth.isLoading ? null : _submitCollegePartner,
-          child: Text(
-            hasVerifiedEmail
-                ? 'Submit Partner Request'
-                : 'Verify Organisation Email',
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ---------------------------------------------------------
-  // COLLEGE EMAIL VERIFICATION VIEW
-  // ---------------------------------------------------------
-
-  Widget _buildCollegeEmailVerificationView(AuthSessionState auth) {
-    final email = auth.pendingCollegeAuth?.email ?? _colEmailCtrl.text.trim();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: IconButton(
-            onPressed: () => unawaited(
-              _returnToLogin(cancelPendingCollege: true),
-            ),
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Center(
-          child: Container(
-            width: 68,
-            height: 68,
-            decoration: const BoxDecoration(
-              color: VoltareColors.maroonSoft,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.mark_email_read_outlined,
-              size: 32,
-              color: VoltareColors.maroon,
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        Text(
-          'Verify Organisation Email',
-          textAlign: TextAlign.center,
-          style: VoltareTheme.bodySans(
-            fontSize: 22,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          AppConfig.demoMode
-              ? 'Demo Mode: verification email delivery is simulated for $email. Confirm below to submit the college request.'
-              : 'We sent a verification link to $email. Open the link in your institutional inbox, then continue to submit your college registration.',
-          textAlign: TextAlign.center,
-          style: VoltareTheme.bodySans(
-            fontSize: 13.5,
-            height: 1.45,
-            color: VoltareColors.inkSecondary,
-          ),
-        ),
-        const SizedBox(height: 18),
-        _buildErrorBanner(auth),
-        ElevatedButton(
-          onPressed: auth.isLoading ? null : _completeCollegeEmailVerification,
           child: auth.isLoading
               ? const SizedBox(
                   width: 18,
@@ -1753,19 +1699,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     color: Colors.white,
                   ),
                 )
-              : const Text("I've Verified — Complete Registration"),
-        ),
-        const SizedBox(height: 10),
-        OutlinedButton(
-          onPressed: auth.isLoading ? null : _resendCollegeVerification,
-          child: const Text('Resend Verification Email'),
-        ),
-        const SizedBox(height: 8),
-        TextButton(
-          onPressed: auth.isLoading
-              ? null
-              : () => unawaited(_returnToLogin(cancelPendingCollege: true)),
-          child: const Text('Cancel & Back to Login'),
+              : const Text('Submit Partner Request'),
         ),
       ],
     );
@@ -2135,4 +2069,98 @@ class _EditorialWidePanel extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Shown when the College tab is used with an email that has a candidate
+/// account. Nothing is changed from here: an administrator corrects it.
+class _CandidateAccountDialog extends ConsumerStatefulWidget {
+  const _CandidateAccountDialog();
+
+  @override
+  ConsumerState<_CandidateAccountDialog> createState() =>
+      _CandidateAccountDialogState();
+}
+
+class _CandidateAccountDialogState
+    extends ConsumerState<_CandidateAccountDialog> {
+  final _institution = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _institution.dispose();
+    super.dispose();
+  }
+
+  Future<void> _request() async {
+    if (_institution.text.trim().length < 2) {
+      setState(() => _error = 'Enter the name of your institution.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final error = await ref
+        .read(authProvider.notifier)
+        .requestCollegeAccount(_institution.text);
+    if (!mounted) return;
+    if (error == null) return Navigator.of(context).pop('requested');
+    setState(() {
+      _busy = false;
+      _error = error;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('This email has a candidate account'),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'If you meant to register a college, enter its name and the administrator will correct the account. Nothing saved in it is lost.',
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _institution,
+              enabled: !_busy,
+              maxLength: 180,
+              decoration: const InputDecoration(
+                labelText: 'College / Institution Name',
+                counterText: '',
+              ),
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  _error!,
+                  style: VoltareTheme.bodySans(
+                    fontSize: 13,
+                    color: VoltareColors.danger,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        actionsOverflowButtonSpacing: 8,
+        actions: [
+          TextButton(
+            onPressed: _busy ? null : () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+          OutlinedButton(
+            onPressed: _busy ? null : () => Navigator.of(context).pop('open'),
+            child: const Text('Open candidate account'),
+          ),
+          FilledButton(
+            onPressed: _busy ? null : _request,
+            child: const Text('Ask for correction'),
+          ),
+        ],
+      );
 }

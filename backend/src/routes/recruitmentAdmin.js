@@ -48,9 +48,14 @@ function handle(action) {
   };
 }
 
-function audit(req, action, targetId) {
-  return writeActivity(getFirebaseAdmin(), { adminUserId: req.user.uid, action, targetId, result: 'success' });
+function audit(req, action, targetId, details = {}) {
+  return writeActivity(getFirebaseAdmin(), {
+    adminUserId: req.user.uid, actorName: req.user.fullName || req.user.email,
+    actorRole: req.user.role === 'recruiter' ? 'recruiter' : 'admin', action, targetId, ...details, result: 'success',
+  });
 }
+const applicationName = (row) => [row.fields.fldL93o9Us7adQ6stsX || [row.fields[appField.candidate]].flat()[0]?.title,
+  [row.fields[appField.role]].flat()[0]?.title].flat().filter(Boolean).join(' · ');
 
 router.get('/admin/role-mappings', ...adminOnly, handle(async (_req, res) => {
   const [roles, jobs] = await Promise.all([loadRoles({ openOnly: false, refresh:true }), queryAllJobs({ forceRefresh: true })]);
@@ -65,7 +70,7 @@ router.patch('/admin/roles/:id/status', ...adminOnly, handle(async (req, res) =>
   const role = toRole(await getRecord(table.roles, id, fieldIds));
   if (role.status !== status) {
     await updateRecord(table.roles, id, { [roleField.status]: status }, { ...fieldIds, typecast: false, actor: req.user });
-    await audit(req, status === 'Open' ? 'role_reopened' : 'role_closed', id);
+    await audit(req, status === 'Open' ? 'role_reopened' : 'role_closed', id, { targetName: role.title, previousStatus: role.status, newStatus: status });
   }
   return res.json({ role: { ...role, status } });
 }));
@@ -140,7 +145,9 @@ async function saveStage(req, res, app, stage) {
   const updated = await updateRecord(table.applications, id, { [appField.stage]: stage }, {
     ...fieldIds, typecast: false, actor: req.user,
   });
-  const eventId = await audit(req, 'application_stage_updated', id);
+  const eventId = await audit(req, 'application_stage_updated', id, {
+    targetName: applicationName(app), previousStatus: app.fields[appField.stage], newStatus: stage,
+  });
   await notifyCandidate(app, { eventId, body: 'Your application is now at ' + stage + '.', type: 'APPLICATION_STAGE' });
   return res.json({ stage: updated.fields[appField.stage], changed: true });
 }
@@ -197,7 +204,9 @@ router.patch('/admin/applications/:id/decision', ...adminOnly, handle(async (req
     throw workflowError(409, 'PLACEMENT_CONFIRMED', 'Withdraw the confirmed placement before changing the Round 2 result.');
   }
   await updateRecord(table.applications, id, { [field]: result }, { ...fieldIds, typecast: false, actor: req.user });
-  const eventId = await audit(req, 'application_' + round + '_decision_updated', id);
+  const eventId = await audit(req, 'application_' + round + '_decision_updated', id, {
+    targetName: applicationName(app), previousStatus: current || 'Not decided', newStatus: result || 'Not decided',
+  });
   // The result itself stays out of the message: it can show on a locked phone.
   if (result) {
     await notifyCandidate(app, { eventId, type: 'APPLICATION_DECISION',
@@ -220,7 +229,7 @@ router.post('/admin/applications/:id/reapplication', ...adminOnly, handle(async 
   if (!existingIds.includes(id)) throw workflowError(409, 'APPLICATION_LINKS_CHANGED', 'Refresh this application and try again.');
   await getFirebaseAdmin().firestore().collection('voltareReapplications').doc(documentKey(candidateId, roleId))
     .set({ afterApplicationId: id, existingIds, grantedBy: req.user.uid, grantedAt: new Date().toISOString() });
-  await audit(req, 'reapplication_allowed', id);
+  await audit(req, 'reapplication_allowed', id, { targetName: applicationName(app) });
   return res.json({ granted: true });
 }));
 
@@ -230,7 +239,7 @@ router.get('/admin/applications/:id/resume', ...adminOnly, handle(async (req, re
   await require('../services/recruitment').validateLinks(app);
   const attachment = app.fields[appField.resume]?.[0];
   const buffer = await readAttachment(attachment);
-  await audit(req, 'application_resume_downloaded', id);
+  await audit(req, 'application_resume_downloaded', id, { targetName: applicationName(app) });
   return res.attachment(attachment.name || 'resume.pdf').type('application/octet-stream').send(buffer);
 }));
 

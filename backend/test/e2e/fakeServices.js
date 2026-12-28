@@ -153,6 +153,12 @@ class FakeTeable {
       this.writes.push({ op: 'update', table: t.name, id: row.id, keys: Object.keys(body.record.fields) });
       return this.view(t.id, row, body.fieldKeyType);
     }
+    if (method === 'DELETE' && parts.length === 4) {
+      if (this.denyDelete) throw httpError(403);
+      if (!t.rows.delete(parts[3])) throw httpError(404);
+      this.writes.push({ op: 'delete', table: t.name, id: parts[3] });
+      return {};
+    }
     if (method === 'POST' && parts[5] === 'uploadAttachment') {
       const row = t.rows.get(parts[3]); const file = body.get('file');
       const token = newId('att');
@@ -186,7 +192,7 @@ function linkIdsOf(v) { return (Array.isArray(v) ? v : v ? [v] : []).map((x) => 
 function httpError(status, message = '') { return Object.assign(new Error(message || 'HTTP ' + status), { httpStatus: status }); }
 
 /** Routes Teable/Wix to the fakes, lets localhost through, refuses everything else. */
-function install({ teable, wix }) {
+function install({ teable, wix, feed }) {
   const real = global.fetch;
   const external = [];
   global.fetch = async (input, opts = {}) => {
@@ -197,6 +203,7 @@ function install({ teable, wix }) {
       const buf = FakeTeable.prototype.files.get(url.split('/att/')[1]);
       return buf ? new Response(buf, { status: 200 }) : new Response('', { status: 404 });
     }
+    if (url === 'https://voltare.substack.com/feed') return feed();
     if (url.startsWith(TEABLE + '/api/')) fake = teable;
     else if (url.startsWith(WIX + '/')) fake = wix;
     else if (/^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(url)) return real(input, opts);

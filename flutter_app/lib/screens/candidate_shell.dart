@@ -458,7 +458,7 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
       if (_typeFilter != 'All' && j.jobType != _typeFilter) return false;
       if (_exploreSearch.trim().isNotEmpty) {
         final q = _exploreSearch.trim().toLowerCase();
-        final hay = '${j.jobTitle} ${j.companyName} ${j.location} ${j.domain}'
+        final hay = '${j.jobTitle} ${j.location} ${j.domain}'
             .toLowerCase();
         if (!hay.contains(q)) return false;
       }
@@ -489,7 +489,7 @@ class _CandidateShellState extends ConsumerState<CandidateShell> {
               color: _burgundy.withValues(alpha: 0.92),
             ),
             decoration: InputDecoration(
-              hintText: 'Search role, company, or city...',
+              hintText: 'Search role or city...',
               hintStyle: VoltareTheme.bodySans(
                 fontSize: 13.5,
                 color: _burgundy.withValues(alpha: 0.48),
@@ -619,9 +619,7 @@ class _PrototypeJobCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final companyLocation = [job.companyName, job.location]
-        .where((s) => s.trim().isNotEmpty)
-        .join('  •  ');
+    final location = job.location.trim();
 
     return InkWell(
       borderRadius: BorderRadius.circular(18),
@@ -663,10 +661,10 @@ class _PrototypeJobCard extends StatelessWidget {
                           color: _burgundy.withValues(alpha: 0.94),
                         ),
                       ),
-                      if (companyLocation.isNotEmpty) ...[
+                      if (location.isNotEmpty) ...[
                         const SizedBox(height: 3),
                         Text(
-                          companyLocation,
+                          location,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: VoltareTheme.bodySans(
@@ -970,9 +968,7 @@ class _LuxuryJobCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final companyLocation = [job.companyName, job.location]
-        .where((s) => s.trim().isNotEmpty)
-        .join('  •  ');
+    final location = job.location.trim();
 
     return InkWell(
       borderRadius: BorderRadius.circular(18),
@@ -1021,7 +1017,7 @@ class _LuxuryJobCard extends StatelessWidget {
                       color: _burgundy.withValues(alpha: 0.94),
                     ),
                   ),
-                  if (companyLocation.isNotEmpty) ...[
+                  if (location.isNotEmpty) ...[
                     const SizedBox(height: 3),
                     Row(
                       children: [
@@ -1033,7 +1029,7 @@ class _LuxuryJobCard extends StatelessWidget {
                         const SizedBox(width: 5),
                         Expanded(
                           child: Text(
-                            companyLocation,
+                            location,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: VoltareTheme.bodySans(

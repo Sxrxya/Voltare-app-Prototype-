@@ -262,7 +262,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
                 await Clipboard.setData(
                   ClipboardData(
                     text:
-                        '${job.jobTitle} at ${job.companyName} (${job.jobId})',
+                        '${job.jobTitle} (${job.jobId})',
                   ),
                 );
                 if (!mounted) return;
@@ -325,7 +325,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '${job.companyName} • ${job.location}',
+                              job.location,
                               style: VoltareTheme.bodySans(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w500,

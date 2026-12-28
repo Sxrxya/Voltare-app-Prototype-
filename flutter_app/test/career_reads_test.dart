@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -8,6 +9,8 @@ import 'package:voltare_app/providers/voltare_providers.dart';
 import 'package:voltare_app/screens/career_reads_screen.dart';
 import 'package:voltare_app/services/career_reads_service.dart';
 import 'package:voltare_app/widgets/career_reads.dart';
+
+import 'support/fake_api.dart';
 
 const _url = 'https://voltare.substack.com/p/test-article';
 const _feed = '''
@@ -96,6 +99,37 @@ void main() {
       expect(articles.first.blocks.map(_text), ['One.', 'Two.']);
       expect(articles.first.author, isNull);
       expect(articles.last.blocks, isEmpty);
+    });
+  });
+
+  group('Career Reads loading', () {
+    FakeApi feed(int status, String body) => FakeApi((_) => (status, body));
+    Dio raw(FakeApi api) => Dio()..httpClientAdapter = api;
+    const post = {
+      'id': _url, 'title': 'Skills', 'url': _url, 'body': '', 'external': true, 'author': 'Asha',
+      'publishedAt': '2026-10-31T03:30:57.000Z', 'coverUrl': 'https://substackcdn.com/a.png',
+    };
+
+    test('uses the picture, date and author from the backend when the feed cannot be read directly', () async {
+      final api = FakeApi((_) => (200, {'items': [post], 'substack': {'available': true}}));
+      final service = CareerReadsService(api.client(), feedClient: raw(feed(503, '')));
+      final article = (await service.load(refresh: true)).single;
+      expect(article.coverUrl, 'https://substackcdn.com/a.png');
+      expect(article.author, 'Asha');
+      expect(article.publishedAt, DateTime.utc(2026, 10, 31, 3, 30, 57));
+      expect(article.url, _url);
+      expect(api.calls.single.queryParameters, {'refresh': 'true'});
+      await service.load();
+      expect(api.calls.last.queryParameters, isEmpty);
+    });
+
+    test('tells an empty list apart from Substack being unavailable', () async {
+      Object? reply = {'items': [], 'substack': {'available': true}};
+      final api = FakeApi((_) => (200, reply));
+      final service = CareerReadsService(api.client(), feedClient: raw(feed(503, '')));
+      expect(await service.load(), isEmpty);
+      reply = {'items': [], 'substack': {'available': false}};
+      await expectLater(service.load(), throwsA(anything));
     });
   });
 

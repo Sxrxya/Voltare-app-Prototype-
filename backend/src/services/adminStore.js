@@ -1,4 +1,6 @@
 const { config } = require('../config/env');
+const { collegeStatus } = require('./collegeStatus');
+const { emailDomainType } = require('./collegeEmailPolicy');
 
 const PROFILE_COLLECTION = config.profileCollection;
 const ACTIVITY_COLLECTION = config.adminActivityCollection;
@@ -36,9 +38,11 @@ function roleForUser(user, profile = {}) {
 
 function mapManagedUser(user, profile = {}) {
   const role = roleForUser(user, profile);
+  const isCollege = role === 'college';
   return {
     id: user.uid,
     email: user.email || '',
+    emailVerified: user.emailVerified === true,
     candidateUniqueId: profile.candidateUniqueId || '',
     identityReview: !!profile.identityReview,
     fullName: profile.fullName || user.displayName || '',
@@ -55,8 +59,20 @@ function mapManagedUser(user, profile = {}) {
     companyName: profile.companyName || '',
     designation: profile.representativeDesignation || '',
     address: profile.institutionAddress || '',
-    collegeApprovalStatus:
-      role === 'college' ? profile.collegeApprovalStatus || 'pending' : '',
+    collegeApprovalStatus: isCollege ? collegeStatus(profile, user.emailVerified) : '',
+    ...(isCollege ? {
+      emailType: emailDomainType(user.email, config.collegeAllowedDomains),
+      statusReason: profile.collegeApprovalReason || profile.collegeRejectionReason || '',
+      website: profile.collegeWebsite || '',
+      city: profile.city || '',
+      state: profile.state || '',
+      universityAffiliation: profile.universityAffiliation || '',
+      institutionId: profile.institutionId || '',
+      submittedAt: profile.collegeSubmittedAt || isoDate(profile.createdAt),
+      reviewedAt: isoDate(profile.collegeReviewedAt),
+      additionalOfficer: Boolean(profile.officerOf),
+      previousRole: profile.previousRole || '',
+    } : {}),
   };
 }
 
@@ -71,7 +87,7 @@ async function listManagedUsers({firebaseAdmin,role,query='',status=''}) {
   const users=await pending;
   const search=query.trim().toLowerCase();
   return users.filter(user=>(!role||user.role===role)&&(!status||user.status===status)&&
-    (!search||`${user.fullName} ${user.email}`.toLowerCase().includes(search)));
+    (!search||[user.fullName,user.email,user.collegeName,user.candidateUniqueId,user.phone].join(' ').toLowerCase().includes(search)));
 }
 async function scanManagedUsers(firebaseAdmin) {
   const db = firebaseAdmin.firestore();
@@ -98,13 +114,21 @@ async function scanManagedUsers(firebaseAdmin) {
   return matches.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-async function writeActivity(firebaseAdmin, { adminUserId, action, targetId, result }) {
+// Names are saved with the entry so the log still reads well after an account
+// is renamed or deleted.
+const activityDetails = (details) => Object.fromEntries(
+  ['actorName', 'actorRole', 'targetName', 'previousStatus', 'newStatus', 'reason']
+    .filter((key) => details[key]).map((key) => [key, String(details[key]).slice(0, 500)])
+);
+
+async function writeActivity(firebaseAdmin, { adminUserId, action, targetId, result, ...details }) {
   const db = firebaseAdmin.firestore();
   const record = {
     adminUserId,
     action,
     targetRecordId: targetId,
     result,
+    ...activityDetails(details),
     createdAt: firebaseAdmin.firestore.FieldValue.serverTimestamp(),
   };
   const reference = await db.collection(ACTIVITY_COLLECTION).add(record);
@@ -121,6 +145,8 @@ async function setCollegeApprovalWithAudit(
     previousStatus,
     reason = '',
     institutionId = '',
+    actorName = '',
+    targetName = '',
   }
 ) {
   const normalizedPrev = String(previousStatus || '').trim().toLowerCase();
@@ -135,7 +161,7 @@ async function setCollegeApprovalWithAudit(
     rejected: 'college_rejected',
     suspended: 'college_suspended',
     needs_info: 'college_info_requested',
-    pending: 'college_reactivated',
+    pending: 'college_returned_to_review',
   };
   const updateData = {
     collegeApprovalStatus: status,
@@ -144,17 +170,15 @@ async function setCollegeApprovalWithAudit(
     collegeReviewedAt: firebaseAdmin.firestore.FieldValue.serverTimestamp(),
     updatedAt: firebaseAdmin.firestore.FieldValue.serverTimestamp(),
   };
-  if (status === 'rejected') {
-    updateData.collegeRejectionReason = reason || '';
-  } else if (status === 'approved') {
-    updateData.accountStatus = 'active';
+  updateData.collegeRejectionReason = status === 'rejected' ? reason || '' : '';
+  // Every decision except suspension lifts an earlier suspension, or a
+  // rejected or returned college could not open the app to respond.
+  updateData.accountStatus = status === 'suspended' ? 'suspended' : 'active';
+  if (status === 'approved') {
     updateData.status = 'active';
-    updateData.collegeRejectionReason = '';
     if (institutionId) {
       updateData.institutionId = institutionId;
     }
-  } else if (status === 'suspended') {
-    updateData.accountStatus = 'suspended';
   }
 
   const batch = db.batch();
@@ -163,6 +187,7 @@ async function setCollegeApprovalWithAudit(
     adminUserId,
     action: actionMap[status] || 'college_status_updated',
     targetRecordId: targetId,
+    ...activityDetails({ actorName, targetName }),
     previousStatus: normalizedPrev,
     newStatus: status,
     reason: reason || '',
@@ -175,13 +200,15 @@ async function setCollegeApprovalWithAudit(
 
 async function setAccountStatusWithAudit(
   firebaseAdmin,
-  { adminUserId, targetId, role, email, status }
+  { adminUserId, targetId, role, email, status, actorName = '', targetName = '' }
 ) {
   const disabled = status === 'inactive';
   const activityId = await writeActivity(firebaseAdmin, {
     adminUserId,
     action: disabled ? 'account_deactivated' : 'account_reactivated',
     targetId,
+    actorName,
+    targetName,
     result: 'pending',
   });
   const db = firebaseAdmin.firestore();

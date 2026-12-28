@@ -17,9 +17,17 @@ const {
   listManagedUsers,
   setCollegeApprovalWithAudit,
   setAccountStatusWithAudit,
+  writeActivity,
 } = require('../services/adminStore');
 const { AUDIT_COLLECTION, recordSecurityEvent } = require('../services/auditService');
-const { sendCollegeApprovalNotification } = require('../services/fcmService');
+const { notifyCollege } = require('../services/recruitmentNotifications');
+const { AWAITING_EMAIL, collegeStatus, settleCollegeStatus } = require('../services/collegeStatus');
+const { workflowError } = require('../services/operationGuard');
+const { previewAccountType, changeAccountType, REQUESTS } = require('../services/accountType');
+const { DELETIONS } = require('../services/accountDeletion');
+const { actionQueue } = require('../services/adminQueue');
+const { usersCsv } = require('../services/userExport');
+const { logFailure } = require('../services/requestErrors');
 
 const router = express.Router();
 const adminOnly = [requireFirebaseAuth, requireAdmin, requireBrowserOrigin];
@@ -32,8 +40,15 @@ const approvalSchema = z
 const accountStatusSchema = z.object({
   status: z.enum(['active', 'inactive']),
 }).strict();
+const uidSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
+const accountTypeSchema = z.object({
+  to: z.enum(['candidate', 'college']),
+  reason: z.string().trim().min(3).max(500),
+  institutionName: z.string().trim().max(180).optional(),
+  confirmApplications: z.boolean().optional(),
+}).strict();
 const userQuerySchema = z.object({
-  role: z.enum(['candidate', 'recruiter']).optional(),
+  role: z.enum(['candidate', 'recruiter', 'college']).optional(),
   query: z.string().trim().max(120).optional(),
   status: z.enum(['active', 'inactive']).optional(),
 });
@@ -45,18 +60,49 @@ async function readActivity(firebaseAdmin, limit = 30) {
     .orderBy('createdAt', 'desc')
     .limit(limit)
     .get();
-  return snapshot.docs.map((doc) => {
-    const record = doc.data();
-    return {
-      id: doc.id,
-      adminUserId: record.adminUserId || '',
-      action: record.action || '',
-      targetRecordId: record.targetRecordId || '',
-      result: record.result || '',
-      createdAt: isoDate(record.createdAt),
-    };
-  });
+  const records = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+  const names = await accountNames(firebaseAdmin, records.flatMap((record) => [
+    record.actorName ? '' : record.adminUserId, record.targetName ? '' : record.targetRecordId,
+  ]));
+  return records.map((record) => ({
+    id: record.id,
+    adminUserId: record.adminUserId || '',
+    actorName: record.actorName || names.get(record.adminUserId) || '',
+    actorRole: record.actorRole || 'admin',
+    action: record.action || '',
+    targetRecordId: record.targetRecordId || '',
+    targetName: record.targetName || names.get(record.targetRecordId) || '',
+    previousStatus: record.previousStatus || '',
+    newStatus: record.newStatus || '',
+    reason: record.reason || '',
+    result: record.result || '',
+    createdAt: isoDate(record.createdAt),
+  }));
 }
+
+/** Names for account IDs saved in older entries. Teable record IDs are skipped. */
+async function accountNames(firebaseAdmin, values) {
+  const uids = [...new Set(values.filter((value) => uidSchema.safeParse(value).success && !/^rec[a-zA-Z0-9]{10,}$/.test(value)))];
+  const names = new Map();
+  for (let i = 0; i < uids.length; i += 100) {
+    const batch = uids.slice(i, i + 100);
+    const collection = firebaseAdmin.firestore().collection(PROFILE_COLLECTION);
+    const [{ users }, profiles] = await Promise.all([
+      firebaseAdmin.auth().getUsers(batch.map((uid) => ({ uid }))),
+      firebaseAdmin.firestore().getAll(...batch.map((uid) => collection.doc(uid))),
+    ]);
+    users.forEach((user) => names.set(user.uid, user.displayName || user.email || ''));
+    profiles.forEach((doc) => {
+      const p = doc.data();
+      const name = p && (p.role === 'college' && (p.institutionName || p.collegeName) || p.fullName);
+      if (name && name !== 'Voltare User') names.set(doc.id, name);
+    });
+  }
+  return names;
+}
+
+const actorName = (req) => req.user.fullName || req.user.email;
+const targetNameOf = (profile, user) => profile?.institutionName || profile?.collegeName || profile?.fullName || user?.email || '';
 
 router.get('/admin/session', ...adminOnly, async (req, res, next) => {
   try {
@@ -107,6 +153,9 @@ router.get('/admin/overview', ...adminOnly, async (_req, res, next) => {
         pendingColleges: colleges.filter(
           (user) => user.collegeApprovalStatus === 'pending'
         ).length,
+        awaitingColleges: colleges.filter(
+          (user) => user.collegeApprovalStatus === AWAITING_EMAIL
+        ).length,
         approvedColleges: colleges.filter(
           (user) => user.collegeApprovalStatus === 'approved'
         ).length,
@@ -118,6 +167,102 @@ router.get('/admin/overview', ...adminOnly, async (_req, res, next) => {
         activeJobs: activeJobs==null?'Could not load active jobs. Refresh to retry.':'',
       },
     });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get('/admin/action-queue', ...adminOnly, async (_req, res, next) => {
+  try {
+    res.set('Cache-Control', 'private, no-store');
+    return res.json(await actionQueue(getFirebaseAdmin()));
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get('/admin/users/export', ...adminOnly, requirePermission('users.manage'), async (req, res, next) => {
+  try {
+    const parsed = userQuerySchema.safeParse(req.query);
+    if (!parsed.success) return res.status(400).json({ error: 'INVALID_QUERY', message: 'Invalid user filters.' });
+    const firebaseAdmin = getFirebaseAdmin();
+    const { role, query = '', status = '' } = parsed.data;
+    const users = await listManagedUsers({ firebaseAdmin, role, query, status });
+    // Personal data leaves the app here, so an export that cannot be recorded is refused.
+    await writeActivity(firebaseAdmin, {
+      adminUserId: req.user.uid, actorName: actorName(req), action: 'accounts_exported', targetId: role || 'all',
+      targetName: `${users.length} ${role || 'user'} account${users.length === 1 ? '' : 's'}`,
+      reason: [query && `Search: ${query}`, status && `Status: ${status}`].filter(Boolean).join(', '), result: 'success',
+    });
+    res.set('Cache-Control', 'private, no-store');
+    res.attachment(`voltare-${role || 'all'}-accounts-${new Date().toISOString().slice(0, 10)}.csv`);
+    return res.type('text/csv; charset=utf-8').send(usersCsv(users));
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get('/admin/users/:uid/account-type', ...adminOnly, requirePermission('users.manage'), async (req, res, next) => {
+  try {
+    const uid = uidSchema.safeParse(req.params.uid);
+    const to = z.enum(['candidate', 'college']).safeParse(req.query.to);
+    if (!uid.success || !to.success) return res.status(400).json({ error: 'INVALID_QUERY', message: 'Choose an account and its correct type.' });
+    return res.json(await previewAccountType(getFirebaseAdmin(), uid.data, to.data));
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/admin/users/:uid/account-type', ...adminOnly, requirePermission('users.manage'), async (req, res, next) => {
+  try {
+    const uid = uidSchema.safeParse(req.params.uid);
+    const parsed = accountTypeSchema.safeParse(req.body);
+    if (!uid.success || !parsed.success || uid.data === req.user.uid) {
+      return res.status(400).json({ error: 'INVALID_ACCOUNT_TYPE', message: 'Give the correct account type and a reason.' });
+    }
+    const result = await changeAccountType(getFirebaseAdmin(), { uid: uid.data, ...parsed.data, actor: req.user });
+    if (result.role === 'college') {
+      await notifyCollege({ uid: uid.data, status: 'pending', eventId: result.eventId })
+        .catch((error) => logFailure(error, req, 'COLLEGE_NOTIFICATION'));
+    }
+    return res.json(result);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/** Closes a request to change an account's type without changing it. */
+router.delete('/admin/account-type-requests/:uid', ...adminOnly, async (req, res, next) => {
+  try {
+    const uid = uidSchema.safeParse(req.params.uid);
+    if (!uid.success) return res.sendStatus(400);
+    const firebaseAdmin = getFirebaseAdmin();
+    const ref = firebaseAdmin.firestore().collection(REQUESTS).doc(uid.data);
+    const request = (await ref.get()).data();
+    if (!request) return res.sendStatus(404);
+    await ref.delete();
+    await writeActivity(firebaseAdmin, { adminUserId: req.user.uid, actorName: actorName(req), action: 'account_type_request_closed',
+      targetId: uid.data, targetName: request.institutionName || request.email, result: 'success' });
+    return res.json({ closed: true });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/** Records that an administrator dealt with what a deleted account left behind. */
+router.patch('/admin/account-deletions/:uid', ...adminOnly, async (req, res, next) => {
+  try {
+    const uid = uidSchema.safeParse(req.params.uid);
+    const parsed = z.object({ outcome: z.enum(['records_kept', 'records_removed']) }).strict().safeParse(req.body);
+    if (!uid.success || !parsed.success) return res.status(400).json({ error: 'INVALID_REQUEST', message: 'Choose what was done.' });
+    const firebaseAdmin = getFirebaseAdmin();
+    const ref = firebaseAdmin.firestore().collection(DELETIONS).doc(uid.data);
+    const row = (await ref.get()).data();
+    if (row?.status !== 'follow_up') throw workflowError(409, 'NOT_WAITING', 'This deletion has no open follow-up.');
+    await ref.update({ status: 'done', outcome: parsed.data.outcome, reviewedBy: req.user.uid, reviewedAt: new Date().toISOString() });
+    await writeActivity(firebaseAdmin, { adminUserId: req.user.uid, actorName: actorName(req), action: `deletion_${parsed.data.outcome}`,
+      targetId: uid.data, targetName: row.candidateId || 'Deleted account', result: 'success' });
+    return res.json({ done: true });
   } catch (err) {
     return next(err);
   }
@@ -171,12 +316,12 @@ router.patch(
         });
       }
       if (
-        (parsed.data.status === 'rejected' || parsed.data.status === 'suspended') &&
+        ['rejected', 'suspended', 'needs_info'].includes(parsed.data.status) &&
         !String(parsed.data.reason || '').trim()
       ) {
         return res.status(400).json({
           error: 'REASON_REQUIRED',
-          message: 'A reason is required when rejecting or suspending a college.',
+          message: 'Give a reason. The college sees it in the app.',
         });
       }
 
@@ -191,8 +336,14 @@ router.patch(
         });
       }
 
-      const profileData = profile.data();
-      const previousStatus = profileData.collegeApprovalStatus || 'pending';
+      const authUser = await firebaseAdmin.auth().getUser(req.params.uid);
+      const profileData = await settleCollegeStatus(firebaseAdmin, {
+        uid: req.params.uid, profile: profile.data(), emailVerified: authUser.emailVerified, requestId: req.requestId,
+      });
+      const previousStatus = collegeStatus(profileData, authUser.emailVerified);
+      if (parsed.data.status === 'approved' && !authUser.emailVerified) {
+        throw workflowError(409, 'EMAIL_NOT_VERIFIED', 'This college has not verified its email address yet, so it cannot be approved.');
+      }
       const institutionId = profileData.institutionId || crypto.randomUUID();
       const { statusChanged, eventId } = await setCollegeApprovalWithAudit(
         firebaseAdmin,
@@ -204,12 +355,12 @@ router.patch(
           previousStatus,
           reason: parsed.data.reason || '',
           institutionId,
+          actorName: actorName(req),
+          targetName: targetNameOf(profileData, authUser),
         }
       );
-
-      if (statusChanged && parsed.data.status === 'suspended') {
-        await firebaseAdmin.auth().revokeRefreshTokens(req.params.uid).catch(() => {});
-      }
+      // A suspended college stays signed in so the app can say why. Every
+      // request checks the saved status, so it can do nothing else.
 
       if (statusChanged) {
         await recordSecurityEvent(firebaseAdmin, {
@@ -224,27 +375,13 @@ router.patch(
         });
       }
 
-      let notification = {
-        sentCount: 0,
-        failureCount: 0,
-        skipped: true,
-        reason: statusChanged ? 'not_sent' : 'duplicate_status',
-      };
-      if (statusChanged && ['approved', 'rejected', 'suspended'].includes(parsed.data.status)) {
-        try {
-          notification = await sendCollegeApprovalNotification(firebaseAdmin, {
-            uid: req.params.uid,
-            status: parsed.data.status,
-            eventId,
+      let notification = { skipped: true, reason: 'duplicate_status' };
+      if (statusChanged) {
+        notification = await notifyCollege({ uid: req.params.uid, status: parsed.data.status, eventId })
+          .catch((error) => {
+            logFailure(error, req, 'COLLEGE_NOTIFICATION'); // the decision is already saved
+            return { skipped: true, reason: 'delivery_failed' };
           });
-        } catch (_notifyErr) {
-          notification = {
-            sentCount: 0,
-            failureCount: 0,
-            skipped: true,
-            reason: 'delivery_failed',
-          };
-        }
       }
 
       return res.json({
@@ -292,6 +429,8 @@ router.patch('/admin/users/:uid/status', ...adminOnly, async (req, res, next) =>
       role,
       email: authUser.email || '',
       status: parsed.data.status,
+      actorName: actorName(req),
+      targetName: targetNameOf({ fullName: profile.fullName }, authUser),
     });
     return res.json({
       user: mapManagedUser(
@@ -331,7 +470,8 @@ router.delete('/admin/users/:uid', ...adminOnly, async (req, res, next) => {
 
     if (!['candidate','recruiter'].includes(role)) return res.sendStatus(403);
     await setAccountStatusWithAudit(firebaseAdmin,{
-      adminUserId:req.user.uid,targetId:req.params.uid,role,email:authUser.email||'',status:'inactive'
+      adminUserId:req.user.uid,targetId:req.params.uid,role,email:authUser.email||'',status:'inactive',
+      actorName:actorName(req),targetName:targetNameOf({fullName:profile.fullName},authUser)
     });
     return res.status(204).end();
   } catch (err) {
@@ -339,9 +479,10 @@ router.delete('/admin/users/:uid', ...adminOnly, async (req, res, next) => {
   }
 });
 
-router.get('/admin/activity', ...adminOnly, requirePermission('audit.read'), async (_req, res, next) => {
+router.get('/admin/activity', ...adminOnly, requirePermission('audit.read'), async (req, res, next) => {
   try {
-    return res.json({ items: await readActivity(getFirebaseAdmin()) });
+    const limit = Math.min(200, Math.max(1, Number.parseInt(req.query.limit, 10) || 30));
+    return res.json({ items: await readActivity(getFirebaseAdmin(), limit) });
   } catch (err) {
     return next(err);
   }
@@ -355,14 +496,15 @@ router.get('/admin/audit-logs', ...adminOnly, requirePermission('audit.read'), a
       .orderBy('timestamp', 'desc')
       .limit(50)
       .get();
+    const events = snapshot.docs.map((doc) => doc.data());
+    const names = await accountNames(getFirebaseAdmin(), events.flatMap((event) => [event.actorUid, event.targetResourceId]));
     return res.json({
-      items: snapshot.docs.map((doc) => {
-        const data = doc.data();
-        return {
-          ...data,
-          timestamp: isoDate(data.timestamp),
-        };
-      }),
+      items: events.map((event) => ({
+        ...event,
+        actorName: names.get(event.actorUid) || '',
+        targetName: names.get(event.targetResourceId) || '',
+        timestamp: isoDate(event.timestamp),
+      })),
     });
   } catch (err) {
     return next(err);

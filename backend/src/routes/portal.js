@@ -1,6 +1,6 @@
 const router = require('express').Router();
 const { z } = require('zod');
-const { requireFirebaseAuth,requireAdmin,requireBrowserOrigin,getFirebaseAdmin } = require('../middleware/auth');
+const { requireFirebaseAuth,requireAdmin,requireApprovedCollege,requireBrowserOrigin,getFirebaseAdmin } = require('../middleware/auth');
 const {config} = require('../config/env');
 const {resolveCandidate,getCandidateReport,getCandidateApplications,candidateField,appField} = require('../services/recruitment');
 const {findAccountByFirebaseUid} = require('../services/teableClient');
@@ -20,7 +20,7 @@ const run = fn=>async(req,res,next)=>{
 };
 const deny=()=>{throw workflowError(403,'DENIED','Access unavailable.');};
 const blogs=require('../services/blogs');
-router.get('/blogs',requireFirebaseAuth,run(()=>blogs.list()));
+router.get('/blogs',requireFirebaseAuth,run(req=>blogs.list({refresh:req.query.refresh==='true'})));
 router.post('/admin/blogs',...admin,run(async req=>{
   const post=z.object({title:z.string().trim().min(1).max(140),body:z.string().trim().min(1).max(12000)}).parse(req.body);
   return blogs.publish(post,req.user);
@@ -43,28 +43,37 @@ router.put('/admin/students/:uid/college',...admin,run(async req=>{
   if(req.body.collegeId===null){
     const from=(await db().collection(config.profileCollection).doc(uid.parse(req.body.from)).get()).data();
     if(from?.role!=='college'||!from.institutionId||from.institutionId!==(await ref.get()).data()?.institutionId)deny();
-    await ref.update({institutionId:null});return {removed:true};
+    await ref.update({institutionId:null});
+    await log(req,'student_removed_from_college',id,(await ref.get()).data()?.fullName,from.collegeName||from.institutionName);
+    return {removed:true};
   }
   const collegeId=uid.parse(req.body.collegeId);
   const college=(await db().collection(config.profileCollection).doc(collegeId).get()).data();
   if(college?.role!=='college'||college.collegeApprovalStatus!=='approved'||!college.institutionId) deny();
   await verifiedStudent(id);
+  let student='';
   await db().runTransaction(async tx=>{
     const p=(await tx.get(ref)).data();
+    student=p?.fullName||'';
     const live=(await tx.get(db().collection(config.profileCollection).doc(collegeId))).data();
     if(!approvedCollege(live)||live.institutionId!==college.institutionId||p?.role!=='candidate'||p.identityReview||
       (p.institutionId&&p.institutionId!==college.institutionId))deny();
     tx.update(ref,{institutionId:college.institutionId,assignedBy:req.user.uid});
   });
+  await log(req,'student_assigned_to_college',id,student,college.collegeName||college.institutionName);
   return {assigned:true};
 }));
 const {documentKey}=require('../services/operationGuard');
-const {publishNotification}=require('../services/recruitmentNotifications');
+const {publishNotification,notifyCollege}=require('../services/recruitmentNotifications');
+const {writeActivity}=require('../services/adminStore');
+const {collegeStatus}=require('../services/collegeStatus');
+const {logFailure}=require('../services/requestErrors');
+const log=(req,action,targetId,targetName='',reason='')=>writeActivity(getFirebaseAdmin(),{adminUserId:req.user.uid,
+  actorName:req.user.fullName||req.user.email,action,targetId,targetName,reason,result:'success'});
 const suggestions=()=>db().collection('collegeRosterSuggestions');
 const approvedCollege=p=>p?.role==='college'&&p.collegeApprovalStatus==='approved'&&p.institutionId&&p.status!=='inactive';
 
-router.post('/college/roster',requireFirebaseAuth,run(async req=>{
-  if(req.user.role!=='college'||!req.user.emailVerified)deny();
+router.post('/college/roster',requireFirebaseAuth,requireApprovedCollege,run(async req=>{
   const {emails}=z.object({emails:z.array(z.string().trim().email().max(254).toLowerCase()).min(1).max(200)}).parse(req.body);
   const college=(await db().collection(config.profileCollection).doc(req.user.uid).get()).data();
   if(!approvedCollege(college))deny();
@@ -109,24 +118,40 @@ router.put('/admin/roster/:id',...admin,run(async req=>{
     }
     tx.update(ref,{status,reviewedBy:req.user.uid,reviewedAt:new Date().toISOString()});
   });
+  await log(req,'roster_'+status.toLowerCase(),ref.id,row.email,row.college);
   if(status==='Approved')await publishNotification({uid:owner.uid,eventId:ref.id,title:'College membership approved',body:'Your placement office can now track your applications.',type:'COLLEGE_MEMBERSHIP'});
   return {status};
+}));
+// Everyone with access to a college. Suspending one officer leaves the others active.
+router.get('/admin/colleges/:id/officers',...admin,run(async req=>{
+  const profiles=db().collection(config.profileCollection);
+  const college=(await profiles.doc(uid.parse(req.params.id)).get()).data();
+  if(college?.role!=='college')deny();
+  if(!college.institutionId)return {items:[]};
+  const members=(await profiles.where('institutionId','==',college.institutionId).get()).docs.filter(d=>d.data().role==='college');
+  return {items:members.map(d=>{const p=d.data();return {id:d.id,fullName:p.fullName||'',email:p.email||'',
+    designation:p.representativeDesignation||'',status:collegeStatus(p),primary:!p.officerOf};})};
 }));
 router.put('/admin/colleges/:id/officers',...admin,run(async req=>{
   const profiles=db().collection(config.profileCollection);
   const primary=profiles.doc(uid.parse(req.params.id)), officer=profiles.doc(uid.parse(req.body.officer));
   const auth=await getFirebaseAdmin().auth().getUser(officer.id);
   if(!auth.emailVerified||auth.disabled||primary.id===officer.id)deny();
+  let name='',person='';
   await db().runTransaction(async tx=>{
     const college=(await tx.get(primary)).data();
     const p=(await tx.get(officer)).data();
     // Registration gives every college a provisional institutionId. A pending
     // account cannot submit rosters or hold students, so it is safe to replace.
-    if(!approvedCollege(college)||p?.role!=='college'||p.collegeApprovalStatus!=='pending')deny();
+    if(!approvedCollege(college)||p?.role!=='college'||collegeStatus(p,auth.emailVerified)!=='pending')deny();
+    name=college.collegeName||college.institutionName||'';
+    person=p.fullName||auth.email;
     tx.update(officer,{institutionId:college.institutionId,provisionalInstitutionId:p.institutionId||null,
-      collegeApprovalStatus:'approved',assignedBy:req.user.uid,
-      collegeName:college.collegeName||college.institutionName||''});
+      collegeApprovalStatus:'approved',collegeApprovalReason:'',collegeRejectionReason:'',assignedBy:req.user.uid,officerOf:primary.id,
+      collegeReviewedBy:req.user.uid,collegeReviewedAt:new Date(),collegeName:name,institutionName:name});
   });
+  const eventId=await log(req,'college_officer_approved',officer.id,person,name);
+  await notifyCollege({uid:officer.id,status:'approved',eventId}).catch(e=>logFailure(e,req,'COLLEGE_NOTIFICATION'));
   return {approved:true};
 }));
 // Batched roster: a fixed number of Teable requests per 20 students instead of
@@ -144,7 +169,7 @@ async function getAllDocs(refs){
   for(let i=0;i<refs.length;i+=100) if(refs.slice(i,i+100).length) out.push(...await db().getAll(...refs.slice(i,i+100)));
   return out;
 }
-async function roster(collegeId){
+async function roster(collegeId,{forAdmin=false}={}){
   const {queryAnyOf}=require('../services/teable/teableService');
   const {table,linkIds,normalizeEmail,canonicalCandidate,sameOwner}=require('../services/recruitment');
   const profiles=db().collection(config.profileCollection);
@@ -220,13 +245,11 @@ async function roster(collegeId){
   const averages=Object.entries(totals).map(([skill,t])=>({skill,count:t.count,mean:+(t.sum/t.count).toFixed(2)})).sort((a,b)=>a.mean-b.mean);
   const submissions=await suggestions().where('institutionId','==',college.institutionId).get();
   const invites=submissions.docs.map(d=>d.data()).filter(r=>['Pending','Invited'].includes(r.status)).map(({email,status})=>({email,status}));
+  if(forAdmin)for(const [id,student] of students)student.uid=id;
   return {students:[...students.values()].sort((a,b)=>String(a.name).localeCompare(String(b.name))),averages,invites};
 }
-router.get('/admin/colleges/:uid/students',...admin,run(req=>roster(uid.parse(req.params.uid))));
-router.get(['/college/dashboard','/college/students'],requireFirebaseAuth,run(async req=>{
-  if(req.user.role!=='college'||!req.user.emailVerified||req.user.collegeApprovalStatus!=='approved'||!req.user.institutionId) deny();
-  return roster(req.user.uid);
-}));
+router.get('/admin/colleges/:uid/students',...admin,run(req=>roster(uid.parse(req.params.uid),{forAdmin:true})));
+router.get(['/college/dashboard','/college/students'],requireFirebaseAuth,requireApprovedCollege,run(req=>roster(req.user.uid)));
 router.get('/candidate-id',requireFirebaseAuth,run(async req=>{
  if(req.user.role!=='candidate')deny();
  const profile=(await db().collection(config.profileCollection).doc(req.user.uid).get()).data();
@@ -239,6 +262,7 @@ router.put('/admin/identity/:uid',...admin,run(async req=>{
  const owner=await getFirebaseAdmin().auth().getUser(id);
  if(owner.disabled||!owner.emailVerified)deny();
  const c=await require('../services/identity').assignIdentity({uid:id,email:owner.email,emailVerified:true},inputs);
+ await log(req,'candidate_id_verified',id,owner.displayName||owner.email,c.fields[candidateField.uniqueId]);
  return {candidateId:c.fields[candidateField.uniqueId]};
 }));
 router.put('/admin/release-date/:uid',...admin,run(async req=>{
@@ -250,6 +274,7 @@ router.put('/admin/release-date/:uid',...admin,run(async req=>{
  await db().collection('vciReleases').doc(id).create({reportId:report.id,vciReleasedAt:date,backfilledBy:req.user.uid});
  return {saved:true};
 }));
+const placed=row=>[row.fields[appField.candidate]?.title,row.fields[appField.role]?.title].flat().filter(Boolean).join(' · ');
 router.put('/admin/placements/:id',...admin,run(async req=>{
  const id=uid.parse(req.params.id);
  const ref=db().collection('confirmedPlacements').doc(id);
@@ -257,10 +282,11 @@ router.put('/admin/placements/:id',...admin,run(async req=>{
  const {table,fieldIds,linkIds}=require('../services/recruitment');
  const row=await require('../services/teable/teableService').getRecord(table.applications,id,fieldIds);
  await require('../services/recruitment').validateLinks(row);
- if(!req.body.confirmed){await ref.delete();return {confirmed:false};}
+ if(!req.body.confirmed){await ref.delete();await log(req,'placement_withdrawn',id,placed(row));return {confirmed:false};}
  const [candidate]=linkIds(row.fields[appField.candidate]);
  if(!candidate||row.fields[appField.round2]!=='Selected')deny();
  await ref.set({candidate,by:req.user.uid,at:new Date().toISOString()});
+ await log(req,'placement_confirmed',id,placed(row));
  return {confirmed:true};
 }));
 router.post('/identity/corrections',requireFirebaseAuth,run(async req=>{
@@ -276,11 +302,14 @@ router.get('/admin/identity-reviews',...admin,run(async()=>{
     db().collection('identityReviews').limit(250).get(),
     db().collection('candidateSyncQueue').limit(250).get(),
   ]);
+  const people=new Map((await getAllDocs([...docs.docs,...queue.docs].map(d=>db().collection(config.profileCollection).doc(d.id))))
+    .map(d=>[d.id,d.data()||{}]));
+  const person=id=>({name:people.get(id)?.fullName||'',candidateId:people.get(id)?.candidateUniqueId||''});
   const describe=r=>r?Object.entries(r).map(([k,v])=>k+' → '+v).join(', '):'';
   return {items:[
-    ...docs.docs.map(doc=>{const d=doc.data();return {uid:doc.id,email:d.email,reason:d.reason||'CORRECTION_REQUEST',
+    ...docs.docs.map(doc=>{const d=doc.data();return {uid:doc.id,...person(doc.id),email:d.email,reason:d.reason||'CORRECTION_REQUEST',
       details:[d.details,describe(d.requested)].filter(Boolean).join('\n'),requestedAt:d.requestedAt||d.updatedAt};}),
-    ...queue.docs.map(doc=>({uid:doc.id,reason:'MASTER_SYNC_PENDING',details:'Last error: '+doc.data().error,requestedAt:doc.data().updatedAt})),
+    ...queue.docs.map(doc=>({uid:doc.id,...person(doc.id),email:people.get(doc.id)?.email||'',reason:'MASTER_SYNC_PENDING',details:'Last error: '+doc.data().error,requestedAt:doc.data().updatedAt})),
   ]};
 }));
 module.exports=router;

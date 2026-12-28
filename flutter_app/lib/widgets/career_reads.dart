@@ -15,6 +15,8 @@ void openCareerArticle(BuildContext context, CareerArticle article) =>
 
 /// Reloads the articles, keeping the current ones on screen if it fails.
 Future<void> refreshCareerReads(BuildContext context, WidgetRef ref) async {
+  final asked = ref.read(careerReadsRefreshProvider.notifier);
+  asked.state = true;
   ref.invalidate(careerReadsProvider);
   try {
     await ref.read(careerReadsProvider.future);
@@ -25,6 +27,8 @@ Future<void> refreshCareerReads(BuildContext context, WidgetRef ref) async {
         content: Text('Could not refresh Career Reads. Please try again.'),
       ),
     );
+  } finally {
+    asked.state = false;
   }
 }
 

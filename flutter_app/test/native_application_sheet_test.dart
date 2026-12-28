@@ -21,8 +21,8 @@ class _Data extends VoltareDataController {
 
 const job = JobRecord(wixRecordId: 'wix1', jobId: 'JOB-1', jobTitle: 'Data Analyst', companyName: 'Acme', location: 'Chennai', domain: 'Data',
     jobType: 'Full-time', summary: '', sections: [], isOpen: true, closingDate: '', postedAt: '');
-const roles = [{'id': 'recROLE1', 'title': 'Data Analyst', 'company': 'Acme'}, {'id': 'recROLE2', 'title': 'QA Engineer', 'company': 'Beta'},
-  {'id': 'recROLE3', 'title': 'BI Analyst', 'company': ''}];
+const roles = [{'id': 'recROLE1', 'title': 'Data Analyst', 'label': 'Data Analyst'}, {'id': 'recROLE2', 'title': 'QA Engineer', 'label': 'QA Engineer (Job ID JOB-2)'},
+  {'id': 'recROLE3', 'title': 'BI Analyst'}];
 Map<String, Object?> submitted(int rank, String role) => {'roleId': role, 'rank': rank, 'status': 'submitted',
   'application': {'applicationId': 'recAPP$rank', 'jobTitleSnapshot': 'Role $rank', 'applicationStatus': 'Under Review'}};
 
@@ -66,7 +66,8 @@ void main() {
     expect(find.text('21CS1234'), findsOneWidget);
     expect(find.text('9111111111'), findsOneWidget, reason: 'the saved profile phone is kept');
     expect(find.text('Resume: site.pdf'), findsOneWidget);
-    await choose(tester, 'Preferred Role 2 (optional)', 'QA Engineer · Beta');
+    await choose(tester, 'Preferred Role 2 (optional)', 'QA Engineer (Job ID JOB-2)');
+    expect(find.textContaining('Acme'), findsNothing, reason: 'the client is never named');
     await choose(tester, 'Preferred Role 3 (optional)', 'BI Analyst');
     await submit(tester);
     final body = api.sent('POST', '/api/applications').single.data as Map;

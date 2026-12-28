@@ -23,7 +23,10 @@ Object.assign(process.env, {
 
 const teable = new FakeTeable();
 const wix = new FakeWix();
-const guard = install({ teable, wix });
+const substack = { down: false };
+const guard = install({ teable, wix, feed: () => (substack.down ? new Response('', { status: 503 }) : new Response(
+  '<rss><channel><item><title>Interview tips</title><link>https://voltare.substack.com/p/interview-tips</link><description>By: Asha</description>' +
+  '<pubDate>Sat, 31 Oct 2026 03:30:57 GMT</pubDate><enclosure url="https://substackcdn.com/i.png" type="image/png"/></item></channel></rss>')) });
 const T = { acc: 'tbljkkKvmd3BdKTuXA0', cand: 'tblbUWLPd10UbY025q0', apps: 'tblOQzfqKH2JZ30Tbpy', roles: 'tblbZoYPRJX9a974Ksn', vci: 'tblLTbFYqs8BVfQNwtJ' };
 const C = { name: 'fld4fN9oqdDwI0zkRl1', email: 'fldYJcE9XsUcYV5nyJQ', roll: 'fldh0jMSwso4mdpimm8', degree: 'fldRvutafUEBAaPEzaP',
   college: 'fldb5RhYbiWnE06XtKd', phone: 'fldDbBOnKYVJRzVeIoC', uid: 'fldw9AAsR5vj14fJJDq', year: 'fldyIOYprlPWL0vcYJV',
@@ -53,10 +56,15 @@ async function refreshToken(uid, email, { mfa = false } = {}) {
   return uid;
 }
 // Each person has their own address, so the per-IP rate limit stays realistic.
-const clientIp = (email) => '10.0.0.' + (Object.keys(tokens).indexOf(email) + 1);
+const clientIp = (email, turn = 0) => '10.0.' + turn + '.' + (Object.keys(tokens).indexOf(email) + 1);
+const requests = {};
 async function api(email, method, path, body) {
-  const r = await fetch(base + '/api' + path, { method, headers: { authorization: 'Bearer ' + tokens[email], origin: ORIGIN, 'x-forwarded-for': clientIp(email),
+  // The server allows 120 requests a minute per address; the suite is one long
+  // minute, so each account moves to a new address before reaching that.
+  const count = requests[email] = (requests[email] || 0) + 1;
+  const r = await fetch(base + '/api' + path, { method, headers: { authorization: 'Bearer ' + tokens[email], origin: ORIGIN, 'x-forwarded-for': clientIp(email, Math.floor(count / 100)),
     ...(body !== undefined ? { 'content-type': 'application/json' } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  assert.notEqual(r.status, 429, 'rate limited: ' + method + ' ' + path);
   const text = await r.text();
   let json; try { json = JSON.parse(text); } catch { json = text; }
   return { status: r.status, body: json };
@@ -607,7 +615,7 @@ test('college: pending, rejected, resubmitted, approved and withdrawn accounts g
   assert.equal((await listed()).collegeApprovalStatus, 'pending'); assert.equal((await listed()).collegeName, 'Review College');
   assert.equal((await api(email, 'PATCH', '/admin/colleges/' + uid + '/approval', { status: 'approved' })).status, 403, 'cannot approve itself');
   const self = await api(email, 'PATCH', '/profile', { collegeApprovalStatus: 'approved' });
-  assert.equal(self.status, 400); assert.equal((await profile()).collegeApprovalStatus, 'pending');
+  assert.equal(self.status, 403); assert.equal((await profile()).collegeApprovalStatus, 'pending');
 
   assert.equal((await decide({ status: 'rejected' })).body.error, 'REASON_REQUIRED');
   assert.equal((await decide({ status: 'rejected', reason: 'Name does not match' })).status, 200);
@@ -784,6 +792,206 @@ test('recruiter: sees only assigned applications and moves their stage', async (
   const benId = await emulatorUser(plain, { mfa: true }); await withRole(plain, benId, true);
   assert.deepEqual((await api(plain, 'GET', '/recruiter/applications')).body.items, [], 'not a Teable collaborator');
   for (const id of seeded) teable.table(T.apps).rows.delete(id);
+});
+
+// ---------- Release work: registration, corrections, admin queue, deletion ----------
+async function verifyEmail(uid, email) { await admin.auth().updateUser(uid, { emailVerified: true }); await refreshToken(uid, email); }
+const queue = async () => (await api(ADMIN, 'GET', '/admin/action-queue')).body.groups;
+const profileOf = async (uid) => (await db.collection('userProfiles').doc(uid).get()).data();
+const logged = async (action) => (await api(ADMIN, 'GET', '/admin/activity?limit=200')).body.items.filter((x) => x.action === action);
+
+test('college: a personal address is saved at signup, verified, reviewed and never approved by itself', async () => {
+  const email = 'placement.cell@gmail.com'; const uid = await emulatorUser(email, { verified: false });
+  const details = { accountType: 'college', fullName: 'Asha Rao', institutionName: 'Hill College', collegeName: 'Hill College', phone: '+91 900' };
+  const signup = await api(email, 'POST', '/profile/bootstrap', details);
+  assert.equal(signup.status, 200, JSON.stringify(signup.body));
+  assert.equal(signup.body.user.collegeApprovalStatus, 'awaiting_email_verification');
+  assert.equal(signup.body.user.role, 'college'); assert.equal(signup.body.user.collegeVerified, false);
+  assert.ok((await queue()).awaitingEmail.items.some((x) => x.id === uid));
+  const early = await api(ADMIN, 'PATCH', '/admin/colleges/' + uid + '/approval', { status: 'approved' });
+  assert.equal(early.status, 409); assert.equal(early.body.error, 'EMAIL_NOT_VERIFIED');
+  assert.equal((await api(email, 'GET', '/college/dashboard')).body.error, 'EMAIL_UNVERIFIED');
+
+  await verifyEmail(uid, email);
+  const opened = await api(email, 'GET', '/profile');
+  assert.equal(opened.body.user.collegeApprovalStatus, 'pending', 'the request moves to review by itself');
+  assert.equal((await profileOf(uid)).collegeApprovalStatus, 'pending', 'and the move is saved');
+  assert.equal((await api(email, 'GET', '/college/dashboard')).body.error, 'COLLEGE_APPROVAL_PENDING');
+  assert.equal((await api(email, 'PATCH', '/profile', { phone: '1' })).status, 403, 'nothing is editable before approval');
+  const waiting = (await queue()).colleges.items.find((x) => x.id === uid);
+  assert.equal(waiting.title, 'Hill College');
+  const row = (await api(ADMIN, 'GET', '/admin/colleges')).body.items.find((x) => x.id === uid);
+  assert.equal(row.emailType, 'personal'); assert.equal(row.emailVerified, true);
+
+  const decide = (body) => api(ADMIN, 'PATCH', '/admin/colleges/' + uid + '/approval', body);
+  assert.equal((await decide({ status: 'needs_info' })).body.error, 'REASON_REQUIRED');
+  assert.equal((await decide({ status: 'needs_info', reason: 'Send your AICTE code' })).status, 200);
+  let user = (await api(email, 'GET', '/profile')).body.user;
+  assert.equal(user.collegeApprovalStatus, 'needs_info'); assert.equal(user.collegeStatusReason, 'Send your AICTE code');
+  assert.equal((await api(email, 'GET', '/college/dashboard')).body.error, 'COLLEGE_INFO_REQUIRED');
+  assert.equal((await api(email, 'POST', '/profile/college-resubmit', { institutionAddress: '1 Hill Road' })).body.user.collegeApprovalStatus, 'pending');
+  assert.equal((await decide({ status: 'approved' })).status, 200);
+
+  user = (await api(email, 'PATCH', '/profile', { phone: '+91 901', city: 'Ooty' })).body.user;
+  assert.equal(user.phone, '+91 901'); assert.equal(user.city, 'Ooty');
+  assert.equal((await api(email, 'PATCH', '/profile', { institutionName: 'Another College' })).body.error, 'COLLEGE_FIELD_LOCKED');
+  assert.equal((await api(email, 'PATCH', '/profile', { institutionId: 'x' })).status, 400);
+
+  assert.equal((await decide({ status: 'suspended', reason: 'Under investigation' })).status, 200);
+  user = (await api(email, 'POST', '/profile/bootstrap', { accountType: 'candidate' })).body.user; // what the app sends on reopening
+  assert.equal(user.collegeApprovalStatus, 'suspended'); assert.equal(user.collegeStatusReason, 'Under investigation');
+  for (const [method, path] of [['GET', '/college/dashboard'], ['GET', '/jobs'], ['GET', '/notifications'], ['PATCH', '/profile'], ['POST', '/college/roster']]) {
+    assert.equal((await api(email, method, path, method === 'GET' ? undefined : {})).status, 403, path);
+  }
+  assert.equal((await decide({ status: 'approved' })).status, 200);
+  assert.equal((await api(email, 'GET', '/college/dashboard')).status, 200);
+  const inbox = (await api(email, 'GET', '/notifications')).body.items;
+  assert.deepEqual([...new Set(inbox.map((n) => n.type))].sort(), ['COLLEGE_APPROVED', 'COLLEGE_INFO_REQUESTED', 'COLLEGE_SUSPENDED']);
+  assert.ok(inbox.every((n) => n.relatedRoute === '/college' && !/AICTE|investigation/.test(n.body)));
+  for (const action of ['college_registration', 'college_email_verified', 'college_resubmitted', 'college_profile_updated', 'college_suspended']) {
+    const entry = (await logged(action)).find((x) => x.targetRecordId === uid);
+    assert.equal(entry?.targetName, 'Hill College', action);
+  }
+  assert.equal((await logged('college_registration')).filter((x) => x.targetRecordId === uid).length, 1, 'reopening is not a new registration');
+});
+
+test('college: a second officer is approved with notice, and is listed with the college', async () => {
+  const [first, second] = ['head@hill-e2e.org', 'deputy@hill-e2e.org'];
+  const uids = [];
+  for (const [email, name] of [[first, 'Head'], [second, 'Deputy']]) {
+    uids.push(await emulatorUser(email));
+    await api(email, 'POST', '/profile/bootstrap', { accountType: 'college', fullName: name, institutionName: 'Valley College' });
+  }
+  await api(ADMIN, 'PATCH', '/admin/colleges/' + uids[0] + '/approval', { status: 'approved' });
+  assert.equal((await api(ADMIN, 'PUT', '/admin/colleges/' + uids[0] + '/officers', { officer: uids[1] })).status, 200);
+  const officers = (await api(ADMIN, 'GET', '/admin/colleges/' + uids[0] + '/officers')).body.items;
+  assert.deepEqual(officers.map((x) => [x.fullName, x.status, x.primary]).sort(), [['Deputy', 'approved', false], ['Head', 'approved', true]]);
+  assert.equal((await api(second, 'GET', '/notifications')).body.items[0].type, 'COLLEGE_APPROVED');
+  assert.equal((await logged('college_officer_approved'))[0].targetName, 'Deputy');
+  assert.equal((await api(first, 'GET', '/admin/colleges/' + uids[0] + '/officers')).status, 403);
+});
+
+test('correction: a college registered as a candidate is moved to review with everything kept, and can be moved back', async () => {
+  const email = 'wrong.tab@college-e2e.org'; const uid = await emulatorUser(email);
+  await api(email, 'POST', '/profile/bootstrap', { accountType: 'candidate', fullName: 'Ravi K', collegeName: 'My Own College', degree: 'B.Tech' });
+  // Pretend another college tracks this "student".
+  await db.collection('userProfiles').doc(uid).update({ institutionId: 'tracked-by-another' });
+  const before = await profileOf(uid);
+  assert.ok(before.candidateRecord);
+  // Signing in through the College tab must not silently change anything.
+  assert.equal((await api(email, 'POST', '/profile/bootstrap', { accountType: 'college', institutionName: 'Lake College' })).body.user.role, 'candidate');
+  assert.equal((await api(email, 'POST', '/account/type-request', { institutionName: 'Lake College' })).status, 200);
+  assert.equal((await queue()).accountTypes.items.find((x) => x.id === uid).title, 'Lake College');
+
+  const path = '/admin/users/' + uid + '/account-type';
+  assert.equal((await api(email, 'POST', path, { to: 'college', reason: 'me please' })).status, 403, 'nobody corrects their own account');
+  const preview = (await api(ADMIN, 'GET', path + '?to=college')).body;
+  assert.equal(preview.from, 'candidate'); assert.equal(preview.applications, 0); assert.equal(preview.needsPassword, false);
+  // With an application on record the administrator has to confirm.
+  const app = teable.seed(T.apps, { fldl9TO1q70bMSV2o8k: [before.candidateRecord], fldTHGnf7WgoimKznDD: [roleOpen] });
+  const body = { to: 'college', reason: 'Used the candidate tab', institutionName: 'Lake College' };
+  assert.equal((await api(ADMIN, 'POST', path, body)).body.error, 'CONFIRM_APPLICATIONS');
+  const moved = await api(ADMIN, 'POST', path, { ...body, confirmApplications: true });
+  assert.equal(moved.status, 200, JSON.stringify(moved.body)); assert.equal(moved.body.collegeApprovalStatus, 'pending', 'never approved here');
+  let after = await profileOf(uid);
+  assert.equal(after.role, 'college'); assert.equal(after.institutionName, 'Lake College');
+  for (const key of ['candidateRecord', 'candidateUniqueId', 'degree', 'fullName']) assert.equal(after[key], before[key], key);
+  assert.notEqual(after.institutionId, 'tracked-by-another', 'cannot reach the other college\'s students');
+  assert.ok(teable.raw(T.apps, app), 'the application is untouched');
+  assert.equal((await api(email, 'GET', '/college/dashboard')).status, 403);
+  assert.equal((await api(email, 'GET', '/profile')).body.user.collegeApprovalStatus, 'pending');
+  assert.ok(!(await queue()).accountTypes.items.some((x) => x.id === uid));
+
+  await api(ADMIN, 'PATCH', '/admin/colleges/' + uid + '/approval', { status: 'approved' });
+  const back = { to: 'candidate', reason: 'It was a student after all', confirmApplications: true };
+  assert.equal((await api(ADMIN, 'POST', path, back)).body.error, 'COLLEGE_APPROVED');
+  await api(ADMIN, 'PATCH', '/admin/colleges/' + uid + '/approval', { status: 'rejected', reason: 'Not a college' });
+  assert.equal((await api(ADMIN, 'POST', path, back)).status, 200);
+  after = await profileOf(uid);
+  assert.equal(after.role, 'candidate'); assert.equal(after.institutionId, 'tracked-by-another'); assert.equal(after.collegeName, 'My Own College');
+  assert.equal(after.roleHistory.length, 2);
+  assert.equal((await api(email, 'GET', '/applications')).body.applications.length, 1);
+  assert.equal((await logged('account_type_corrected')).length, 2);
+  const adminUid = (await admin.auth().getUserByEmail(ADMIN)).uid;
+  assert.equal((await api(ADMIN, 'GET', '/admin/users/' + adminUid + '/account-type?to=candidate')).status, 403);
+});
+
+test('admin: people are found by college, exported safely, and the log names them', async () => {
+  const found = (await api(ADMIN, 'GET', '/admin/users?role=candidate&query=my own college')).body.items;
+  assert.deepEqual(found.map((u) => u.email), ['wrong.tab@college-e2e.org']);
+  assert.equal((await api('wrong.tab@college-e2e.org', 'GET', '/admin/users/export')).status, 403);
+  const csv = (await api(ADMIN, 'GET', '/admin/users/export?role=college')).body;
+  assert.match(csv, /^\uFEFF?Name,Email,Role/); assert.match(csv, /Asha Rao,placement\.cell@gmail\.com,college/);
+  assert.ok(!csv.includes('wrong.tab@'), 'the filter applies');
+  const [entry] = await logged('accounts_exported');
+  assert.match(entry.targetName, /college accounts?$/); assert.ok(entry.actorName);
+  for (const x of (await api(ADMIN, 'GET', '/admin/activity?limit=200')).body.items) assert.ok(x.actorName, x.action);
+  const nobody = ['/admin/action-queue', '/admin/activity', '/admin/colleges'];
+  for (const p of nobody) assert.equal((await api('placement.cell@gmail.com', 'GET', p)).status, 403, p);
+});
+
+test('candidate: role names never carry the client, and repeated titles use the Job ID', async () => {
+  const email = 'roles@example.com'; await websiteCandidate(email, { [C.year]: '2026', [C.type]: 'SIST', [C.cycle]: 'B1', [C.degree]: 'B.Tech', [C.roll]: '21CS7001' });
+  const twin = teable.seed(T.roles, { fldnhByP5CIsVJ1Vfoj: 'Data Analyst', fldqNjVnafDdl7xcPUp: 'Hidden Client', fldJpB3GAcNfJxA2KIK: 'E2E_DA_0099', fldXhx1a5kyySX0vPwF: 'Open' });
+  await require('../../src/services/cache').invalidate('roles');
+  const { roles } = (await api(email, 'GET', '/application-roles?wixRecordId=' + wixOpen)).body;
+  assert.ok(roles.length > 1); assert.ok(roles.every((r) => r.company === ''));
+  assert.ok(!/Acme|Beta|Hidden Client/.test(JSON.stringify(roles)));
+  assert.equal(roles.find((r) => r.id === twin).label, 'Data Analyst (Job ID E2E_DA_0099)');
+  assert.equal(roles.find((r) => r.id === roleOpen).label, 'Data Analyst (Job ID E2E_DA_0001)');
+  const sent = await api(email, 'POST', '/applications', application(wixOpen, roleOpen, '21CS7001', 'B.Tech'));
+  assert.equal(sent.body.results[0].status, 'submitted', JSON.stringify(sent.body));
+  const id = sent.body.results[0].application.applicationId;
+  assert.deepEqual(teable.view(T.apps, teable.raw(T.apps, id), 'id').fields.fldTHGnf7WgoimKznDD.id, roleOpen, 'linked to the chosen role');
+  assert.ok(!/Acme/.test(JSON.stringify([sent.body, (await api(email, 'GET', '/applications')).body])));
+  teable.table(T.roles).rows.delete(twin); await require('../../src/services/cache').invalidate('roles');
+});
+
+test('career reads: Substack posts arrive with picture, date and link', async () => {
+  const { body } = await api('roles@example.com', 'GET', '/blogs?refresh=true');
+  const post = body.items.find((x) => x.url?.endsWith('/interview-tips'));
+  assert.equal(post.title, 'Interview tips'); assert.equal(post.publishedAt, '2026-10-31T03:30:57.000Z');
+  assert.equal(post.coverUrl, 'https://substackcdn.com/i.png'); assert.equal(post.author, 'Asha');
+  assert.equal(body.substack.available, true);
+});
+
+test('deletion: an account is removed everywhere in the app, and recruitment records wait for a decision', async () => {
+  const email = 'roles@example.com'; const { uid } = await admin.auth().getUserByEmail(email);
+  const { candidateRecord } = await profileOf(uid);
+  assert.equal((await api(email, 'POST', '/account/deletion', {})).body.error, 'CONFIRMATION_REQUIRED');
+  const old = { uid, email, role: 'candidate', authTime: Math.floor(Date.now() / 1000) - 3600 };
+  await assert.rejects(require('../../src/services/accountDeletion').deleteAccount(old), { publicCode: 'REAUTH_REQUIRED' });
+  const done = await api(email, 'POST', '/account/deletion', { confirm: 'DELETE' });
+  assert.equal(done.status, 200, JSON.stringify(done.body)); assert.equal(done.body.recordsKept, true);
+  await assert.rejects(admin.auth().getUser(uid));
+  for (const c of ['userProfiles', 'userSessions', 'candidateIdAssignments', 'identityReviews', 'candidateRegistrations', 'vciRequests']) {
+    assert.equal((await db.collection(c).doc(uid).get()).exists, false, c);
+  }
+  for (const c of ['deviceTokens', 'voltareCandidateOwners', 'candidateIdReservations']) assert.ok((await db.collection(c).where('uid', '==', uid).get()).empty, c);
+  assert.ok(!(await db.collection('voltareApplicationSubmissions').get()).docs.some((d) => JSON.stringify(d.data()).includes(uid)));
+  assert.equal(teable.find(T.acc, (f) => Object.values(f).includes(uid)).length, 0, 'App Accounts row removed');
+  assert.ok(teable.raw(T.cand, candidateRecord), 'recruitment records are kept');
+  const left = (await queue()).deletions.items.find((x) => x.id === uid);
+  assert.equal(left.candidateRecord, candidateRecord); assert.ok(!JSON.stringify(left).includes(email));
+  assert.equal((await api(ADMIN, 'PATCH', '/admin/account-deletions/' + uid, { outcome: 'records_kept' })).status, 200);
+  assert.ok(!(await queue()).deletions.items.some((x) => x.id === uid));
+
+  // The same person can return and is matched to the same record, not a new one.
+  const again = await emulatorUser(email);
+  await api(email, 'POST', '/profile/bootstrap', { accountType: 'candidate', fullName: 'Site Person' });
+  assert.equal((await profileOf(again)).candidateRecord, candidateRecord);
+  assert.equal((await api(email, 'GET', '/applications')).body.applications.length, 1);
+
+  // A college leaves: its students are released. Administrators are refused.
+  const college = 'placement.cell@gmail.com'; const cid = (await admin.auth().getUserByEmail(college)).uid;
+  await db.collection('userProfiles').doc(again).update({ institutionId: (await profileOf(cid)).institutionId });
+  teable.denyDelete = true; // a token without delete permission must not trap anyone
+  assert.equal((await api(college, 'POST', '/account/deletion', { confirm: 'DELETE' })).status, 200);
+  assert.equal((await profileOf(again)).institutionId, null); assert.equal(await profileOf(cid), undefined);
+  assert.equal((await api(email, 'POST', '/account/deletion', { confirm: 'DELETE' })).status, 200);
+  assert.equal((await queue()).deletions.items.find((x) => x.id === again).appAccountRows.length, 1);
+  teable.denyDelete = false;
+  assert.equal((await api(ADMIN, 'POST', '/account/deletion', { confirm: 'DELETE' })).status, 403);
 });
 
 test('security: no request left the machine and no forbidden Teable writes happened', () => {

@@ -159,6 +159,24 @@ function mapPrimary(wixRecordId, jobs, roles) {
   return { status: 'matched', jobId, roleId: role.id };
 }
 
+/**
+ * Roles as candidates may see them: the job title only, never the client. When
+ * a title repeats, the public Job ID tells the openings apart. `company` stays
+ * as an empty string because released apps read it.
+ */
+function candidateRoles(roles) {
+  const total = new Map();
+  for (const { title } of roles) total.set(title.toLowerCase(), (total.get(title.toLowerCase()) || 0) + 1);
+  const seen = new Map();
+  return roles.map(({ id, title, jobId, status }) => {
+    const key = title.toLowerCase();
+    const position = (seen.get(key) || 0) + 1;
+    seen.set(key, position);
+    const label = total.get(key) === 1 ? title : `${title} (${jobId ? 'Job ID ' + jobId : 'Opening ' + position})`;
+    return { id, title, label, company: '', jobId, status };
+  });
+}
+
 async function roleSelection(wixRecordId, {refresh=false}={}) {
   const [roles, allRoles, jobs] = await Promise.all([
     loadRoles({refresh}), loadRoles({ openOnly: false,refresh }), queryAllJobs({ forceRefresh: refresh }),
@@ -230,7 +248,8 @@ function applicationResponse(row, role, candidate, uid) {
     candidateEmail: candidate?.fields?.[candidateField.email] || '',
     roleId: role?.id || '', wixJobRecordId: '', jobId: role?.jobId || '',
     jobTitleSnapshot: role?.title || fields[appField.role]?.title || 'Role unavailable',
-    companyNameSnapshot: role?.company || '', resumeName: fields[appField.resume]?.[0]?.name || '',
+    companyNameSnapshot: uid ? '' : role?.company || '', // clients are never named to candidates
+    resumeName: fields[appField.resume]?.[0]?.name || '',
     stage, decision: shown(decision), applicationStatus,
     results: { screening: shown(fields[appField.decision]), round1: shown(fields[appField.round1]), round2: shown(fields[appField.round2]) },
     submissionSource: fields[appField.websiteSubmission] ? 'fillout_external' : '',
@@ -256,6 +275,6 @@ async function getCandidateReport(candidate, keyType = 'name', releasedId = null
 
 module.exports = {
   table, roleField, candidateField, appField, fieldIds, exact, linkIds, verifiedEmail, rowsByEmail, normalizeEmail, sameOwner, canonicalCandidate,
-  resolveCandidate, validateLinks, toRole, loadRoles, mapPrimary, roleSelection, getCandidateApplications,
+  resolveCandidate, validateLinks, toRole, loadRoles, mapPrimary, roleSelection, candidateRoles, getCandidateApplications,
   assignedTo, assignedApplications, applicationResponse, publicResult, getCandidateReport,
 };

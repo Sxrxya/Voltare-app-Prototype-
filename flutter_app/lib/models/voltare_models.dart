@@ -53,6 +53,12 @@ class AuthUser {
     this.collegeVerified = true,
     this.collegeApprovalStatus,
     this.collegeRejectionReason,
+    this.collegeStatusReason,
+    this.representativeDesignation,
+    this.institutionAddress,
+    this.collegeWebsite,
+    this.city,
+    this.state,
     this.degree,
     this.department,
     this.graduationYear,
@@ -76,6 +82,14 @@ class AuthUser {
   final bool collegeVerified;
   final String? collegeApprovalStatus;
   final String? collegeRejectionReason;
+
+  /// Why the administrator rejected, suspended or returned the registration.
+  final String? collegeStatusReason;
+  final String? representativeDesignation;
+  final String? institutionAddress;
+  final String? collegeWebsite;
+  final String? city;
+  final String? state;
   final String? degree;
   final String? department;
   final int? graduationYear;
@@ -92,21 +106,19 @@ class AuthUser {
     if (role != UserRole.college) return 'approved';
     final raw = collegeApprovalStatus?.trim().toLowerCase();
     if (raw == 'verified' || raw == 'approved') return 'approved';
-    if (raw == 'rejected') return 'rejected';
-    if (raw == 'pending') return 'pending';
+    if (const {
+      'awaiting_email_verification',
+      'pending',
+      'needs_info',
+      'rejected',
+      'suspended',
+    }.contains(raw)) {
+      return raw!;
+    }
     return collegeVerified ? 'approved' : 'pending';
   }
 
-  bool get isCollegeApproved =>
-      role != UserRole.college || effectiveCollegeApprovalStatus == 'approved';
-
-  bool get isCollegeRejected =>
-      role == UserRole.college && effectiveCollegeApprovalStatus == 'rejected';
-
-  bool get isCollegePending =>
-      role == UserRole.college &&
-      !isCollegeApproved &&
-      !isCollegeRejected;
+  bool get isCollegeApproved => effectiveCollegeApprovalStatus == 'approved';
 
   AuthUser copyWith({
     String? fullName,
@@ -139,6 +151,12 @@ class AuthUser {
       collegeApprovalStatus:
           collegeApprovalStatus ?? this.collegeApprovalStatus,
       collegeRejectionReason: collegeRejectionReason,
+      collegeStatusReason: collegeStatusReason,
+      representativeDesignation: representativeDesignation,
+      institutionAddress: institutionAddress,
+      collegeWebsite: collegeWebsite,
+      city: city,
+      state: state,
       degree: degree ?? this.degree,
       department: department ?? this.department,
       graduationYear: graduationYear ?? this.graduationYear,
@@ -164,6 +182,12 @@ class AuthUser {
         'collegeVerified': collegeVerified,
         'collegeApprovalStatus': collegeApprovalStatus,
         'collegeRejectionReason': collegeRejectionReason,
+        'collegeStatusReason': collegeStatusReason,
+        'representativeDesignation': representativeDesignation,
+        'institutionAddress': institutionAddress,
+        'collegeWebsite': collegeWebsite,
+        'city': city,
+        'state': state,
         'degree': degree,
         'department': department,
         'graduationYear': graduationYear,
@@ -189,6 +213,12 @@ class AuthUser {
       collegeVerified: json['collegeVerified'] as bool? ?? false,
       collegeApprovalStatus: json['collegeApprovalStatus'] as String?,
       collegeRejectionReason: json['collegeRejectionReason'] as String?,
+      collegeStatusReason: json['collegeStatusReason'] as String?,
+      representativeDesignation: json['representativeDesignation'] as String?,
+      institutionAddress: json['institutionAddress'] as String?,
+      collegeWebsite: json['collegeWebsite'] as String?,
+      city: json['city'] as String?,
+      state: json['state'] as String?,
       degree: json['degree'] as String?,
       department: json['department'] as String?,
       graduationYear: (json['graduationYear'] as num?)?.toInt(),

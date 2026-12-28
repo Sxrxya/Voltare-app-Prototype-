@@ -7,6 +7,7 @@ import '../models/voltare_models.dart';
 import '../providers/voltare_providers.dart';
 import '../widgets/job_editor_sheet.dart';
 import '../widgets/voltare_shell_scaffold.dart';
+import '../widgets/account_actions.dart';
 import '../widgets/voltare_ui.dart';
 import 'recruiter_applications.dart';
 
@@ -470,6 +471,10 @@ class _RecruiterShellState extends ConsumerState<RecruiterShell> {
                 onPressed: () => ref.read(authProvider.notifier).signOut(),
                 icon: const Icon(Icons.logout_rounded, size: 18),
                 label: const Text('Sign Out'),
+              ),
+              TextButton(
+                onPressed: () => showDeleteAccountDialog(context),
+                child: const Text('Delete account'),
               ),
             ],
           ),

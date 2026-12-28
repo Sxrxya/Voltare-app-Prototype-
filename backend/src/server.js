@@ -15,6 +15,7 @@ const { adminRouter } = require('./routes/admin');
 const { profilesRouter } = require('./routes/profiles');
 const { deviceTokensRouter } = require('./routes/deviceTokens');
 const { sessionsRouter } = require('./routes/sessions');
+const accountRouter = require('./routes/account');
 
 function createApp() {
   const app = express();
@@ -46,6 +47,7 @@ function createApp() {
         'X-Voltare-Session-Id',
         'X-Request-Id',
       ],
+      exposedHeaders: ['Content-Disposition'],
     })
   );
 
@@ -93,6 +95,7 @@ function createApp() {
   app.use('/api', profilesRouter);
   app.use('/api', deviceTokensRouter);
   app.use('/api', sessionsRouter);
+  app.use('/api', accountRouter);
   app.use('/api', adminRouter);
 
   // Redacted error handler — never expose secrets, tokens, or stack traces in responses

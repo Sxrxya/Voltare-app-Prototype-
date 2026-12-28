@@ -5,6 +5,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/voltare_providers.dart';
+import '../services/admin_service.dart';
+import '../widgets/admin_dialogs.dart';
 import '../widgets/admin_search_field.dart';
 
 class PortalPanel extends ConsumerStatefulWidget {
@@ -18,7 +20,7 @@ class PortalPanel extends ConsumerStatefulWidget {
 
 class _PortalState extends ConsumerState<PortalPanel> {
   String filter = 'All';
-  final title = TextEditingController(), body = TextEditingController(), search = TextEditingController();
+  final search = TextEditingController();
   late Future<Map> result;
   bool busy = false;
   Timer? poll;
@@ -46,8 +48,6 @@ class _PortalState extends ConsumerState<PortalPanel> {
   @override
   void dispose() {
     poll?.cancel();
-    title.dispose();
-    body.dispose();
     search.dispose();
     super.dispose();
   }
@@ -56,8 +56,6 @@ class _PortalState extends ConsumerState<PortalPanel> {
   void didUpdateWidget(PortalPanel oldWidget){
     super.didUpdateWidget(oldWidget);
     if(oldWidget.path!=widget.path || oldWidget.manage!=widget.manage){
-      title.clear();
-      body.clear();
       search.clear();
       result=load();
       startPolling();
@@ -80,19 +78,47 @@ class _PortalState extends ConsumerState<PortalPanel> {
       }
       if (mounted) {
         setState(() {
-          title.clear();
-          body.clear();
           result = load();
         });
       }
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Update failed. Check the details and retry.')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(adminApiError(error))));
       }
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  Future<void> assign() async {
+    final person = await pickPerson(context, ref.read(adminServiceProvider),
+        title: 'Assign a student', role: 'candidate');
+    if (person == null || !mounted) return;
+    await change('PUT',
+        '/api/admin/students/${Uri.encodeComponent(person.id)}/college',
+        {'collegeId': widget.college});
+  }
+
+  Future<void> removeStudent(Map student) async {
+    final yes = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+                title: Text('Remove ${student['name'] ?? 'this student'}?'),
+                content: const Text(
+                    'The college no longer sees this student. The student\u2019s account and applications are not changed.'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('Cancel')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('Remove from college')),
+                ]));
+    if (yes != true || !mounted) return;
+    await change('PUT',
+        '/api/admin/students/${Uri.encodeComponent('${student['uid']}')}/college',
+        {'collegeId': null, 'from': widget.college});
   }
 
   @override
@@ -113,23 +139,18 @@ class _PortalState extends ConsumerState<PortalPanel> {
             icon: const Icon(Icons.refresh),
             onPressed: () => setState(() { result = load(); }))
       ]),
-      if (blog && widget.manage) ...[
-        TextField(
-            controller: title,
-            decoration: const InputDecoration(labelText: 'Title')),
-        const SizedBox(height: 12),
-        TextField(
-            controller: body,
-            maxLines: 5,
-            decoration: const InputDecoration(labelText: 'Article', alignLabelWithHint: true)),
-        const SizedBox(height: 12),
-        FilledButton(
-            onPressed: busy
-                ? null
-                : () => change('POST', '/api/admin/blogs',
-                    {'title': title.text, 'body': body.text}),
-            child: const Text('Publish')),
-      ],
+      if (blog && widget.manage)
+        FutureBuilder<Map>(
+            future: result,
+            builder: (context, snapshot) {
+              final feed = snapshot.data?['substack'] as Map?;
+              if (feed == null) return const SizedBox.shrink();
+              return AdminNote(
+                  feed['available'] == true
+                      ? 'Connected to voltare.substack.com. New Substack posts appear in the app by themselves, usually within ten minutes. Write and edit articles in Substack.'
+                      : 'Substack cannot be reached right now. The app keeps showing the articles below and tries again by itself.',
+                  warning: feed['available'] != true);
+            }),
       if (review || (blog && widget.manage))
         Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
@@ -138,28 +159,13 @@ class _PortalState extends ConsumerState<PortalPanel> {
                 hint: blog ? 'Search articles' : 'Search name, email, candidate ID or status',
                 onSearch: () => setState(() {}),
                 onChanged: () => setState(() {}))),
-      if (widget.college != null) ...[
-        TextField(
-            controller: title,
-            decoration: const InputDecoration(
-                labelText: 'Verified candidate Firebase UID')),
-        FilledButton(
-            onPressed: busy
-                ? null
-                : () => change(
-                    'PUT',
-                    '/api/admin/students/${Uri.encodeComponent(title.text.trim())}/college',
-                    {'collegeId': widget.college}),
-            child: const Text('Assign student')),
-        TextButton(
-            onPressed: busy
-                ? null
-                : () => change(
-                    'PUT',
-                    '/api/admin/students/${Uri.encodeComponent(title.text.trim())}/college',
-                    {'collegeId': null, 'from': widget.college}),
-            child: const Text('Remove from college')),
-      ],
+      if (widget.college != null)
+        Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: FilledButton.icon(
+                onPressed: busy ? null : assign,
+                icon: const Icon(Icons.person_add_alt_1_outlined),
+                label: const Text('Assign a student'))),
       FutureBuilder<Map>(
           future: result,
           builder: (context, snapshot) {
@@ -195,6 +201,7 @@ class _PortalState extends ConsumerState<PortalPanel> {
                                             overflow: TextOverflow.ellipsis),
                                         trailing: widget.manage && item["external"]!=true
                                             ? IconButton(
+                                                tooltip: 'Remove from the app',
                                                 icon: const Icon(
                                                     Icons.delete_outline),
                                                 onPressed: busy
@@ -266,7 +273,17 @@ class _PortalState extends ConsumerState<PortalPanel> {
                     if (filter == 'All' || student['statuses'].contains(filter))
                       ListTile(
                           title: Text(student['name'] ?? 'Student'),
-                          subtitle: Text(student['statuses'].join(' · '))),
+                          subtitle: Text([student['id'], ...student['statuses']]
+                              .whereType<String>()
+                              .join(' · ')),
+                          trailing: student['uid'] == null
+                              ? null
+                              : IconButton(
+                                  tooltip: 'Remove from college',
+                                  icon: const Icon(Icons.person_remove_outlined),
+                                  onPressed: busy
+                                      ? null
+                                      : () => removeStudent(student))),
                 ]);
           })
     ]);

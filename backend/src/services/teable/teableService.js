@@ -221,6 +221,15 @@ async function updateRecord(
   return updated;
 }
 
+async function deleteRecord(tableId, recordId, { actor = null } = {}) {
+  await teableRequest(`/table/${encodeURIComponent(tableId)}/record/${encodeURIComponent(recordId)}`, {
+    method: 'DELETE', mode: 'write',
+  });
+  invalidateTableCache(tableId);
+  await invalidateSharedTableCache(tableId);
+  appendTeableAuditLog({ actor, action: 'DELETE_RECORD', tableId, recordId });
+}
+
 async function uploadAttachment(
   tableId,
   recordId,
@@ -254,6 +263,7 @@ async function uploadAttachment(
 }
 
 module.exports = {
+  deleteRecord,
   queryAnyOf,
   queryRecords,
   fetchAllRecords,

@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../widgets/voltare_shell_scaffold.dart';
 import '../models/voltare_models.dart';
 import '../providers/voltare_providers.dart';
+import 'college_profile_tab.dart';
 import 'notifications_sheet.dart';
 
 List<String> rosterEmails(Uint8List bytes,bool excel){
@@ -90,7 +91,7 @@ class _CollegeState extends ConsumerState<LiveCollegePortal>{
     return RefreshIndicator(onRefresh:refresh,child:ListView(key:ValueKey(tab),physics:const AlwaysScrollableScrollPhysics(),padding:const EdgeInsets.fromLTRB(18,12,18,36),children:[
      Row(children:[Expanded(child:Text(user.collegeName??user.fullName,style:Theme.of(context).textTheme.titleMedium)),IconButton(tooltip:'Notifications',onPressed:()=>showNotificationsSheet(context,ref),icon:const Icon(Icons.notifications_outlined)),IconButton(tooltip:'Refresh',onPressed:refresh,icon:const Icon(Icons.refresh))]),
      if(tab==2||tab==0&&snap.hasError)...[heading('Current openings'),if(jobs.isEmpty)const Text('No openings available.'),...jobs.map(job)]
-     else if(tab==4)...[heading('Placement officer'),SelectableText(user.fullName),SelectableText(user.email),const ListTile(leading:Icon(Icons.verified_outlined),title:Text('Approved college')),OutlinedButton(onPressed:()=>ref.read(authProvider.notifier).signOut(),child:const Text('Sign out'))],
+     else if(tab==4)...[heading('College profile'),CollegeProfileTab(user:user)],
      if(tab!=2&&tab!=4)
      if(snap.hasError)TextButton(onPressed:refresh,child:const Text('Could not load student data. Retry'))
      else if(!snap.hasData)const LinearProgressIndicator()

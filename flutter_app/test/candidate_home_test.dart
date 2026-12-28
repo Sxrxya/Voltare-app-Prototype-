@@ -205,7 +205,7 @@ void main() {
       expect(find.text('Explore jobs that match your skills.'), findsNothing);
       expect(find.text('Applications'), findsNothing);
 
-      expect(find.text('Search role, company, or city...'), findsOneWidget);
+      expect(find.text('Search role or city...'), findsOneWidget);
       expect(find.text('All'), findsOneWidget);
       expect(find.text('Full-time'), findsWidgets);
       expect(find.text('Internship'), findsWidgets);
@@ -230,6 +230,11 @@ void main() {
         'Kora',
       );
       await tester.pumpAndSettle();
+      expect(find.text('Product Design Associate (UI/UX)'), findsNothing,
+          reason: 'client names cannot be searched');
+      await tester.enterText(find.byType(TextField).first, 'product design');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Kora'), findsNothing);
       expect(find.text('Product Design Associate (UI/UX)'), findsOneWidget);
       expect(find.text('Data & Decision Analyst'), findsNothing);
 

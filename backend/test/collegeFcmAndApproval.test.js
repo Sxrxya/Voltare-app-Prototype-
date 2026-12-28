@@ -9,7 +9,7 @@ const {
   buildCollegeApprovalNotification,
   registerDeviceToken,
   removeDeviceToken,
-  sendCollegeApprovalNotification,
+  sendPush,
   tokenDocId,
 } = require('../src/services/fcmService');
 
@@ -102,6 +102,10 @@ test('buildCollegeApprovalNotification uses required approval title and message'
   assert.equal(rejected.data.type, 'COLLEGE_REJECTED');
   assert.equal(rejected.data.route, '/college');
   assert.equal(rejected.data.audience, 'college');
+
+  const all = ['approved', 'rejected', 'suspended', 'needs_info', 'pending'].map(buildCollegeApprovalNotification);
+  assert.equal(new Set(all.map((message) => message.title)).size, 5, 'every decision reads differently');
+  assert.equal(new Set(all.map((message) => message.data.type)).size, 5);
 });
 
 test('registerDeviceToken, removeDeviceToken ownership check, and multicast college send work', async () => {
@@ -196,13 +200,10 @@ test('registerDeviceToken, removeDeviceToken ownership check, and multicast coll
   assert.equal(store.has(tokenDocId('college-token-device-1')), true);
 
   // Send reaches both college devices ONLY, never the candidate token
-  const sendResult = await sendCollegeApprovalNotification(firebaseAdmin, {
-    uid: 'col-1',
-    status: 'approved',
-    eventId: 'evt-42',
+  const sendResult = await sendPush(firebaseAdmin, {
+    uid: 'col-1', title: 'College Registration Approved', body: 'Text', data: { eventId: 'evt-42' },
   });
-  assert.equal(sendResult.sentCount, 1);
-  assert.equal(sendResult.failureCount, 1);
+  assert.deepEqual(sendResult, { sent: 1, failed: 1 });
   assert.deepEqual(
     multicastPayload.tokens.sort(),
     ['college-token-device-1', 'college-token-device-2'].sort()

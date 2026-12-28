@@ -9,7 +9,6 @@ class SecureSessionStorage {
 
   static const _sessionIdKey = 'voltare_active_session_id';
   static const _deviceIdKey = 'voltare_device_id';
-  static const _collegeSignupKey = 'voltare_college_signup_uid';
 
   final FlutterSecureStorage _storage = const FlutterSecureStorage(
     aOptions: AndroidOptions(encryptedSharedPreferences: true),
@@ -50,27 +49,6 @@ class SecureSessionStorage {
     } catch (_) {
       return 'dev_fallback';
     }
-  }
-
-  /// The account that started college registration on this device and has not
-  /// submitted it yet. Restoring it must not turn it into a candidate.
-  Future<String?> readCollegeSignup() async {
-    try {
-      return await _storage
-          .read(key: _collegeSignupKey)
-          .timeout(const Duration(seconds: 2));
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<void> writeCollegeSignup(String? uid) async {
-    try {
-      await (uid == null
-              ? _storage.delete(key: _collegeSignupKey)
-              : _storage.write(key: _collegeSignupKey, value: uid))
-          .timeout(const Duration(seconds: 2));
-    } catch (_) {}
   }
 
   Future<void> clearSession() async {

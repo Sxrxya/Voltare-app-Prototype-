@@ -6,6 +6,7 @@ class AdminOverview {
     required this.colleges,
     required this.pendingColleges,
     required this.approvedColleges,
+    this.awaitingColleges = 0,
     required this.recentRegistrations,
     required this.recentActivity,
     required this.availability,
@@ -17,6 +18,7 @@ class AdminOverview {
   final int colleges;
   final int pendingColleges;
   final int approvedColleges;
+  final int awaitingColleges;
   final List<AdminManagedUser> recentRegistrations;
   final List<AdminActivity> recentActivity;
   final String availability;
@@ -31,6 +33,7 @@ class AdminOverview {
       colleges: (counts['colleges'] as num?)?.toInt() ?? 0,
       pendingColleges: (counts['pendingColleges'] as num?)?.toInt() ?? 0,
       approvedColleges: (counts['approvedColleges'] as num?)?.toInt() ?? 0,
+      awaitingColleges: (counts['awaitingColleges'] as num?)?.toInt() ?? 0,
       recentRegistrations: (json['recentRegistrations'] as List<dynamic>? ?? [])
           .whereType<Map<String, dynamic>>()
           .map(AdminManagedUser.fromJson)
@@ -64,6 +67,17 @@ class AdminManagedUser {
     required this.designation,
     required this.address,
     required this.collegeApprovalStatus,
+    this.emailVerified = false,
+    this.emailType = '',
+    this.statusReason = '',
+    this.website = '',
+    this.city = '',
+    this.state = '',
+    this.universityAffiliation = '',
+    this.submittedAt = '',
+    this.reviewedAt = '',
+    this.additionalOfficer = false,
+    this.previousRole = '',
   });
 
   final String id;
@@ -84,6 +98,21 @@ class AdminManagedUser {
   final String designation;
   final String address;
   final String collegeApprovalStatus;
+  final bool emailVerified;
+
+  /// `personal`, `academic` or `other`: a hint for the review, never a decision.
+  final String emailType;
+  final String statusReason;
+  final String website;
+  final String city;
+  final String state;
+  final String universityAffiliation;
+  final String submittedAt;
+  final String reviewedAt;
+  final bool additionalOfficer;
+  final String previousRole;
+
+  String get displayName => fullName.isEmpty ? email : fullName;
 
   bool get isActive => status == 'active';
 
@@ -110,6 +139,19 @@ class AdminManagedUser {
       address: json['address'] as String? ?? '',
       collegeApprovalStatus:
           json['collegeApprovalStatus'] as String? ?? 'pending',
+      emailVerified: json['emailVerified'] as bool? ?? false,
+      emailType: json['emailType'] as String? ?? '',
+      statusReason: json['statusReason'] as String? ?? '',
+      website: json['website'] as String? ?? '',
+      city: json['city'] as String? ?? '',
+      state: json['state'] as String? ?? '',
+      universityAffiliation: json['universityAffiliation'] as String? ?? '',
+      submittedAt: json['submittedAt'] as String? ??
+          json['createdAt'] as String? ??
+          '',
+      reviewedAt: json['reviewedAt'] as String? ?? '',
+      additionalOfficer: json['additionalOfficer'] as bool? ?? false,
+      previousRole: json['previousRole'] as String? ?? '',
     );
   }
 }
@@ -117,28 +159,101 @@ class AdminManagedUser {
 class AdminActivity {
   const AdminActivity({
     required this.id,
-    required this.adminUserId,
     required this.action,
-    required this.targetRecordId,
+    required this.actorName,
+    required this.targetName,
+    required this.previousStatus,
+    required this.newStatus,
+    required this.reason,
     required this.result,
     required this.createdAt,
   });
 
   final String id;
-  final String adminUserId;
   final String action;
-  final String targetRecordId;
+  final String actorName;
+  final String targetName;
+  final String previousStatus;
+  final String newStatus;
+  final String reason;
   final String result;
   final String createdAt;
 
+  /// "College approved", from `college_approved`.
+  String get actionLabel => readableStatus(action);
+
   factory AdminActivity.fromJson(Map<String, dynamic> json) {
+    String text(String key) => json[key] as String? ?? '';
     return AdminActivity(
-      id: json['id'] as String? ?? '',
-      adminUserId: json['adminUserId'] as String? ?? '',
-      action: json['action'] as String? ?? '',
-      targetRecordId: json['targetRecordId'] as String? ?? '',
-      result: json['result'] as String? ?? '',
-      createdAt: json['createdAt'] as String? ?? '',
+      id: text('id'),
+      action: text('action'),
+      actorName: text('actorName'),
+      targetName: text('targetName'),
+      previousStatus: text('previousStatus'),
+      newStatus: text('newStatus'),
+      reason: text('reason'),
+      result: text('result'),
+      createdAt: text('createdAt'),
     );
   }
+}
+
+String readableStatus(String value) {
+  final text = value.replaceAll('_', ' ').trim().replaceAllMapped(
+        RegExp(r'\bvci\b', caseSensitive: false),
+        (_) => 'VCI',
+      );
+  return text.isEmpty ? '' : '${text[0].toUpperCase()}${text.substring(1)}';
+}
+
+/// One thing waiting for the administrator.
+class AdminQueueItem {
+  const AdminQueueItem({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.at,
+    this.candidateRecord = '',
+    this.appAccountRows = const [],
+  });
+
+  final String id;
+  final String title;
+  final String subtitle;
+  final String at;
+  final String candidateRecord;
+  final List<String> appAccountRows;
+}
+
+/// Everything waiting for the administrator, by kind.
+class AdminQueue {
+  const AdminQueue(this._groups);
+
+  final Map<String, (int, List<AdminQueueItem>)> _groups;
+
+  int count(String group) => _groups[group]?.$1 ?? 0;
+  List<AdminQueueItem> items(String group) => _groups[group]?.$2 ?? const [];
+
+  factory AdminQueue.fromJson(Map<String, dynamic> json) => AdminQueue({
+        for (final MapEntry(:key, :value)
+            in (json['groups'] as Map<String, dynamic>? ?? const {}).entries)
+          if (value is Map<String, dynamic>)
+            key: (
+              (value['count'] as num?)?.toInt() ?? 0,
+              [
+                for (final item in (value['items'] as List? ?? const [])
+                    .whereType<Map<String, dynamic>>())
+                  AdminQueueItem(
+                    id: '${item['id'] ?? ''}',
+                    title: '${item['title'] ?? ''}',
+                    subtitle: '${item['subtitle'] ?? ''}',
+                    at: '${item['at'] ?? ''}',
+                    candidateRecord: '${item['candidateRecord'] ?? ''}',
+                    appAccountRows: (item['appAccountRows'] as List? ?? const [])
+                        .map((row) => '$row')
+                        .toList(),
+                  ),
+              ],
+            ),
+      });
 }

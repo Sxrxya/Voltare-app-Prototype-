@@ -1,12 +1,12 @@
 const { getFirebaseAdmin } = require('../middleware/auth');
-const { DEVICE_TOKENS_COLLECTION } = require('./fcmService');
+const { buildCollegeApprovalNotification, sendPush } = require('./fcmService');
 const { documentKey } = require('./operationGuard');
 
 function inboxFor(db, uid) {
   return db.collection('voltareNotificationInboxes').doc(documentKey(uid)).collection('items');
 }
 
-async function publishNotification({ uid, eventId, title, body, type }) {
+async function publishNotification({ uid, eventId, title, body, type, route = '/candidate', audience = 'candidate' }) {
   const admin = getFirebaseAdmin();
   const db = admin.firestore();
   const id = documentKey(uid, eventId, type);
@@ -14,7 +14,7 @@ async function publishNotification({ uid, eventId, title, body, type }) {
   const created = await db.runTransaction(async (tx) => {
     if ((await tx.get(ref)).exists) return false;
     tx.create(ref, {
-      id, recipientUserId: uid, title, body, type, read: false,
+      id, recipientUserId: uid, title, body, type, read: false, ...(audience === 'college' ? { route } : {}),
       createdAt: new Date().toISOString(), delivery: 'pending',
     });
     return true;
@@ -22,20 +22,7 @@ async function publishNotification({ uid, eventId, title, body, type }) {
   if (!created) return { created: false };
 
   try {
-    const devices = await db.collection(DEVICE_TOKENS_COLLECTION).where('uid', '==', uid).get();
-    const tokens = [...new Set(devices.docs.map((doc) => doc.data().token).filter(Boolean))];
-    let sent = 0;
-    let failed = 0;
-    for (let offset = 0; offset < tokens.length; offset += 500) {
-      const result = await admin.messaging().sendEachForMulticast({
-        tokens: tokens.slice(offset, offset + 500),
-        notification: { title, body },
-        data: { type, route: '/candidate', audience: 'candidate', eventId: id },
-        android: { notification: { channelId: 'voltare_notifications' } },
-      });
-      sent += result.successCount;
-      failed += result.failureCount;
-    }
+    const { sent, failed } = await sendPush(admin, { uid, title, body, data: { type, route, audience, eventId: id } });
     await ref.update({ delivery: failed ? 'partial_or_failed' : sent ? 'sent' : 'no_tokens' });
     return { created, sent, failed };
   } catch {
@@ -44,4 +31,10 @@ async function publishNotification({ uid, eventId, title, body, type }) {
   }
 }
 
-module.exports = { inboxFor, publishNotification };
+/** Tells a college about a decision, in its inbox and on its phones. */
+function notifyCollege({ uid, status, eventId }) {
+  const { title, body, data } = buildCollegeApprovalNotification(status);
+  return publishNotification({ uid, eventId, title, body, ...data });
+}
+
+module.exports = { inboxFor, publishNotification, notifyCollege };

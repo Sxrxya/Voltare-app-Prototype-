@@ -27,6 +27,33 @@ test('only public Voltare articles are linked',()=>{
  const feed='<item><title><![CDATA[Career]]></title><link>https://voltare.substack.com/p/test</link></item>';
  assert.equal(readFeed(feed+feed.replace('voltare','unrelated')).length,1);
 });
+test('feed posts carry the picture, date and author the app shows',()=>{
+ const item=(extra)=>`<item><title><![CDATA[Skills &amp; You &#8212; 1]]></title><link>https://voltare.substack.com/p/skills</link>${extra}</item>`;
+ const [post]=readFeed(item('<description><![CDATA[By: Asha R]]></description><pubDate>Sat, 31 Oct 2026 03:30:57 GMT</pubDate><enclosure url="https://substackcdn.com/a.png?x=1&amp;y=2" length="0" type="image/png"/>'));
+ assert.deepEqual(post,{title:'Skills & You — 1',url:'https://voltare.substack.com/p/skills',body:'',external:true,
+   coverUrl:'https://substackcdn.com/a.png?x=1&y=2',publishedAt:'2026-10-31T03:30:57.000Z',author:'Asha R'});
+ const [bare]=readFeed(item('<description>A subtitle</description><enclosure url="https://tracker.example/a.png" type="image/png"/>'));
+ assert.equal(bare.coverUrl,null,'only Substack pictures');assert.equal(bare.publishedAt,null);assert.equal(bare.body,'A subtitle');
+});
+test('candidates see job titles, and repeated titles are told apart by Job ID, never by client',()=>{
+ const {candidateRoles,applicationResponse}=require('../src/services/recruitment');
+ const role=(id,title,jobId)=>({id,title,jobId,company:'Secret Client '+id,status:'Open'});
+ const shown=candidateRoles([role('r1','Analyst','J1'),role('r2','HR Intern','J2'),role('r3','analyst',''),role('r4','ANALYST','J4')]);
+ assert.deepEqual(shown.map(r=>r.label),['Analyst (Job ID J1)','HR Intern','analyst (Opening 2)','ANALYST (Job ID J4)']);
+ assert.deepEqual(shown.map(r=>r.id),['r1','r2','r3','r4']);
+ assert.ok(!/Secret/.test(JSON.stringify(shown)));
+ assert.ok(shown.every(r=>r.company===''),'released apps read company as text');
+ const row={id:'a',fields:{}};
+ assert.equal(applicationResponse(row,role('r1','Analyst','J1'),null,'uid').companyNameSnapshot,'');
+ assert.equal(applicationResponse(row,role('r1','Analyst','J1')).companyNameSnapshot,'Secret Client r1','administrators still see it');
+});
+test('exported accounts cannot run formulas and keep commas, quotes and lines',()=>{
+ const {usersCsv}=require('../src/services/userExport');
+ const csv=usersCsv([{fullName:'=HYPERLINK("http://x")',email:'a@example.com',phone:'+91 900',collegeName:'A, "B"\nC',emailVerified:true,providers:['password','google.com']}]);
+ assert.ok(csv.startsWith('\uFEFFName,Email,Role,'));
+ assert.ok(csv.includes(`"'=HYPERLINK(""http://x"")",a@example.com`));
+ assert.ok(csv.includes("'+91 900"));assert.ok(csv.includes('"A, ""B""\nC"'));assert.ok(csv.includes('password google.com'));
+});
 test('approved Firebase origins can reach the auth gate, other sites are denied',async()=>{
  const {config}=require('../src/config/env');
  const previous=config.allowedOrigins;

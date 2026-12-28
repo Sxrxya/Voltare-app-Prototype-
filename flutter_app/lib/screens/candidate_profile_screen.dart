@@ -12,6 +12,7 @@ import '../models/voltare_models.dart';
 import '../providers/voltare_providers.dart';
 import 'notifications_sheet.dart';
 import 'vci_report_view.dart';
+import '../widgets/account_actions.dart';
 
 /// Max resume size accepted by the backend (`POST /api/resumes/upload`).
 final _identityProvider=FutureProvider.autoDispose.family<Map,String>((ref,uid)async{
@@ -399,17 +400,33 @@ class _CandidateProfileScreenState
                             : _openVciReport,
                       ),
                       _ProfileMenuRow(
+                        icon: Icons.support_agent_rounded,
+                        title: 'Help & Support',
+                        onTap: () => contactAdministrator(
+                          context,
+                          subject: 'Candidate support',
+                          body: 'Account email: ${user.email}\n\n',
+                        ),
+                      ),
+                      _ProfileMenuRow(
                         icon: Icons.logout_rounded,
                         title: 'Logout',
                         isDanger: true,
-                        showDivider: false,
                         onTap: _confirmLogout,
+                      ),
+                      _ProfileMenuRow(
+                        icon: Icons.delete_outline_rounded,
+                        title: 'Delete Account',
+                        isDanger: true,
+                        showDivider: false,
+                        onTap: () => showDeleteAccountDialog(context),
                       ),
                     ],
                   ),
                 ),
               ),
             ),
+            const PolicyLinks(),
           ],
         ),
       ),

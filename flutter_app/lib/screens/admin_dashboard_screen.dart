@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'admin_colleges_panel.dart';
 import 'portal_panels.dart';
 import 'user_export.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,8 +13,10 @@ import '../models/admin_models.dart';
 import '../models/voltare_models.dart';
 import '../providers/voltare_providers.dart';
 import '../services/admin_service.dart';
+import '../widgets/admin_dialogs.dart';
 import '../widgets/admin_search_field.dart';
 import '../widgets/voltare_logo.dart';
+import '../widgets/voltare_ui.dart' show formatShortDate;
 import '../widgets/job_editor_sheet.dart';
 import 'recruitment_admin_panel.dart';
 
@@ -22,9 +26,10 @@ enum _AdminSection {
   recruiters('Recruiters', Icons.business_center_outlined),
   colleges('College Approvals', Icons.account_balance_outlined),
   jobs('Manage Jobs', Icons.work_outline_rounded),
-  blogs('Blogs', Icons.article_outlined),
+  blogs('Career Reads', Icons.article_outlined),
   reviews('VCI reviews', Icons.rate_review_outlined),
   recruitment('Recruitment', Icons.assignment_outlined),
+  activity('Activity Log', Icons.history_rounded),
   settings('Admin Settings', Icons.settings_outlined);
 
   const _AdminSection(this.label, this.icon);
@@ -52,16 +57,35 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
   late Future<List<AdminActivity>> _activityFuture;
   late Future<List<JobRecord>> _jobsFuture;
 
+  /// Null until the first answer; kept when a later check fails.
+  AdminQueue? _queue;
+  String? _queueError;
+  DateTime? _queueCheckedAt;
+  Timer? _queueTimer;
+  bool _queueBusy = false;
+  String _collegeStatus = 'pending';
+
+  /// Raised by a shortcut, so the page opens on what it points to.
+  int _shortcut = 0;
+  String _recruitmentSection = 'Applications';
+
   AdminService get _service => ref.read(adminServiceProvider);
 
   @override
   void initState() {
     super.initState();
     _reload();
+    unawaited(_checkQueue());
+    // New requests show up while the page is open, without a manual reload.
+    _queueTimer = Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => unawaited(_checkQueue(announce: true)),
+    );
   }
 
   @override
   void dispose() {
+    _queueTimer?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -82,6 +106,86 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     _collegesFuture = service.loadColleges();
     _activityFuture = service.loadActivity();
     _jobsFuture = service.loadJobs();
+  }
+
+  Future<void> _checkQueue({bool announce = false}) async {
+    if (_queueBusy) return;
+    _queueBusy = true;
+    try {
+      final next = await _service.loadQueue();
+      if (!mounted) return;
+      final before = _queue;
+      setState(() {
+        _queue = next;
+        _queueError = null;
+        _queueCheckedAt = DateTime.now();
+      });
+      if (!announce || before == null) return;
+      const colleges = ['colleges', 'awaitingEmail'];
+      Set<String> ids(AdminQueue queue, String group) =>
+          queue.items(group).map((item) => item.id).toSet();
+      if (colleges.any((group) =>
+          before.count(group) != next.count(group) ||
+          ids(before, group).difference(ids(next, group)).isNotEmpty ||
+          ids(next, group).difference(ids(before, group)).isNotEmpty)) {
+        setState(() {
+          _collegesFuture = _service.loadColleges();
+          _overviewFuture = _service.loadOverview();
+        });
+      }
+      final known = ids(before, 'colleges');
+      final arrived =
+          next.items('colleges').where((item) => !known.contains(item.id));
+      if (arrived.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 8),
+            content: Text(arrived.length == 1
+                ? 'New college request: ${arrived.first.title}'
+                : '${arrived.length} new college requests'),
+            action: SnackBarAction(
+              label: 'Review',
+              onPressed: () => _openColleges('pending'),
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) setState(() => _queueError = adminApiError(error));
+    } finally {
+      _queueBusy = false;
+    }
+  }
+
+  void _openColleges(String status) {
+    setState(() {
+      _collegeStatus = status;
+      _shortcut++;
+    });
+    _open(_AdminSection.colleges);
+  }
+
+  void _openRecruitment(String section) {
+    setState(() {
+      _recruitmentSection = section;
+      _shortcut++;
+    });
+    _open(_AdminSection.recruitment);
+  }
+
+  /// How many open items each page is responsible for.
+  int _badge(_AdminSection section) {
+    final queue = _queue;
+    if (queue == null) return 0;
+    return switch (section) {
+      _AdminSection.dashboard =>
+        queue.count('accountTypes') + queue.count('deletions'),
+      _AdminSection.colleges => queue.count('colleges'),
+      _AdminSection.reviews => queue.count('vci'),
+      _AdminSection.recruitment =>
+        queue.count('roster') + queue.count('identity'),
+      _ => 0,
+    };
   }
 
   void _reloadUsers() {
@@ -114,6 +218,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
 
   void _refreshAll() {
     setState(_reload);
+    unawaited(_checkQueue());
   }
 
   Future<bool> _confirm({
@@ -186,7 +291,6 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if(user.role=='candidate') _DetailLine(label: 'Candidate / VCI ID', value: user.candidateUniqueId.isEmpty?'Awaiting verification':user.candidateUniqueId),
-                _DetailLine(label: 'Firebase user ID', value: user.id),
                 _DetailLine(label: 'Email', value: user.email),
                 _DetailLine(label: 'Role', value: user.role),
                 _DetailLine(label: 'Account status', value: user.status),
@@ -199,7 +303,6 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                   value: _dateLabel(user.createdAt),
                 ),
                 _DetailLine(label: 'Phone', value: user.phone),
-                _DetailLine(label: 'College ID', value: user.collegeId),
                 _DetailLine(label: 'College', value: user.collegeName),
                 _DetailLine(label: 'Department', value: user.department),
                 _DetailLine(
@@ -210,15 +313,26 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 _DetailLine(label: 'Company', value: user.companyName),
                 _DetailLine(label: 'Designation', value: user.designation),
                 _DetailLine(label: 'Address', value: user.address),
-                _DetailLine(
-                  label: 'College approval',
-                  value: user.collegeApprovalStatus,
-                ),
+                // Only needed when asking a developer about this account.
+                _DetailLine(label: 'Support reference', value: user.id),
               ],
             ),
           ),
         ),
         actions: [
+          if (user.role == 'candidate')
+            TextButton(
+              onPressed: () async {
+                Navigator.of(context).pop();
+                if (await showAccountTypeDialog(this.context,
+                        uid: user.id, to: 'college') &&
+                    mounted) {
+                  _showMessage('Changed to a college account. It is waiting for review.');
+                  _refreshAfterMutation();
+                }
+              },
+              child: const Text('This is a college'),
+            ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('Close'),
@@ -228,42 +342,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     );
   }
 
-  Future<void> _setCollegeApproval(
-    AdminManagedUser college,
-    String status,
-  ) async {
-    final approved = status == 'approved';
-    final confirmed = await _confirm(
-      title: approved ? 'Approve college?' : 'Reject college?',
-      message: approved
-          ? 'Approve ${college.collegeName} for college portal access?'
-          : 'Reject ${college.collegeName}? Its protected college features will remain unavailable.',
-      confirmLabel: approved ? 'Approve' : 'Reject',
-      destructive: !approved,
-    );
-    if (!confirmed) return;
-
-    try {
-      String? reason;
-      if(!approved){
-        if(!mounted)return;
-        String input='';
-        reason=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Reason for rejection'),content:TextField(maxLength:500,onChanged:(v)=>input=v.trim()),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,input),child:const Text('Submit reason'))]));
-        if(reason==null||reason.isEmpty)return;
-      }
-      await _service.setCollegeApproval(college.id, status,reason:reason);
-      if (mounted) {
-        _showMessage(approved ? 'College approved.' : 'College rejected.');
-        _refreshAfterMutation();
-      }
-    } catch (error) {
-      if (mounted) _showMessage(adminApiError(error), isError: true);
-    }
-  }
-
-  void _refreshAfterMutation() {
-    setState(_reload);
-  }
+  void _refreshAfterMutation() => _refreshAll();
 
   void _showMessage(String message, {bool isError = false}) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -301,6 +380,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
             width: 248,
             child: _AdminSidebar(
               selected: _section,
+              badge: _badge,
               onSelect: _open,
             ),
           ),
@@ -349,7 +429,9 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 return Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
-                    label: Text(section.label),
+                    label: Text(_badge(section) == 0
+                        ? section.label
+                        : '${section.label} (${_badge(section)})'),
                     selected: _section == section,
                     onSelected: (_) => _open(section),
                   ),
@@ -372,7 +454,13 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       case _AdminSection.recruiters:
         return _userContent(_recruitersFuture, roleLabel: 'recruiter');
       case _AdminSection.colleges:
-        return _collegeContent();
+        return _page(AdminCollegesPanel(
+          key: ValueKey(_shortcut),
+          colleges: _collegesFuture,
+          search: _searchController,
+          initialStatus: _collegeStatus,
+          onChanged: _refreshAll,
+        ));
       case _AdminSection.jobs:
         return _jobsContent();
       case _AdminSection.blogs:
@@ -380,7 +468,12 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       case _AdminSection.reviews:
         return ListView(padding:const EdgeInsets.all(20),children:const [PortalPanel('admin/reviews')]);
       case _AdminSection.recruitment:
-        return const RecruitmentAdminPanel();
+        return RecruitmentAdminPanel(
+          key: ValueKey(_shortcut),
+          initialSection: _recruitmentSection,
+        );
+      case _AdminSection.activity:
+        return _activityContent();
       case _AdminSection.settings:
         return _settingsContent(user);
     }
@@ -407,22 +500,39 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
           return ListView(
             padding: const EdgeInsets.all(24),
             children: [
+              _needsAction(),
+              const SizedBox(height: 24),
               _MetricGrid(
                 children: [
-                  _MetricCard(label: 'Candidates', value: overview.candidates),
-                  _MetricCard(label: 'Recruiters', value: overview.recruiters),
-                  _MetricCard(label: 'Colleges', value: overview.colleges),
                   _MetricCard(
-                    label: 'Pending approvals',
-                    value: overview.pendingColleges,
+                    label: 'Candidates',
+                    value: overview.candidates,
+                    onTap: () => _open(_AdminSection.candidates),
+                  ),
+                  _MetricCard(
+                    label: 'Recruiters',
+                    value: overview.recruiters,
+                    onTap: () => _open(_AdminSection.recruiters),
                   ),
                   _MetricCard(
                     label: 'Approved colleges',
                     value: overview.approvedColleges,
+                    onTap: () => _openColleges('approved'),
+                  ),
+                  _MetricCard(
+                    label: 'Colleges to review',
+                    value: overview.pendingColleges,
+                    onTap: () => _openColleges('pending'),
+                  ),
+                  _MetricCard(
+                    label: 'Awaiting email verification',
+                    value: overview.awaitingColleges,
+                    onTap: () => _openColleges('awaiting_email_verification'),
                   ),
                   _MetricCard(
                     label: 'Active jobs',
                     valueLabel: overview.activeJobs?.toString() ?? '—',
+                    onTap: () => _open(_AdminSection.jobs),
                   ),
                 ],
               ),
@@ -456,12 +566,138 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
   }
 
   bool _activityMatches(AdminActivity item) => matchesSearch(_searchController, [
-        _actionLabel(item.action),
-        item.targetRecordId,
-        item.adminUserId,
-        item.result,
+        item.actionLabel,
+        item.actorName,
+        item.targetName,
+        item.reason,
+        readableStatus(item.newStatus),
         _dateLabel(item.createdAt),
       ]);
+
+  /// What is waiting for a decision, with a direct way to each item.
+  Widget _needsAction() {
+    final queue = _queue;
+    final checked = _queueCheckedAt;
+    final service = _service;
+    Future<void> follow(Future<bool> Function() open) async {
+      try {
+        if (await open() && mounted) _refreshAll();
+      } catch (error) {
+        if (mounted) _showMessage(adminApiError(error), isError: true);
+      }
+    }
+
+    final groups = [
+      (
+        'colleges',
+        'College requests to review',
+        Icons.account_balance_outlined,
+        (AdminQueueItem _) => _openColleges('pending'),
+      ),
+      (
+        'accountTypes',
+        'Accounts registered under the wrong type',
+        Icons.swap_horiz_rounded,
+        (AdminQueueItem item) => follow(() => showAccountTypeDialog(
+              context,
+              uid: item.id,
+              to: 'college',
+              institutionName: item.title.contains('@') ? '' : item.title,
+              requested: true,
+            )),
+      ),
+      (
+        'roster',
+        'Student rosters to approve',
+        Icons.groups_outlined,
+        (AdminQueueItem _) => _openRecruitment('Roster approvals'),
+      ),
+      (
+        'vci',
+        'VCI requests',
+        Icons.rate_review_outlined,
+        (AdminQueueItem _) => _open(_AdminSection.reviews),
+      ),
+      (
+        'identity',
+        'Candidate IDs to check',
+        Icons.badge_outlined,
+        (AdminQueueItem _) => _openRecruitment('Identity reviews'),
+      ),
+      (
+        'deletions',
+        'Deleted accounts with records left',
+        Icons.person_off_outlined,
+        (AdminQueueItem item) =>
+            follow(() => showDeletionFollowUp(context, service, item)),
+      ),
+      (
+        'awaitingEmail',
+        'Colleges that have not verified their email',
+        Icons.mark_email_unread_outlined,
+        (AdminQueueItem _) => _openColleges('awaiting_email_verification'),
+      ),
+    ].where((group) => (queue?.count(group.$1) ?? 0) > 0).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Expanded(child: _SectionHeading(title: 'Needs Your Action')),
+            if (checked != null)
+              Text(
+                'Checked ${TimeOfDay.fromDateTime(checked).format(context)}',
+                style: VoltareTheme.bodySans(
+                  fontSize: 12,
+                  color: VoltareColors.inkSecondary,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (_queueError != null)
+          AdminNote('Could not check for new requests. $_queueError',
+              warning: true),
+        if (queue == null && _queueError == null)
+          const LinearProgressIndicator()
+        else if (queue != null && groups.isEmpty)
+          const AdminNote('Nothing is waiting for you.'),
+        for (final (key, title, icon, open) in groups)
+          Card(
+            margin: const EdgeInsets.only(bottom: 10),
+            child: Column(
+              children: [
+                ListTile(
+                  leading: Icon(icon, color: VoltareColors.maroon),
+                  title: Text(
+                    title,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  trailing: _CountBadge(queue!.count(key)),
+                ),
+                for (final item in queue.items(key).take(3))
+                  ListTile(
+                    dense: true,
+                    title: Text(item.title),
+                    subtitle: Text([
+                      item.subtitle,
+                      if (item.at.isNotEmpty) formatShortDate(item.at),
+                    ].where((part) => part.isNotEmpty).join(' · ')),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => open(item),
+                  ),
+                if (queue.count(key) > 3)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text('and ${queue.count(key) - 3} more'),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
 
   Widget _userContent(
     Future<List<AdminManagedUser>> future, {
@@ -477,7 +713,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 Expanded(
                   child: AdminSearchField(
                     controller: _searchController,
-                    hint: 'Search name or email',
+                    hint: 'Search name, email, college, phone or ID',
                     onSearch: _reloadUsers,
                   ),
                 ),
@@ -506,7 +742,11 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               ],
             ),
           ),
-          Align(alignment: Alignment.centerRight, child: UserExport(future)),
+          Align(alignment: Alignment.centerRight, child: UserExport(
+            role: roleLabel,
+            query: _searchController.text,
+            status: _statusFilter == 'all' ? null : _statusFilter,
+          )),
           Expanded(
             child: FutureBuilder<List<AdminManagedUser>>(
               future: future,
@@ -587,108 +827,6 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  // Adds a pending college account as another officer of an approved college.
-  Future<void> _approveOfficer(AdminManagedUser officer, List<AdminManagedUser> all) async {
-    final primary = await showDialog<AdminManagedUser>(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: Text('Approve ${officer.email} as an officer at'),
-        children: [
-          for (final p in all.where((u) => u.collegeApprovalStatus == 'approved' && u.id != officer.id))
-            SimpleDialogOption(onPressed: () => Navigator.pop(ctx, p), child: Text('${p.collegeName} · ${p.email}')),
-          SimpleDialogOption(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-        ],
-      ),
-    );
-    if (primary == null || !mounted) return;
-    try {
-      await ref.read(dioClientProvider).raw.put(
-          '/api/admin/colleges/${Uri.encodeComponent(primary.id)}/officers',
-          data: {'officer': officer.id});
-      if (mounted) {
-        _showMessage('Officer approved for ${primary.collegeName}.');
-        _refreshAll();
-      }
-    } catch (error) {
-      if (mounted) _showMessage(adminApiError(error), isError: true);
-    }
-  }
-
-  void _showCollegeStudents(AdminManagedUser college) {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(college.collegeName),
-        content: SizedBox(
-          width: 520,
-          child: SingleChildScrollView(
-            child: PortalPanel('admin/colleges/${college.id}/students',
-                college: college.id),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _collegeContent() {
-    return _page(
-      FutureBuilder<List<AdminManagedUser>>(
-        future: _collegesFuture,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return _ErrorPanel(
-              message: adminApiError(snapshot.error!),
-              onRetry: _refreshAll,
-            );
-          }
-          if (!snapshot.hasData) return const _LoadingPanel();
-          final colleges = snapshot.requireData
-              .where((college) => matchesSearch(_searchController, [
-                    college.collegeName,
-                    college.email,
-                    college.fullName,
-                    college.collegeApprovalStatus,
-                  ]))
-              .toList();
-
-          return ListView(
-            padding: const EdgeInsets.all(22),
-            children: [
-              _localSearch('Search college, contact person, email or status'),
-              const SizedBox(height: 14),
-              if(colleges.isEmpty)const Text('No matching registrations.'),
-              ...colleges.map(
-                (college) => _CollegeCard(
-                  college: college,
-                  onSetApproval: _setCollegeApproval,
-                  extraAction: switch (college.collegeApprovalStatus) {
-                    'pending' => TextButton(
-                        onPressed: () =>
-                            _approveOfficer(college, snapshot.requireData),
-                        child:
-                            const Text('Approve as additional placement officer'),
-                      ),
-                    'approved' => TextButton(
-                        onPressed: () => _showCollegeStudents(college),
-                        child: const Text('View students'),
-                      ),
-                    _ => null,
-                  },
-                ),
-              ),
-            ],
-          );
-        },
       ),
     );
   }
@@ -809,33 +947,6 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 'Wix listing visibility is managed in Wix. Recruitment availability is managed under Role mappings.',
           ),
           const SizedBox(height: 24),
-          const _SectionHeading(title: 'Administrator activity log'),
-          const SizedBox(height: 8),
-          _localSearch('Search the activity log'),
-          const SizedBox(height: 8),
-          FutureBuilder<List<AdminActivity>>(
-            future: _activityFuture,
-            builder: (context, snapshot) {
-              if (snapshot.hasError) {
-                return _ErrorPanel(
-                  message: adminApiError(snapshot.error!),
-                  onRetry: _refreshAll,
-                );
-              }
-              if (!snapshot.hasData) return const _LoadingPanel();
-              if (snapshot.requireData.isEmpty) {
-                return const _EmptyPanel(
-                  message: 'No administrator actions have been recorded.',
-                );
-              }
-              final shown = snapshot.requireData.where(_activityMatches);
-              if (shown.isEmpty) {
-                return const _EmptyPanel(message: 'No matching activity.');
-              }
-              return Column(children: shown.map(_ActivityTile.new).toList());
-            },
-          ),
-          const SizedBox(height: 24),
           OutlinedButton.icon(
             onPressed: _signOut,
             icon: const Icon(Icons.logout_rounded),
@@ -845,6 +956,37 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       ),
     );
   }
+
+  Widget _activityContent() => _page(
+        FutureBuilder<List<AdminActivity>>(
+          future: _activityFuture,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return _ErrorPanel(
+                message: adminApiError(snapshot.error!),
+                onRetry: _refreshAll,
+              );
+            }
+            if (!snapshot.hasData) return const _LoadingPanel();
+            final shown =
+                snapshot.requireData.where(_activityMatches).toList();
+            return ListView(
+              padding: const EdgeInsets.all(22),
+              children: [
+                _localSearch('Search person, college, action or date'),
+                const SizedBox(height: 12),
+                if (shown.isEmpty)
+                  _EmptyPanel(
+                    message: snapshot.requireData.isEmpty
+                        ? 'Nothing has been recorded yet.'
+                        : 'No matching activity.',
+                  ),
+                ...shown.map(_ActivityTile.new),
+              ],
+            );
+          },
+        ),
+      );
 
   Widget _page(Widget child) {
     return Container(
@@ -860,9 +1002,14 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
 }
 
 class _AdminSidebar extends StatelessWidget {
-  const _AdminSidebar({required this.selected, required this.onSelect});
+  const _AdminSidebar({
+    required this.selected,
+    required this.badge,
+    required this.onSelect,
+  });
 
   final _AdminSection selected;
+  final int Function(_AdminSection) badge;
   final ValueChanged<_AdminSection> onSelect;
 
   @override
@@ -923,6 +1070,9 @@ class _AdminSidebar extends StatelessWidget {
                           ),
                           leading: Icon(section.icon),
                           title: Text(section.label),
+                          trailing: badge(section) == 0
+                              ? null
+                              : _CountBadge(badge(section)),
                           onTap: () => onSelect(section),
                         ),
                       );
@@ -1033,8 +1183,44 @@ class _MetricGrid extends StatelessWidget {
   }
 }
 
+class _CountBadge extends StatelessWidget {
+  const _CountBadge(this.count);
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: '$count waiting',
+        excludeSemantics: true,
+        child: Container(
+          constraints: const BoxConstraints(minWidth: 24),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: VoltareColors.maroon,
+            borderRadius: BorderRadius.circular(99),
+          ),
+          child: Text(
+            count > 99 ? '99+' : '$count',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      );
+}
+
 class _MetricCard extends StatelessWidget {
-  const _MetricCard({required this.label, this.value, this.valueLabel});
+  const _MetricCard({
+    required this.label,
+    this.value,
+    this.valueLabel,
+    this.onTap,
+  });
+
+  final VoidCallback? onTap;
 
   final String label;
   final int? value;
@@ -1043,7 +1229,10 @@ class _MetricCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
-      child: Padding(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1068,7 +1257,7 @@ class _MetricCard extends StatelessWidget {
             ),
           ],
         ),
-      ),
+      )),
     );
   }
 }
@@ -1155,83 +1344,6 @@ class _AccountActions extends StatelessWidget {
   }
 }
 
-class _CollegeCard extends StatelessWidget {
-  const _CollegeCard({
-    required this.college,
-    required this.onSetApproval,
-    this.extraAction,
-  });
-
-  final AdminManagedUser college;
-  final Future<void> Function(AdminManagedUser, String) onSetApproval;
-  final Widget? extraAction;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    college.collegeName.isEmpty
-                        ? 'College name unavailable'
-                        : college.collegeName,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                _StatusBadge(status: college.collegeApprovalStatus),
-              ],
-            ),
-            const SizedBox(height: 5),
-            Text(
-              [
-                college.fullName,
-                college.designation,
-              ].where((part) => part.isNotEmpty).join(' · '),
-            ),
-            Text(college.email),
-            if (college.phone.isNotEmpty) Text(college.phone),
-            if (college.address.isNotEmpty) Text(college.address),
-            const SizedBox(height: 4),
-            Text(
-              'Registered ${_dateLabel(college.createdAt)}',
-              style: const TextStyle(color: VoltareColors.inkSecondary),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              children: [
-                OutlinedButton(
-                  onPressed: college.collegeApprovalStatus == 'approved'
-                      ? null
-                      : () => onSetApproval(college, 'approved'),
-                  child: const Text('Approve'),
-                ),
-                TextButton(
-                  onPressed: college.collegeApprovalStatus == 'rejected'
-                      ? null
-                      : () => onSetApproval(college, 'rejected'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: const Color(0xFFB3261E),
-                  ),
-                  child: const Text('Reject'),
-                ),
-                if (extraAction != null) extraAction!,
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _RegistrationTile extends StatelessWidget {
   const _RegistrationTile({required this.user});
 
@@ -1250,6 +1362,7 @@ class _RegistrationTile extends StatelessWidget {
   }
 }
 
+/// One log entry in words: who did what, to whom, and why.
 class _ActivityTile extends StatelessWidget {
   const _ActivityTile(this.activity);
 
@@ -1257,14 +1370,27 @@ class _ActivityTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final target = activity.targetName;
+    final change = [activity.previousStatus, activity.newStatus]
+        .where((status) => status.isNotEmpty)
+        .map(readableStatus)
+        .join(' → ');
+    final failed = activity.result.isNotEmpty && activity.result != 'success';
     return Card(
       child: ListTile(
-        leading: const Icon(Icons.history_rounded),
-        title: Text(_actionLabel(activity.action)),
-        subtitle: Text(
-          '${activity.targetRecordId} · ${activity.result} · by ${activity.adminUserId}',
+        leading: Icon(
+          failed ? Icons.error_outline_rounded : Icons.history_rounded,
         ),
-        trailing: Text(_dateLabel(activity.createdAt)),
+        title: Text(target.isEmpty
+            ? activity.actionLabel
+            : '${activity.actionLabel}: $target'),
+        subtitle: Text([
+          'By ${activity.actorName.isEmpty ? 'an account that no longer exists' : activity.actorName}',
+          if (change.isNotEmpty) change,
+          if (activity.reason.isNotEmpty) activity.reason,
+          if (failed) readableStatus(activity.result),
+        ].join('\n')),
+        trailing: Text(_timeLabel(activity.createdAt), textAlign: TextAlign.right),
       ),
     );
   }
@@ -1446,10 +1572,9 @@ String _dateLabel(String value) {
   return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
 }
 
-String _actionLabel(String action) {
-  return action
-      .split('_')
-      .where((part) => part.isNotEmpty)
-      .map((part) => '${part[0].toUpperCase()}${part.substring(1)}')
-      .join(' ');
+String _timeLabel(String value) {
+  final date = DateTime.tryParse(value)?.toLocal();
+  if (date == null) return '';
+  String two(int part) => part.toString().padLeft(2, '0');
+  return '${formatShortDate(value)}\n${two(date.hour)}:${two(date.minute)}';
 }

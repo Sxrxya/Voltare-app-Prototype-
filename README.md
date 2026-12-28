@@ -76,10 +76,11 @@ the next refresh but do not send one.
 
 ## College approval
 
-Register → verify email → **Review pending** → approved or rejected by an
-administrator under **College Approvals**. Rejection needs a reason; the college
-sees it and can correct its details and resubmit. The status is saved on the
-college's Firestore profile and checked on every college data request.
+Register with any email → **Awaiting email verification** → verify → **Review
+pending** → decision by the Super Admin under **College Approvals**: approve, ask
+for information, reject or suspend. The college sees the reason and can answer or
+resubmit. Nothing is approved because of an email domain. The backend checks the
+status on every request. See [the admin guide](flutter_app/docs/admin-dashboard.md).
 
 ## Run it locally
 
@@ -131,8 +132,10 @@ firebase deploy --only hosting --project voltare-app              # admin websit
 - **Pushing to `main` redeploys the live backend on Render.** Deploy the website
   after it, so new pages find their API.
 - Phones get app changes only from a new APK.
+- Android release builds refuse demo mode, a missing `https` API address and a
+  missing `google-services.json`.
 - Without a signing key the release APK is debug-signed: fine for testing, not
-  for the Play Store.
+  for the Play Store. The Play Store bundle (AAB) does not build without the key.
 - The APK attached to GitHub Actions runs is a **demo** build.
 
 See [RELEASE.md](RELEASE.md) for the full checklist.
@@ -150,5 +153,6 @@ See [RELEASE.md](RELEASE.md) for the full checklist.
 
 - [App details](flutter_app/README.md)
 - [Admin portal and Firebase setup](flutter_app/docs/admin-dashboard.md)
+- [Account deletion and data handling](flutter_app/docs/account-deletion.md)
 - [Push notifications](flutter_app/docs/fcm-integration.md)
 - [Teable field mapping](backend/docs/recruitment-mapping.md)

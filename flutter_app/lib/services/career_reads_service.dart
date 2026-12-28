@@ -3,10 +3,12 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html;
 import 'package:intl/intl.dart';
 import '../models/career_article.dart';
+import '../models/voltare_models.dart' show AppSessionException;
 import 'dio_client.dart';
 
-/// Loads Career Reads. The backend decides which articles are listed; the
-/// public Substack feed it links to supplies the cover, date and full text.
+/// Loads Career Reads. The backend lists the articles: every Substack post,
+/// with its cover, date and author, and what was published from the app before.
+/// The public feed only adds the full text for reading inside the app.
 class CareerReadsService {
   CareerReadsService(this._client, {Dio? feedClient})
       // A separate client, so Voltare credentials never reach Substack.
@@ -24,13 +26,21 @@ class CareerReadsService {
   final VoltareDioClient _client;
   final Dio _feed;
 
-  Future<List<CareerArticle>> load() async {
+  /// [refresh] asks the backend to look for new posts now. It still checks
+  /// Substack at most once a minute.
+  Future<List<CareerArticle>> load({bool refresh = false}) async {
     final feed = _loadFeed();
     final response = await _client.raw.get<Map>(
       '/api/blogs',
+      queryParameters: refresh ? const {'refresh': 'true'} : null,
       options: VoltareDioClient.inlineErrors(),
     );
     final items = response.data?['items'] as List? ?? const [];
+    final substack = response.data?['substack'];
+    if (items.isEmpty && substack is Map && substack['available'] == false) {
+      // "No articles yet" would be wrong: they could not be read.
+      throw AppSessionException('Substack is unavailable.');
+    }
     return mergeCareerArticles(items, await feed);
   }
 
@@ -65,10 +75,12 @@ List<CareerArticle> mergeCareerArticles(
             : Uri.parse(url).pathSegments.last,
         title: title,
         summary: _clean(text),
-        author: byline ?? match?.author,
+        author: _text(item['author']) ?? byline ?? match?.author,
         url: url,
-        coverUrl: match?.coverUrl,
-        publishedAt: match?.publishedAt,
+        // The feed also lists a smaller copy of the same picture.
+        coverUrl: match?.coverUrl ?? _httpsUrl(_text(item['coverUrl'])),
+        publishedAt: DateTime.tryParse(_text(item['publishedAt']) ?? '') ??
+            match?.publishedAt,
         blocks: match != null && match.blocks.isNotEmpty
             ? match.blocks
             : _plainTextBlocks(text),
@@ -77,6 +89,9 @@ List<CareerArticle> mergeCareerArticles(
   }
   return articles;
 }
+
+String? _text(Object? value) =>
+    value is String && value.trim().isNotEmpty ? value.trim() : null;
 
 /// Parses the feed into articles keyed by their public URL.
 Map<String, CareerArticle> parseCareerFeed(String xml) {

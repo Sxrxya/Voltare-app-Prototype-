@@ -37,10 +37,15 @@ String authErrorMessage(Object error) {
       return 'Check your profile details and try again.';
     case 'ACCOUNT_SUSPENDED':
       return 'Your account is suspended. Please contact Voltare support.';
-    case 'COLLEGE_DOMAIN_NOT_ALLOWLISTED':
-      return 'This college domain needs approval. Please contact Voltare.';
-    case 'PERSONAL_EMAIL_NOT_ALLOWED':
-      return 'Use your official college email address.';
+    case 'COLLEGE_GOOGLE_DISABLED':
+    case 'EMAIL_UNVERIFIED':
+    case 'INVALID_COLLEGE_EMAIL':
+    case 'COLLEGE_FIELD_LOCKED':
+    case 'ACCOUNT_TYPE_UNCHANGED':
+    case 'ADMIN_DELETE_FORBIDDEN':
+    case 'REAUTH_REQUIRED':
+      final message = (data as Map)['message'];
+      if (message is String && message.isNotEmpty) return safeAuthText(message);
     case 'MFA_REQUIRED':
       return 'Enter the code from your authenticator app.';
   }

@@ -8,6 +8,7 @@ const {createRecords,queryRecords,getRecord} = require('../services/teable/teabl
 const {behavior,profile,scorecard,reviewDate,releaseFor} = require('../services/scorecard');
 const {workflowError,guardedCreate,documentKey} = require('../services/operationGuard');
 const {publishNotification} = require('../services/recruitmentNotifications');
+const {writeActivity} = require('../services/adminStore');
 const {config} = require('../config/env');
 const admin = [requireFirebaseAuth,requireAdmin,requireBrowserOrigin];
 const db = () => getFirebaseAdmin().firestore();
@@ -22,6 +23,8 @@ const input = z.object({
   feedback:z.object({remarks:notes,strengths:notes,improvements:notes}),
   requestedAt:z.string().datetime()
 }).strict();
+const log = (req,action,id,row) => writeActivity(getFirebaseAdmin(),{adminUserId:req.user.uid,actorName:req.user.fullName||req.user.email,
+  action,targetId:id,targetName:row?.name||row?.email||row?.candidateId||'',previousStatus:row?.status,result:'success'});
 const run = fn => async (req,res,next) => {
   try {
     res.set('Cache-Control','private, no-store');
@@ -161,11 +164,13 @@ const statusText={Approved:'Your VCI assessment request was approved.',
 router.patch('/admin/reviews/:uid',...admin,run(async req=>{
   const id=uid.parse(req.params.uid);
   const {status,requestedAt}=z.object({status:z.enum(['Approved','Scheduled','Rejected']),requestedAt:z.string().datetime()}).parse(req.body);
-  await db().runTransaction(async tx=>{
+  const row=await db().runTransaction(async tx=>{
     const row=await currentRequest(tx,id,requestedAt);
     if (row.status==='Publishing') throw stale();
     tx.set(requests().doc(id),{...row,status,reviewer:req.user.uid});
+    return row;
   });
+  await log(req,'vci_request_'+status.toLowerCase(),id,row);
   await publishNotification({uid:id,eventId:requestedAt+status,title:'VCI assessment',body:statusText[status],type:'VCI_STATUS'});
   return {status};
 }));
@@ -249,6 +254,7 @@ router.post('/admin/reviews/:uid/complete',...admin,run(async req=>{
   // Deduplicated by report ID, so a retried release still notifies exactly once.
   await publishNotification({uid:id,eventId:saved.id,title:'VCI report available',body:'Your new assessment is ready.',type:'VCI_AVAILABLE'});
   await request.update({status:'Completed',reportId:saved.id,completedAt:now});
+  await log(req,'vci_released',id,(await request.get()).data());
   return {completed:true};
 }));
 module.exports=router;

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 
 import '../models/admin_models.dart';
@@ -45,6 +47,7 @@ class AdminService {
   Future<List<AdminActivity>> loadActivity() async {
     final response = await _dioClient.raw.get<Map<String, dynamic>>(
       '/api/admin/activity',
+      queryParameters: const {'limit': 200},
     );
     return (response.data?['items'] as List<dynamic>? ?? [])
         .whereType<Map<String, dynamic>>()
@@ -74,6 +77,96 @@ class AdminService {
     await _dioClient.raw.patch<Map<String, dynamic>>(
       '/api/admin/colleges/${Uri.encodeComponent(uid)}/approval',
       data: {'status': status,if(reason!=null)'reason':reason},
+    );
+  }
+
+  /// Read every minute, so a failure must not replace the open page.
+  Future<AdminQueue> loadQueue() async {
+    final response = await _dioClient.raw.get<Map<String, dynamic>>(
+      '/api/admin/action-queue',
+      options: VoltareDioClient.inlineErrors(),
+    );
+    return AdminQueue.fromJson(response.data ?? const {});
+  }
+
+  Future<List<Map<String, dynamic>>> loadOfficers(String collegeUid) async {
+    final response = await _dioClient.raw.get<Map<String, dynamic>>(
+      '/api/admin/colleges/${Uri.encodeComponent(collegeUid)}/officers',
+      options: VoltareDioClient.inlineErrors(),
+    );
+    return (response.data?['items'] as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .toList();
+  }
+
+  Future<void> approveOfficer(String collegeUid, String officerUid) async {
+    await _dioClient.raw.put<Map<String, dynamic>>(
+      '/api/admin/colleges/${Uri.encodeComponent(collegeUid)}/officers',
+      data: {'officer': officerUid},
+    );
+  }
+
+  Future<Uint8List> exportUsers({
+    required String role,
+    String query = '',
+    String? status,
+  }) async {
+    final response = await _dioClient.raw.get<List<int>>(
+      '/api/admin/users/export',
+      queryParameters: {
+        'role': role,
+        if (query.trim().isNotEmpty) 'query': query.trim(),
+        if (status != null) 'status': status,
+      },
+      options: VoltareDioClient.inlineErrors()
+        ..responseType = ResponseType.bytes,
+    );
+    return Uint8List.fromList(response.data ?? const []);
+  }
+
+  String _accountType(String uid) =>
+      '/api/admin/users/${Uri.encodeComponent(uid)}/account-type';
+
+  Future<Map<String, dynamic>> previewAccountType(String uid, String to) async {
+    final response = await _dioClient.raw.get<Map<String, dynamic>>(
+      _accountType(uid),
+      queryParameters: {'to': to},
+      options: VoltareDioClient.inlineErrors(),
+    );
+    return response.data ?? const {};
+  }
+
+  Future<void> changeAccountType(
+    String uid, {
+    required String to,
+    required String reason,
+    String? institutionName,
+    bool confirmApplications = false,
+  }) async {
+    await _dioClient.raw.post<Map<String, dynamic>>(
+      _accountType(uid),
+      data: {
+        'to': to,
+        'reason': reason,
+        if (institutionName != null) 'institutionName': institutionName,
+        if (confirmApplications) 'confirmApplications': true,
+      },
+      options: VoltareDioClient.inlineErrors(),
+    );
+  }
+
+  Future<void> dismissAccountTypeRequest(String uid) async {
+    await _dioClient.raw.delete<void>(
+      '/api/admin/account-type-requests/${Uri.encodeComponent(uid)}',
+      options: VoltareDioClient.inlineErrors(),
+    );
+  }
+
+  Future<void> closeDeletion(String uid, String outcome) async {
+    await _dioClient.raw.patch<Map<String, dynamic>>(
+      '/api/admin/account-deletions/${Uri.encodeComponent(uid)}',
+      data: {'outcome': outcome},
+      options: VoltareDioClient.inlineErrors(),
     );
   }
 

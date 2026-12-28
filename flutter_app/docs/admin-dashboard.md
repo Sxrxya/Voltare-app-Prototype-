@@ -51,7 +51,7 @@ browser origin for admin routes. CORS configuration alone is not authorization.
 Build Flutter Web with production mode and the deployed backend URL:
 
 ```powershell
-flutter build web --release --dart-define=DEMO_MODE=false --dart-define=API_BASE_URL=https://YOUR_BACKEND_HOST
+flutter build web --release --dart-define-from-file=render.json
 ```
 
 Set Firebase web options through the project's existing Firebase configuration
@@ -83,18 +83,40 @@ Do not expose backend service credentials in `--dart-define` values.
   `userProfiles` document only. It does not cascade to other databases or
   external services.
 
+## Pages
+
+- **Dashboard** opens with **Needs Your Action**: college requests, wrongly
+  registered accounts, rosters, VCI requests, candidate IDs and deleted accounts
+  that left records. It is checked every minute; a new college request also
+  shows a message. The numbers in the menu are the open items.
+- **College Approvals** has one tab per status. A search looks through all of them.
+- **Career Reads** shows the Substack connection. Articles are written in
+  Substack; there is no posting form. Older posts can be hidden.
+- **Activity Log** lists who did what, to whom and why.
+- **Export accounts** downloads a CSV written by the server, and is logged.
+
 ## College approval
 
-A registered college is `pending` and sees "Review pending"; it appears under
-College Approvals. Only `PATCH /api/admin/colleges/:uid/approval` changes the
-status, on the college's Firestore profile. Rejection needs a reason, which the
-college sees with a form to correct its details and return to `pending`
-(`POST /api/profile/college-resubmit`). College data routes check the saved
-status on every request, so approval or withdrawal applies without a new sign-in.
+| Status | Meaning | College sees |
+|---|---|---|
+| `awaiting_email_verification` | Saved at sign-up | Verify your email |
+| `pending` | Verified, waiting for the administrator | Review pending |
+| `needs_info` | The administrator asked a question | The question, and a form to answer |
+| `approved` | Has access | The portal |
+| `rejected` | Refused, with a reason | The reason, and a form to resubmit |
+| `suspended` | Access stopped, nothing deleted | The reason and a contact |
+
+Any email address can register. The kind of address (personal, academic, other)
+is only a hint: the administrator confirms the institution each time, and nothing
+approves itself. `COLLEGE_ALLOWED_DOMAINS` adds domains to the academic hint.
+The backend checks the saved status on every request.
+
+A second officer registers normally, and the administrator chooses **Approve as
+additional placement officer**. Someone who registered under the wrong type is
+corrected with **This is a college** / **This is a candidate** in the account
+details; profile, Teable record and applications are kept.
 
 ## Current scope
 
-Candidate and recruiter account management and college approvals are backed by
-Firebase Authentication and Firestore. Wix job management remains read-only:
-create, edit, delete, and active-status changes are disabled until the actual
-`Jobswebsite` CMS schema and server-side write requirements are confirmed.
+Everything under `/api/admin` needs the `superAdmin` role and an approved browser
+origin. Recruiters keep the access they had and cannot open these pages.

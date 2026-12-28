@@ -13,7 +13,9 @@ import '../widgets/voltare_ui.dart';
 import 'application_details_dialog.dart';
 
 class RecruitmentAdminPanel extends ConsumerStatefulWidget {
-  const RecruitmentAdminPanel({super.key});
+  const RecruitmentAdminPanel({this.initialSection = 'Applications', super.key});
+
+  final String initialSection;
 
   @override
   ConsumerState<RecruitmentAdminPanel> createState() => _RecruitmentAdminPanelState();
@@ -22,10 +24,11 @@ class RecruitmentAdminPanel extends ConsumerStatefulWidget {
 class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
   Dio get _api => ref.read(dioClientProvider).raw;
   late Future<Map<String, dynamic>> _future;
-  String _section = 'Applications';
+  late String _section = widget.initialSection;
   int _offset = 0;
   bool _working = false;
-  final _uid = TextEditingController();
+  String _uid = '';
+  String _person = '';
   final _search = TextEditingController();
   List<AdminManagedUser>? _people;
   Map<String, dynamic>? _vci;
@@ -38,7 +41,6 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
 
   @override
   void dispose() {
-    _uid.dispose();
     _search.dispose();
     super.dispose();
   }
@@ -248,15 +250,15 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
   Widget _queue(Map<String, dynamic> data) {
     final identity = _section == 'Identity reviews';
     final items = (data['items'] as List? ?? []).whereType<Map<String, dynamic>>()
-        .where((item) => matchesSearch(_search, [for (final key in ['email', 'uid', 'reason', 'details', 'college', 'status']) item[key]]))
+        .where((item) => matchesSearch(_search, [for (final key in ['name', 'email', 'candidateId', 'reason', 'details', 'college', 'status']) item[key]]))
         .toList();
     if (items.isEmpty) return Text(_search.text.trim().isEmpty ? 'No pending requests.' : 'No matching requests.');
     return Column(children: [
       for (final item in items)
         Card(child: ListTile(
-          title: SelectableText('${item['email'] ?? 'No email'}'),
+          title: SelectableText([item['name'], item['email']].where((part) => '${part ?? ''}'.isNotEmpty).join(' · ')),
           subtitle: SelectableText(identity
-              ? '${item['uid']} · ${item['reason'] ?? 'Correction request'}\n${item['details'] ?? ''}'
+              ? '${readableStatus('${item['reason'] ?? 'CORRECTION_REQUEST'}'.toLowerCase())}\n${item['details'] ?? ''}'
               : '${item['college']} · ${item['status']}'),
           trailing: identity
               ? IconButton(
@@ -264,7 +266,9 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
                   icon: const Icon(Icons.person_search),
                   onPressed: () => setState(() {
                     _open('VCI');
-                    _uid.text = '${item['uid']}';
+                    _uid = '${item['uid']}';
+                    _person = [item['name'], item['email'], item['candidateId']]
+                        .where((part) => '${part ?? ''}'.isNotEmpty).join(' · ');
                     _vci = null;
                   }))
               : Wrap(children: [
@@ -287,10 +291,10 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
   }
 
   Future<void> _readVci() async {
-    final uid = _uid.text.trim();
+    final uid = _uid;
     if (uid.isEmpty) return;
     final response = await _api.get<Map<String, dynamic>>('/api/admin/candidates/${Uri.encodeComponent(uid)}/vci');
-    if (mounted && _uid.text.trim() == uid) setState(() => _vci = response.data);
+    if (mounted && _uid == uid) setState(() => _vci = response.data);
   }
 
   Widget _vciPanel() {
@@ -304,16 +308,21 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
           title: Text(person.fullName.isEmpty ? person.email : person.fullName),
           subtitle: Text([person.email, person.candidateUniqueId].where((part) => part.isNotEmpty).join(' · ')),
           onTap: _working ? null : () => setState(() {
-            _uid.text = person.id;
+            _uid = person.id;
+            _person = [person.fullName, person.email, person.candidateUniqueId]
+                .where((part) => part.isNotEmpty).join(' · ');
             _vci = null;
             _people = null;
           }),
         ),
-      TextField(controller: _uid, enabled: !_working,
-        decoration: const InputDecoration(labelText: 'Candidate Firebase UID'),
-        onChanged: (_) => setState(() => _vci = null)),
-      OutlinedButton(onPressed:_working?null:()async{
-        final id=Uri.encodeComponent(_uid.text.trim());
+      if (_uid.isEmpty)
+        const Padding(padding: EdgeInsets.symmetric(vertical: 12),
+          child: Text('Search above and choose a candidate to see their ID and report.'))
+      else Card(child: ListTile(leading: const Icon(Icons.person), title: Text(_person.isEmpty ? 'Selected candidate' : _person),
+        trailing: IconButton(tooltip: 'Choose someone else', icon: const Icon(Icons.close),
+          onPressed: _working ? null : () => setState(() { _uid = ''; _person = ''; _vci = null; })))),
+      if (_uid.isNotEmpty) OutlinedButton(onPressed:_working?null:()async{
+        final id=Uri.encodeComponent(_uid);
         if(id.isEmpty)return;
         final fields=<String,String>{'cycle':'','specialization':''};
         final approved=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
@@ -328,7 +337,7 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
         },reload:false);
         }
       },child:const Text('Verify or issue candidate ID')),
-      TextButton(onPressed: _working ? null : () => _action(_readVci, reload: false),
+      if (_uid.isNotEmpty) TextButton(onPressed: _working ? null : () => _action(_readVci, reload: false),
         child: const Text('Look up report')),
       if (_vci != null) ...[
         Text(released ? 'Released to candidate' : 'Pending release'),
@@ -340,7 +349,7 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
           for(final note in _vci?['notes']??[])ExpansionTile(title:Text('Internal notes · ${note["role"]}'),children:[
             for(final key in ['remarks','application','feedback'])if(note[key]!=null)SelectableText(note[key].toString())]),
           OutlinedButton(onPressed:_working?null:()async{
-            final uid=Uri.encodeComponent(_uid.text.trim());
+            final uid=Uri.encodeComponent(_uid);
             final values=<String,String>{for(final key in ['remarks','strengths','improvements'])key:_vci?['feedback']?[key]??''};
             final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
               scrollable:true,title:const Text('Feedback visible with released VCI'),
@@ -354,7 +363,7 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
           },child:const Text('Edit candidate feedback')),
         ],
         if(released&&report!=null)TextButton(onPressed:_working?null:()async{
-          final uid=Uri.encodeComponent(_uid.text.trim());
+          final uid=Uri.encodeComponent(_uid);
           final date=await showDatePicker(context:context,firstDate:DateTime(2000),lastDate:DateTime.now());
           if(date!=null&&mounted) {
             await _action(()async{
@@ -364,7 +373,7 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
         },child:const Text('Set missing release date')),
         if (report != null || released)
           OutlinedButton(onPressed: _working ? null : () => _action(() async {
-            await _api.patch('/api/admin/candidates/${Uri.encodeComponent(_uid.text.trim())}/vci',
+            await _api.patch('/api/admin/candidates/${Uri.encodeComponent(_uid)}/vci',
               data: {'released': !released});
             await _readVci();
           }, reload: false), child: Text(released ? 'Withdraw report' : 'Release report')),

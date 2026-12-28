@@ -11,10 +11,23 @@ import 'package:flutter/foundation.dart'
 class AppConfig {
   const AppConfig._();
 
+  /// Demo by default while developing. A release build is always live unless it
+  /// asks for demo mode by name, so a forgotten flag cannot ship demo accounts.
   static const bool demoMode = bool.fromEnvironment(
     'DEMO_MODE',
-    defaultValue: true,
+    defaultValue: !bool.fromEnvironment('dart.vm.product'),
   );
+
+  /// Where "Contact Administrator" sends people.
+  static const String supportEmail = String.fromEnvironment(
+    'SUPPORT_EMAIL',
+    defaultValue: 'connect@voltare.in',
+  );
+
+  // Not published yet: links appear in the app once these are provided.
+  static const String privacyPolicyUrl =
+      String.fromEnvironment('PRIVACY_POLICY_URL');
+  static const String termsUrl = String.fromEnvironment('TERMS_URL');
 
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
@@ -29,11 +42,6 @@ class AppConfig {
   static const String filloutAllowedDomainsRaw = String.fromEnvironment(
     'FILLOUT_ALLOWED_DOMAINS',
     defaultValue: 'forms.fillout.com,voltare.in,www.voltare.in',
-  );
-
-  static const String collegeAllowedDomainsRaw = String.fromEnvironment(
-    'COLLEGE_ALLOWED_DOMAINS',
-    defaultValue: '',
   );
 
   static const String firebaseApiKey = String.fromEnvironment(
@@ -90,12 +98,6 @@ class AppConfig {
       firebaseWebVapidKey.trim().isNotEmpty;
 
   static List<String> get allowedApplyDomains => filloutAllowedDomainsRaw
-      .split(',')
-      .map((e) => e.trim().toLowerCase())
-      .where((e) => e.isNotEmpty)
-      .toList();
-
-  static List<String> get collegeAllowedDomains => collegeAllowedDomainsRaw
       .split(',')
       .map((e) => e.trim().toLowerCase())
       .where((e) => e.isNotEmpty)

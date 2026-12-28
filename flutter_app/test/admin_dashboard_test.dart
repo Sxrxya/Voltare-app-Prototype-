@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,7 +25,15 @@ Map<String, Object?> _account(int i, String role) => {
       'id': '$role$i', 'email': 'person.with.a.long.address$i@example.com', 'fullName': 'Person Number $i', 'role': role,
       'status': i.isEven ? 'active' : 'inactive', 'providers': ['password', 'google.com'], 'createdAt': '2026-12-20T00:00:00Z',
       'collegeName': 'College $i', 'collegeApprovalStatus': i == 1 ? 'rejected' : 'pending',
+      'emailVerified': true, 'emailType': i == 0 ? 'personal' : 'academic', 'submittedAt': '2026-12-2${i % 10}T00:00:00Z',
     };
+
+Map<String, Object?> _queue({List<String> colleges = const ['College 0', 'College 2']}) => {'groups': {
+      'colleges': {'count': colleges.length, 'items': [for (final name in colleges) {'id': name, 'title': name, 'subtitle': 'Contact', 'at': '2026-12-20T00:00:00Z'}]},
+      'accountTypes': {'count': 1, 'items': [{'id': 'wrong', 'title': 'Lake College', 'subtitle': 'lake@example.com · registered as a candidate', 'at': '2026-12-20T00:00:00Z'}]},
+      'roster': {'count': 0, 'items': []},
+      'vci': {'count': 5, 'items': [for (var i = 0; i < 5; i++) {'id': 'v$i', 'title': 'Request $i', 'subtitle': 'First assessment · Pending'}]},
+    }};
 
 FakeReply _reply(dynamic r) {
   final query = '${r.queryParameters['query'] ?? ''}'.toLowerCase();
@@ -34,10 +43,11 @@ FakeReply _reply(dynamic r) {
     '/api/admin/colleges' => {'items': [for (var i = 0; i < 3; i++) _account(i, 'college')]},
     '/api/admin/overview' => {'counts': <String, Object?>{}, 'recentRegistrations': [_account(1, 'candidate'), _account(2, 'college')], 'recentActivity': []},
     '/api/admin/activity' => {'items': [
-        {'id': '1', 'action': 'college_approved', 'targetRecordId': 'c1', 'result': 'success', 'adminUserId': 'x', 'createdAt': '2026-12-20T00:00:00Z'},
-        {'id': '2', 'action': 'role_closed', 'targetRecordId': 'r1', 'result': 'success', 'adminUserId': 'x', 'createdAt': '2026-12-20T00:00:00Z'}]},
+        {'id': '1', 'action': 'college_approved', 'targetRecordId': 'c1-raw-id', 'targetName': 'Hill College', 'actorName': 'Priya', 'previousStatus': 'pending', 'newStatus': 'approved', 'result': 'success', 'adminUserId': 'admin-raw-id', 'createdAt': '2026-12-20T00:00:00Z'},
+        {'id': '2', 'action': 'role_closed', 'targetRecordId': 'r1', 'targetName': 'QA Engineer', 'actorName': 'Priya', 'result': 'success', 'adminUserId': 'x', 'createdAt': '2026-12-20T00:00:00Z'}]},
+    '/api/admin/action-queue' => _queue(),
     '/api/jobs' => {'items': [for (final t in ['Data Analyst', 'Sales Lead']) {'wixRecordId': t, 'jobId': 'ID-$t', 'jobTitle': t, 'companyName': 'Acme'}]},
-    '/api/blogs' => {'items': [for (final t in ['Interview tips', 'Resume help']) {'id': t, 'title': t, 'body': 'Text'}]},
+    '/api/blogs' => {'items': [for (final t in ['Interview tips', 'Resume help']) {'id': t, 'title': t, 'body': 'Text'}], 'substack': {'available': true}},
     '/api/admin/reviews' => {'items': [for (final n in ['Asha', 'Ravi']) {'uid': n, 'name': n, 'email': '$n@example.com', 'type': 'Initial', 'status': 'Requested'}]},
     _ => {'items': []},
   });
@@ -53,12 +63,12 @@ void main() {
         .load();
   });
 
-  Future<FakeApi> open(WidgetTester tester, Size size) async {
+  Future<FakeApi> open(WidgetTester tester, Size size, {FakeReply? Function(RequestOptions)? answer}) async {
     tester.view
       ..physicalSize = size
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final api = FakeApi(_reply);
+    final api = FakeApi((r) => answer?.call(r) ?? _reply(r));
     await tester.pumpWidget(ProviderScope(
       overrides: [dioClientProvider.overrideWithValue(api.client()), authProvider.overrideWith(_Admin.new)],
       child: MaterialApp(theme: VoltareTheme.buildTheme(), home: const AdminDashboardScreen()),
@@ -68,9 +78,10 @@ void main() {
   }
 
   Future<void> go(WidgetTester tester, String section) async {
-    await tester.ensureVisible(find.text(section).first);
+    final entry = find.textContaining(RegExp('^$section( \\(\\d+\\))?\$')).first;
+    await tester.ensureVisible(entry);
     await tester.pumpAndSettle();
-    await tester.tap(find.text(section).first);
+    await tester.tap(entry);
     await tester.pumpAndSettle();
   }
 
@@ -84,7 +95,7 @@ void main() {
   for (final size in const [Size(1920, 950), Size(1366, 600), Size(1024, 560), Size(800, 600), Size(360, 740)]) {
     testWidgets('no admin page overlaps or runs off the screen at $size', (tester) async {
       await open(tester, size);
-      for (final section in ['Candidates', 'Recruiters', 'College Approvals', 'Manage Jobs', 'Blogs', 'VCI reviews', 'Recruitment', 'Admin Settings', 'Dashboard']) {
+      for (final section in ['Candidates', 'Recruiters', 'College Approvals', 'Manage Jobs', 'Career Reads', 'VCI reviews', 'Recruitment', 'Activity Log', 'Admin Settings', 'Dashboard']) {
         await go(tester, section);
         expect(tester.takeException(), isNull, reason: section);
       }
@@ -133,9 +144,8 @@ void main() {
     await search(tester, 'number 39');
 
     for (final (section, query, shown, hidden) in [
-      ('College Approvals', 'rejected', 'College 1', 'College 2'),
       ('Manage Jobs', 'sales', 'Sales Lead', 'Data Analyst'),
-      ('Admin Settings', 'role closed', 'Role Closed', 'College Approved'),
+      ('Activity Log', 'role closed', 'Role closed: QA Engineer', 'College approved: Hill College'),
     ]) {
       await go(tester, section);
       expect(find.text(shown), findsOneWidget, reason: '$section starts unfiltered');
@@ -145,7 +155,7 @@ void main() {
       expect(find.text(hidden), findsNothing, reason: section);
     }
 
-    for (final (section, query, shown, hidden) in [('Blogs', 'resume', 'Resume help', 'Interview tips'), ('VCI reviews', 'ravi', 'Ravi', 'Asha')]) {
+    for (final (section, query, shown, hidden) in [('Career Reads', 'resume', 'Resume help', 'Interview tips'), ('VCI reviews', 'ravi', 'Ravi', 'Asha')]) {
       await go(tester, section);
       final box = find.byWidgetPredicate((w) => w is TextField && '${w.decoration?.hintText}'.startsWith('Search'));
       await tester.enterText(box, query);
@@ -154,6 +164,98 @@ void main() {
       expect(find.text(shown), findsOneWidget, reason: section);
       expect(find.text(hidden), findsNothing, reason: section);
     }
+    expect(find.text('Publish'), findsNothing);
+
+    // Colleges open on what needs review; a search looks through every status.
+    await go(tester, 'College Approvals');
+    expect(find.text('College 1'), findsNothing);
+    await search(tester, 'rejected');
+    expect(find.text('College 1'), findsOneWidget);
+    expect(find.text('College 2'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the dashboard shows what is waiting, and a new request appears without a reload', (tester) async {
+    var colleges = ['College 0'];
+    var offline = false;
+    final api = await open(tester, const Size(1366, 1600), answer: (r) => r.path != '/api/admin/action-queue' ? null
+        : offline ? (503, {'message': 'Down'}) : (200, _queue(colleges: colleges)));
+    expect(find.text('Needs Your Action'), findsOneWidget);
+    expect(find.text('College 0'), findsOneWidget);
+    expect(find.text('and 2 more'), findsOneWidget);
+    expect(find.text('Student rosters to approve'), findsNothing, reason: 'nothing is waiting there');
+    final loads = api.sent('GET', '/api/admin/colleges').length;
+
+    colleges = ['College 0', 'Brand New College'];
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('New college request: Brand New College'), findsOneWidget);
+    expect(find.text('Brand New College'), findsOneWidget);
+    expect(api.sent('GET', '/api/admin/colleges').length, loads + 1);
+
+    offline = true;
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Brand New College'), findsOneWidget, reason: 'the last list stays');
+    expect(find.textContaining('Could not check for new requests'), findsOneWidget);
+  });
+
+  testWidgets('a college is approved only after confirming it was verified, and other decisions need a reason', (tester) async {
+    final api = await open(tester, const Size(1366, 1200));
+    await go(tester, 'College Approvals');
+    final card = find.ancestor(of: find.text('College 0'), matching: find.byType(Card));
+    await tester.tap(find.descendant(of: card, matching: find.text('View details')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Registered with a personal email'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.descendant(of: card, matching: find.text('Approve')));
+    await tester.pumpAndSettle();
+    final approve = find.widgetWithText(FilledButton, 'Approve college');
+    expect(tester.widget<FilledButton>(approve).onPressed, isNull);
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pump();
+    await tester.tap(approve);
+    await tester.pumpAndSettle();
+    expect(api.sent('PATCH', '/api/admin/colleges/college0/approval').single.data, {'status': 'approved'});
+
+    await tester.tap(find.descendant(of: card, matching: find.text('Ask for information')));
+    await tester.pumpAndSettle();
+    final send = find.widgetWithText(FilledButton, 'Send request');
+    expect(tester.widget<FilledButton>(send).onPressed, isNull);
+    await tester.enterText(find.widgetWithText(TextField, 'What do you need?'), 'Send the AICTE letter');
+    await tester.pump();
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+    expect(api.sent('PATCH', '/api/admin/colleges/college0/approval').last.data, {'status': 'needs_info', 'reason': 'Send the AICTE letter'});
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a wrongly registered account is corrected after reading what is kept', (tester) async {
+    final api = await open(tester, const Size(1366, 1600), answer: (r) => r.path == '/api/admin/users/wrong/account-type' && r.method == 'GET'
+        ? (200, {'from': 'candidate', 'to': 'college', 'fullName': 'Ravi', 'email': 'lake@example.com', 'candidateId': 'ID-7', 'applications': 2, 'needsPassword': true}) : null);
+    await tester.tap(find.text('Lake College'));
+    await tester.pumpAndSettle();
+    expect(find.text('ID-7'), findsOneWidget);
+    expect(find.textContaining('colleges need a password'), findsOneWidget);
+    final change = find.widgetWithText(FilledButton, 'Change account');
+    await tester.enterText(find.widgetWithText(TextField, 'Reason (kept in the activity log)'), 'Wrong tab');
+    await tester.pump();
+    expect(tester.widget<FilledButton>(change).onPressed, isNull, reason: 'the applications are not confirmed yet');
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pump();
+    await tester.tap(change);
+    await tester.pumpAndSettle();
+    expect(api.sent('POST', '/api/admin/users/wrong/account-type').single.data,
+        {'to': 'college', 'reason': 'Wrong tab', 'institutionName': 'Lake College', 'confirmApplications': true});
+  });
+
+  testWidgets('the activity log names people and never shows raw account IDs', (tester) async {
+    await open(tester, const Size(1366, 900));
+    await go(tester, 'Activity Log');
+    expect(find.text('College approved: Hill College'), findsOneWidget);
+    expect(find.text('By Priya\nPending → Approved'), findsOneWidget);
+    expect(find.textContaining('raw-id'), findsNothing);
   });
 }

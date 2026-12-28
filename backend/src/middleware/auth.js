@@ -3,6 +3,7 @@ const { config } = require('../config/env');
 const { hasPermission } = require('../services/rbac');
 const { verifySession } = require('../services/sessionService');
 const { recordSecurityEvent } = require('../services/auditService');
+const { collegeStatus } = require('../services/collegeStatus');
 
 let adminInitialized = false;
 const authenticated = new WeakMap();
@@ -99,7 +100,12 @@ const SUSPENDED_READABLE_PATHS = new Set([
   '/auth/session',
   '/auth/logout',
   '/auth/logout-all',
+  // Anyone may leave, whatever the state of their account.
+  '/account/deletion',
 ]);
+// The app reads this when it reopens. A suspended college must be told that it
+// is suspended; an existing profile is returned unchanged.
+const SUSPENDED_COLLEGE_PATHS = new Set(['/profile/bootstrap']);
 
 async function requireFirebaseAuth(req, res, next) {
   if(authenticated.has(req))return next();
@@ -193,7 +199,7 @@ async function requireFirebaseAuth(req, res, next) {
     });
     return res.status(403).json({
       error: 'COLLEGE_GOOGLE_DISABLED',
-      message: 'College accounts must sign in with official institutional email and password.',
+      message: 'College accounts sign in with email and password. Use Forgot Password to set one if you signed up with Google.',
     });
   }
 
@@ -233,13 +239,14 @@ async function requireFirebaseAuth(req, res, next) {
     accountStatus: isSuspended ? 'suspended' : 'active',
     collegeApprovalStatus:
       role === 'college'
-        ? String(profile?.collegeApprovalStatus || 'pending').toLowerCase()
+        ? collegeStatus(profile, decoded.email_verified === true)
         : '',
     institutionId: profile?.institutionId || '',
     authTime: decoded.auth_time || 0,
   };
 
-  if (isSuspended && !SUSPENDED_READABLE_PATHS.has(req.path)) {
+  if (isSuspended && !SUSPENDED_READABLE_PATHS.has(req.path) &&
+      !(role === 'college' && SUSPENDED_COLLEGE_PATHS.has(req.path))) {
     return res.status(403).json({
       error: 'ACCOUNT_SUSPENDED',
       message: 'Access Restricted. Your account has been suspended.',
@@ -339,6 +346,14 @@ function requireBrowserOrigin(req, res, next) {
   return next();
 }
 
+const COLLEGE_BLOCKED = {
+  awaiting_email_verification: ['EMAIL_UNVERIFIED', 'Verify your email address to send your registration for review.'],
+  pending: ['COLLEGE_APPROVAL_PENDING', 'Your college registration is awaiting administrator approval.'],
+  needs_info: ['COLLEGE_INFO_REQUIRED', 'The Voltare administrator needs more information about your registration.'],
+  rejected: ['COLLEGE_REJECTED', 'Your college registration was rejected. Contact the Voltare administrator.'],
+  suspended: ['COLLEGE_SUSPENDED', 'Your college access has been suspended. Contact the Voltare administrator.'],
+};
+
 async function requireApprovedCollege(req, res, next) {
   if (!req.user?.uid) {
     return res.status(401).json({
@@ -360,28 +375,10 @@ async function requireApprovedCollege(req, res, next) {
         message: 'Approved college role required.',
       });
     }
-    if (!req.user.emailVerified) {
-      return res.status(403).json({
-        error: 'EMAIL_UNVERIFIED',
-        message: 'Please verify your institutional email address.',
-      });
-    }
-    const status = String(profile.collegeApprovalStatus || 'pending').toLowerCase();
-    if (status !== 'approved') {
-      return res.status(403).json({
-        error:
-          status === 'rejected'
-            ? 'COLLEGE_REJECTED'
-            : status === 'suspended'
-              ? 'COLLEGE_SUSPENDED'
-              : 'COLLEGE_APPROVAL_PENDING',
-        message:
-          status === 'rejected'
-            ? 'Your college registration was rejected. Contact the Voltare administrator.'
-            : status === 'suspended'
-              ? 'Your college access has been suspended. Contact the Voltare administrator.'
-              : 'Your college registration is awaiting administrator approval.',
-      });
+    const status = collegeStatus(profile, req.user.emailVerified);
+    if (status !== 'approved' || !req.user.emailVerified || !profile.institutionId) {
+      const [error, message] = COLLEGE_BLOCKED[status] || COLLEGE_BLOCKED.pending;
+      return res.status(403).json({ error, message });
     }
     req.user.role = 'college';
     req.user.collegeApprovalStatus = 'approved';

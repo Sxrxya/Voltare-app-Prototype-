@@ -11,27 +11,23 @@ function tokenDocId(token) {
   return crypto.createHash('sha256').update(String(token)).digest('hex');
 }
 
+// Never includes the reason: a notification can show on a locked phone.
+const COLLEGE_MESSAGES = {
+  approved: ['COLLEGE_APPROVED', 'College Registration Approved',
+    'Your college registration has been approved. You can now access the Voltare College dashboard.'],
+  rejected: ['COLLEGE_REJECTED', 'College Registration Rejected',
+    'Your college registration was not approved. Open Voltare to see why and send corrected details.'],
+  suspended: ['COLLEGE_SUSPENDED', 'College Access Suspended',
+    'Your college access has been suspended. Open Voltare for details and to contact the administrator.'],
+  needs_info: ['COLLEGE_INFO_REQUESTED', 'More Information Needed',
+    'The Voltare administrator needs more information about your college registration. Open Voltare to respond.'],
+  pending: ['COLLEGE_PENDING', 'College Registration Under Review',
+    'Your college registration has been returned to review.'],
+};
+
 function buildCollegeApprovalNotification(status) {
-  if (status === 'approved') {
-    return {
-      title: 'College Registration Approved',
-      body: 'Your college registration has been approved. You can now access the Voltare College dashboard.',
-      data: {
-        type: 'COLLEGE_APPROVED',
-        route: '/college',
-        audience: 'college',
-      },
-    };
-  }
-  return {
-    title: 'College Registration Rejected',
-    body: 'Your college registration was rejected. Contact the Voltare administrator for next steps.',
-    data: {
-      type: 'COLLEGE_REJECTED',
-      route: '/college',
-      audience: 'college',
-    },
-  };
+  const [type, title, body] = COLLEGE_MESSAGES[status] || COLLEGE_MESSAGES.pending;
+  return { title, body, data: { type, route: '/college', audience: 'college' } };
 }
 
 async function registerDeviceToken(firebaseAdmin, { uid, role, token, platform }) {
@@ -57,64 +53,32 @@ async function removeDeviceToken(firebaseAdmin, { uid, token }) {
   return true;
 }
 
-async function sendCollegeApprovalNotification(
-  firebaseAdmin,
-  { uid, status, eventId }
-) {
-  const db = firebaseAdmin.firestore();
-  const snapshot = await db
-    .collection(DEVICE_TOKENS_COLLECTION)
-    .where('uid', '==', uid)
-    .where('role', '==', 'college')
-    .get();
-
-  const docs = snapshot.docs || [];
-  const tokens = docs
-    .map((doc) => doc.data()?.token)
-    .filter((token) => typeof token === 'string' && token.length > 0);
-
-  if (tokens.length === 0) {
-    return { sentCount: 0, failureCount: 0, skipped: true, reason: 'no_tokens' };
+/** Sends one push to every device the account is signed in on. */
+async function sendPush(firebaseAdmin, { uid, title, body, data }) {
+  const snapshot = await firebaseAdmin.firestore()
+    .collection(DEVICE_TOKENS_COLLECTION).where('uid', '==', uid).get();
+  const refs = new Map();
+  for (const doc of snapshot.docs) {
+    const { token } = doc.data();
+    if (typeof token === 'string' && token) refs.set(token, doc.ref);
   }
-
-  const payload = buildCollegeApprovalNotification(status);
-  const data = {
-    ...payload.data,
-    ...(eventId ? { eventId: String(eventId) } : {}),
-  };
-
-  const response = await firebaseAdmin.messaging().sendEachForMulticast({
-    tokens,
-    notification: {
-      title: payload.title,
-      body: payload.body,
-    },
-    data,
-    android: {
-      priority: 'high',
-      notification: {
-        channelId: 'voltare_notifications',
-        icon: 'ic_stat_voltare',
-      },
-    },
-  });
-
-  const staleDeletes = [];
-  (response.responses || []).forEach((item, index) => {
-    if (!item.success && INVALID_TOKEN_CODES.has(item.error?.code)) {
-      staleDeletes.push(docs[index].ref.delete());
-    }
-  });
-  if (staleDeletes.length > 0) {
-    await Promise.allSettled(staleDeletes);
+  const tokens = [...refs.keys()];
+  let sent = 0;
+  let failed = 0;
+  for (let offset = 0; offset < tokens.length; offset += 500) {
+    const batch = tokens.slice(offset, offset + 500);
+    const result = await firebaseAdmin.messaging().sendEachForMulticast({
+      tokens: batch,
+      notification: { title, body },
+      data,
+      android: { priority: 'high', notification: { channelId: 'voltare_notifications', icon: 'ic_stat_voltare' } },
+    });
+    sent += result.successCount || 0;
+    failed += result.failureCount || 0;
+    await Promise.allSettled((result.responses || []).map((item, index) =>
+      !item.success && INVALID_TOKEN_CODES.has(item.error?.code) ? refs.get(batch[index]).delete() : null));
   }
-
-  return {
-    sentCount: response.successCount || 0,
-    failureCount: response.failureCount || 0,
-    skipped: false,
-    reason: null,
-  };
+  return { sent, failed };
 }
 
 module.exports = {
@@ -123,5 +87,5 @@ module.exports = {
   buildCollegeApprovalNotification,
   registerDeviceToken,
   removeDeviceToken,
-  sendCollegeApprovalNotification,
+  sendPush,
 };

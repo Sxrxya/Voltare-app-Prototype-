@@ -168,7 +168,7 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
       throw AppSessionException('Firebase sign-in returned no user.');
     }
 
-    return _candidateSession(fbUser);
+    return _openAccount(fbUser);
   }
 
   @override
@@ -287,7 +287,7 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
         'Firebase Google sign-in returned no user.',
       );
     }
-    return _candidateSession(fbUser);
+    return _openAccount(fbUser);
   }
 
   @override
@@ -329,22 +329,6 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     );
   }
 
-  @override
-  Future<AuthSessionResult> registerCollege({
-    required String representativeName,
-    required String email,
-    required String password,
-    required String phone,
-    required String institutionName,
-    required String designation,
-    required String address,
-  }) async {
-    throw AppSessionException(
-      kCollegeEmailNotVerifiedMessage,
-      code: 'COLLEGE_EMAIL_NOT_VERIFIED',
-    );
-  }
-
   Future<void> _signOutCollegeAttempt() async {
     _dioClient.setToken(null);
     if (fb_core.Firebase.apps.isEmpty) return;
@@ -355,160 +339,150 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     }
   }
 
-  Future<void> _validateCollegeEmailOrThrow(String email) async {
-    _rejectDemoCredentials(email);
-    final localCheck = validateCollegeEmail(email);
-    if (!localCheck.isValid) {
-      throw AppSessionException(
-        localCheck.message ?? kInvalidCollegeEmailMessage,
-        code: localCheck.errorCode ?? 'INVALID_COLLEGE_EMAIL',
-      );
+  /// The saved account behind [fbUser], or null when there is none yet.
+  Future<AuthUser?> _savedUser(fb_auth.User fbUser) async {
+    final idToken = await fbUser.getIdToken() ?? '';
+    if (idToken.isEmpty) {
+      throw AppSessionException('Firebase did not return an ID token.');
     }
-    if (!AppConfig.hasBackendUrl) {
-      throw AppSessionException(
-        'College registration requires the Voltare backend to verify the organisation email domain.',
-        code: 'COLLEGE_BACKEND_REQUIRED',
-      );
-    }
-    try {
-      final response = await _dioClient.raw.post<Map<String, dynamic>>(
-        '/api/college/validate-email',
-        data: {'email': email.trim()},
-      );
-      if (response.data?['allowed'] != true) {
-        throw AppSessionException(
-          kCollegeDomainNotAllowlistedMessage,
-          code: 'COLLEGE_DOMAIN_NOT_ALLOWLISTED',
-        );
-      }
-    } on DioException catch (error) {
-      throw AppSessionException(authErrorMessage(error),code:'COLLEGE_EMAIL_CHECK_FAILED');
-    }
+    _dioClient.setToken(idToken);
+    final response =
+        await _dioClient.raw.get<Map<String, dynamic>>('/api/profile');
+    final json = response.data?['user'] as Map<String, dynamic>?;
+    if (json == null) return null;
+    final user = AuthUser.fromJson(json);
+    // Staff get their role from the server and may have no saved profile.
+    return response.data?['profileExists'] == true ||
+            user.role != UserRole.candidate
+        ? user
+        : null;
   }
 
-  Future<fb_auth.User> _authenticateWithGoogleAccount({
-    bool promptSelectAccount = false,
-  }) async {
-    fb_auth.UserCredential userCredential;
-
-    if (kIsWeb) {
-      final provider = fb_auth.GoogleAuthProvider();
-      if (promptSelectAccount) {
-        provider.setCustomParameters({'prompt': 'select_account'});
+  /// Opens an existing account. A first sign-in is asked what it is for.
+  Future<AuthSessionResult> _openAccount(fb_auth.User fbUser) async {
+    if (AppConfig.hasBackendUrl) {
+      try {
+        if (await _savedUser(fbUser) == null) {
+          throw AppSessionException(
+            'Tell us how you will use VOLTARE.',
+            code: AccountChoiceCode.newAccount,
+          );
+        }
+      } on DioException catch (error) {
+        throw AppSessionException(authErrorMessage(error));
       }
-      userCredential =
-          await fb_auth.FirebaseAuth.instance.signInWithPopup(provider);
-    } else {
-      await _initializeGoogleSignIn();
-      final googleUser = await GoogleSignIn.instance.authenticate();
-      final googleAuth = googleUser.authentication;
-      final idToken = googleAuth.idToken;
-      if (idToken == null || idToken.isEmpty) {
-        throw AppSessionException(
-          'Google did not return an ID token. Check OAuth configuration.',
-          code: 'GOOGLE_ID_TOKEN_MISSING',
-        );
-      }
-      final credential = fb_auth.GoogleAuthProvider.credential(
-        idToken: idToken,
-      );
-      userCredential = await fb_auth.FirebaseAuth.instance.signInWithCredential(
-        credential,
-      );
     }
+    return _candidateSession(fbUser);
+  }
 
-    final fbUser = userCredential.user;
+  Future<AuthSessionResult> _submitCollege(
+    fb_auth.User fbUser, {
+    required String representativeName,
+    required String phone,
+    required String institutionName,
+    required String designation,
+    required String address,
+  }) =>
+      _sessionForFirebaseUser(
+        fbUser,
+        accountType: 'college',
+        profile: {
+          'fullName': representativeName.trim(),
+          'phone': phone.trim(),
+          'institutionName': institutionName.trim(),
+          'collegeName': institutionName.trim(),
+          'representativeDesignation': designation.trim(),
+          'institutionAddress': address.trim(),
+        },
+      );
+
+  fb_auth.User _signedInUser() {
+    final fbUser = fb_core.Firebase.apps.isEmpty
+        ? null
+        : fb_auth.FirebaseAuth.instance.currentUser;
     if (fbUser == null) {
-      throw AppSessionException('Firebase Google sign-in returned no user.');
+      throw AppSessionException('Your sign-in has ended. Please sign in again.');
     }
     return fbUser;
   }
 
-  Future<CollegeAuthOutcome> _resolveCollegeFirebaseUser(
-    fb_auth.User fbUser, {
-    required String provider,
-  }) async {
-    final email = (fbUser.email ?? '').trim();
-    if (email.isEmpty) {
+  @override
+  Future<AuthSessionResult> continueAsCandidate() =>
+      _candidateSession(_signedInUser());
+
+  @override
+  Future<PendingCollegeAuth> continueAsCollege() async {
+    final fbUser = _signedInUser();
+    if (!signsInWithPassword) {
+      // Colleges sign in with a password. The Google sign-in made a moment ago
+      // holds nothing yet; removing it frees the address for registration.
+      final made = fbUser.metadata.creationTime;
+      final isNew = made != null &&
+          DateTime.now().difference(made) < const Duration(minutes: 10);
+      if (isNew) await fbUser.delete().catchError((_) {});
       await _signOutCollegeAttempt();
       throw AppSessionException(
-        kInvalidCollegeEmailMessage,
-        code: 'INVALID_COLLEGE_EMAIL',
+        'Colleges sign in with an email and password. Open the College tab and choose “Partner with Voltare”.',
+        code: 'COLLEGE_GOOGLE_DISABLED',
       );
     }
-    try {
-      _rejectDemoCredentials(email);
-    } catch (_) {
-      await _signOutCollegeAttempt();
-      rethrow;
-    }
+    return PendingCollegeAuth(
+      email: fbUser.email ?? '',
+      representativeName: fbUser.displayName ?? '',
+    );
+  }
 
+  @override
+  Future<void> requestCollegeAccount(String institutionName) async {
+    final fbUser = _signedInUser();
     if (!fbUser.emailVerified) {
-      if (provider == 'google') {
-        await _signOutCollegeAttempt();
+      await fbUser.reload();
+      final fresh = _signedInUser();
+      if (!fresh.emailVerified) {
+        await fresh.sendEmailVerification();
         throw AppSessionException(
-          kCollegeEmailNotVerifiedMessage,
-          code: 'COLLEGE_EMAIL_NOT_VERIFIED',
+          'We sent a verification link to ${fresh.email}. Open it, then send this request again.',
+          code: 'EMAIL_UNVERIFIED',
         );
       }
-      return CollegeAuthOutcome.pending(
-        PendingCollegeAuth(
-          email: email,
-          emailVerified: false,
-          provider: provider,
-          representativeName: fbUser.displayName ?? '',
+      await fresh.getIdToken(true);
+    }
+    await _dioClient.raw.post<Map<String, dynamic>>(
+      '/api/account/type-request',
+      data: {'institutionName': institutionName.trim()},
+      options: VoltareDioClient.inlineErrors(),
+    );
+  }
+
+  @override
+  bool get signsInWithPassword =>
+      fb_core.Firebase.apps.isNotEmpty &&
+      (fb_auth.FirebaseAuth.instance.currentUser?.providerData
+              .any((info) => info.providerId == 'password') ??
+          false);
+
+  @override
+  Future<void> confirmIdentity({String? password}) async {
+    final fbUser = _signedInUser();
+    if (signsInWithPassword) {
+      await fbUser.reauthenticateWithCredential(
+        fb_auth.EmailAuthProvider.credential(
+          email: fbUser.email ?? '',
+          password: password ?? '',
+        ),
+      );
+    } else if (kIsWeb) {
+      await fbUser.reauthenticateWithPopup(fb_auth.GoogleAuthProvider());
+    } else {
+      await _initializeGoogleSignIn();
+      final google = await GoogleSignIn.instance.authenticate();
+      await fbUser.reauthenticateWithCredential(
+        fb_auth.GoogleAuthProvider.credential(
+          idToken: google.authentication.idToken,
         ),
       );
     }
-
-    if (!AppConfig.hasBackendUrl) {
-      await _signOutCollegeAttempt();
-      throw AppSessionException(
-        'College sign-in requires the Voltare backend.',
-        code: 'COLLEGE_BACKEND_REQUIRED',
-      );
-    }
-
-    final idToken = await fbUser.getIdToken(true) ?? '';
-    if (idToken.isEmpty) {
-      await _signOutCollegeAttempt();
-      throw AppSessionException('Firebase did not return an ID token.');
-    }
-    _dioClient.setToken(idToken);
-
-    try {
-      final response = await _dioClient.raw.get<Map<String, dynamic>>(
-        '/api/profile',
-      );
-      final profileExists = response.data?['profileExists'] == true;
-      final userJson = response.data?['user'] as Map<String, dynamic>?;
-      if (profileExists && userJson != null) {
-        final user = AuthUser.fromJson(userJson);
-        if (user.role != UserRole.college) {
-          throw AppSessionException(
-            'This account is already registered with a different Voltare role.',
-            code: 'ROLE_MISMATCH',
-          );
-        }
-        return CollegeAuthOutcome.authenticated(
-          AuthSessionResult(token: idToken, user: user),
-        );
-      }
-
-      await _validateCollegeEmailOrThrow(email);
-      await SecureSessionStorage.instance.writeCollegeSignup(fbUser.uid);
-      return CollegeAuthOutcome.pending(
-        PendingCollegeAuth(
-          email: email,
-          emailVerified: true,
-          provider: provider,
-          representativeName: fbUser.displayName ?? '',
-        ),
-      );
-    } catch (_) {
-      await _signOutCollegeAttempt();
-      rethrow;
-    }
+    _dioClient.setToken(await _signedInUser().getIdToken(true));
   }
 
   @override
@@ -525,15 +499,39 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     if (fbUser == null) {
       throw AppSessionException('Firebase sign-in returned no user.');
     }
-    return _resolveCollegeFirebaseUser(fbUser, provider: 'password');
-  }
+    if (!AppConfig.hasBackendUrl) {
+      await _signOutCollegeAttempt();
+      throw AppSessionException(
+        'College sign-in requires the Voltare backend.',
+        code: 'COLLEGE_BACKEND_REQUIRED',
+      );
+    }
 
-  @override
-  Future<CollegeAuthOutcome> signInCollegeWithGoogle() async {
-    final fbUser = await _authenticateWithGoogleAccount(
-      promptSelectAccount: true,
+    final AuthUser? saved;
+    try {
+      saved = await _savedUser(fbUser);
+    } catch (_) {
+      await _signOutCollegeAttempt();
+      rethrow;
+    }
+    if (saved == null) return CollegeAuthOutcome.pending(await continueAsCollege());
+    if (saved.role == UserRole.college) {
+      return CollegeAuthOutcome.authenticated(
+        await _sessionForFirebaseUser(fbUser, accountType: 'college'),
+      );
+    }
+    if (saved.role == UserRole.candidate) {
+      // Stays signed in, so the person can open it or ask for a correction.
+      throw AppSessionException(
+        'This email has a candidate account.',
+        code: AccountChoiceCode.candidateAccount,
+      );
+    }
+    await _signOutCollegeAttempt();
+    throw AppSessionException(
+      'This account is already registered with a different Voltare role.',
+      code: 'ROLE_MISMATCH',
     );
-    return _resolveCollegeFirebaseUser(fbUser, provider: 'google');
   }
 
   @override
@@ -546,7 +544,17 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     required String designation,
     required String address,
   }) async {
-    await _validateCollegeEmailOrThrow(email);
+    _rejectDemoCredentials(email);
+    final check = validateCollegeEmail(email);
+    if (!check.isValid) {
+      throw AppSessionException(check.message!, code: check.errorCode!);
+    }
+    if (!AppConfig.hasBackendUrl) {
+      throw AppSessionException(
+        'College registration requires the Voltare backend.',
+        code: 'COLLEGE_BACKEND_REQUIRED',
+      );
+    }
 
     final credential =
         await fb_auth.FirebaseAuth.instance.createUserWithEmailAndPassword(
@@ -557,22 +565,32 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     if (fbUser == null) {
       throw AppSessionException('Firebase registration returned no user.');
     }
-    await SecureSessionStorage.instance.writeCollegeSignup(fbUser.uid);
-    await fbUser.updateDisplayName(representativeName.trim());
-    await fbUser.sendEmailVerification();
+    // Neither of these may stop the request from being saved: the link can be
+    // sent again from the status screen.
+    await fbUser.updateDisplayName(representativeName.trim()).catchError((_) {});
+    await fbUser.sendEmailVerification().catchError((_) {});
 
-    return CollegeAuthOutcome.pending(
-      PendingCollegeAuth(
-        email: email.trim(),
-        emailVerified: false,
-        provider: 'password',
-        representativeName: representativeName.trim(),
-        phone: phone.trim(),
-        institutionName: institutionName.trim(),
-        designation: designation.trim(),
-        address: address.trim(),
-      ),
-    );
+    // Saved before the email is verified, so the request is never lost when the
+    // person closes the app to look for the link.
+    try {
+      return CollegeAuthOutcome.authenticated(
+        await _submitCollege(
+          fbUser,
+          representativeName: representativeName,
+          phone: phone,
+          institutionName: institutionName,
+          designation: designation,
+          address: address,
+        ),
+      );
+    } on DioException {
+      return CollegeAuthOutcome.pending(
+        PendingCollegeAuth(
+          email: email.trim(),
+          representativeName: representativeName.trim(),
+        ),
+      );
+    }
   }
 
   @override
@@ -594,55 +612,22 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     required String designation,
     required String address,
   }) async {
-    var fbUser = fb_auth.FirebaseAuth.instance.currentUser;
-    if (fbUser == null) {
-      throw AppSessionException(
-        'No verified college session found. Please sign in again.',
-      );
-    }
-    await fbUser.reload();
-    fbUser = fb_auth.FirebaseAuth.instance.currentUser;
-    if (fbUser == null || !fbUser.emailVerified) {
-      throw AppSessionException(
-        kCollegeEmailNotVerifiedMessage,
-        code: 'COLLEGE_EMAIL_NOT_VERIFIED',
-      );
-    }
-
-    final email = (fbUser.email ?? '').trim();
-    await _validateCollegeEmailOrThrow(email);
-
-    final idToken = await fbUser.getIdToken(true) ?? '';
-    if (idToken.isEmpty) {
-      throw AppSessionException('Firebase did not return an ID token.');
-    }
-    _dioClient.setToken(idToken);
-
     try {
-      final response = await _dioClient.raw.post<Map<String, dynamic>>(
-        '/api/profile/bootstrap',
-        data: {
-          'accountType': 'college',
-          'fullName': representativeName.trim(),
-          'phone': phone.trim(),
-          'institutionName': institutionName.trim(),
-          'representativeDesignation': designation.trim(),
-          'institutionAddress': address.trim(),
-        },
-      );
-      final userJson = response.data?['user'] as Map<String, dynamic>?;
-      if (userJson == null) {
-        throw AppSessionException('The backend returned no user profile.');
-      }
-      await SecureSessionStorage.instance.writeCollegeSignup(null);
       return CollegeAuthOutcome.authenticated(
-        AuthSessionResult(
-          token: idToken,
-          user: AuthUser.fromJson(userJson),
+        await _submitCollege(
+          _signedInUser(),
+          representativeName: representativeName,
+          phone: phone,
+          institutionName: institutionName,
+          designation: designation,
+          address: address,
         ),
       );
     } on DioException catch (error) {
-      throw AppSessionException(authErrorMessage(error),code:'COLLEGE_REGISTRATION_FAILED');
+      throw AppSessionException(
+        authErrorMessage(error),
+        code: 'COLLEGE_REGISTRATION_FAILED',
+      );
     }
   }
 
@@ -659,23 +644,26 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
   @override
   Future<AuthUser?> restoreCurrentUser(String? token) async {
     if (fb_core.Firebase.apps.isEmpty) return null;
-    final fbUser = fb_auth.FirebaseAuth.instance.currentUser;
-    if (fbUser == null) return null;
+    final restored = fb_auth.FirebaseAuth.instance.currentUser;
+    if (restored == null) return null;
 
-    final idToken = await fbUser.getIdToken() ?? token ?? '';
-    if (idToken.isEmpty) return null;
-    _dioClient.setToken(idToken);
-
-    if (await SecureSessionStorage.instance.readCollegeSignup() == fbUser.uid) {
-      final response =
-          await _dioClient.raw.get<Map<String, dynamic>>('/api/profile');
-      // College registration is still to be finished: ask for college sign-in
-      // again instead of creating a candidate profile for this account.
-      if (response.data?['profileExists'] == false) return null;
+    var fbUser = restored;
+    if (!fbUser.emailVerified) {
+      // The link is opened elsewhere, so ask Firebase before showing a status.
+      try {
+        await fbUser.reload();
+        fbUser = fb_auth.FirebaseAuth.instance.currentUser ?? fbUser;
+        if (fbUser.emailVerified) await fbUser.getIdToken(true);
+      } on fb_auth.FirebaseAuthException catch (error) {
+        if (error.code != 'network-request-failed') rethrow;
+      }
     }
 
-    // Bootstrap is idempotent by Firebase UID: existing profiles are returned
-    // untouched, while interrupted registrations can recover a missing profile.
+    // A sign-in that never finished registering is asked again what it is for;
+    // restoring it must not quietly make it a candidate.
+    if (AppConfig.hasBackendUrl && await _savedUser(fbUser) == null) {
+      return null;
+    }
     final session = await _candidateSession(fbUser);
     return session.user;
   }

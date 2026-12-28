@@ -124,8 +124,11 @@ class _VoltareAppState extends ConsumerState<VoltareApp> {
     final user = auth.user!;
     final type = tap.data['type']?.toUpperCase();
     if (user.role == UserRole.college &&
-        (type == 'COLLEGE_APPROVED' || type == 'COLLEGE_REJECTED')) {
-      unawaited(ref.read(authProvider.notifier).refreshUserSession());
+        (type?.startsWith('COLLEGE_') ?? false)) {
+      unawaited(ref
+          .read(authProvider.notifier)
+          .refreshUserSession()
+          .catchError((_) {}));
     }
     final route = notificationRouteFor(tap.data, user.role);
     if (route == null) {

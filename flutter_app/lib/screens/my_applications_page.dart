@@ -148,7 +148,7 @@ class _MyApplicationsPageState extends ConsumerState<MyApplicationsPage> {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      '${app.companyNameSnapshot} • ${app.jobId}',
+                      app.jobId,
                       style: VoltareTheme.bodySans(
                         fontSize: 12.5,
                         color: VoltareColors.inkSecondary,

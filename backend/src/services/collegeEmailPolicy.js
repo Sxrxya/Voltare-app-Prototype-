@@ -37,17 +37,7 @@ const PERSONAL_EMAIL_DOMAINS = new Set([
   'hey.com',
 ]);
 
-const PERSONAL_EMAIL_MESSAGE =
-  'College registration requires an official organisation email address. Personal email addresses cannot be used.';
-
-const DOMAIN_NOT_ALLOWED_MESSAGE =
-  'College registration is restricted to verified organisation email domains. This domain is not currently allowlisted.';
-
-const INVALID_EMAIL_MESSAGE =
-  'Enter a valid official organisation email address.';
-
-const EMAIL_NOT_VERIFIED_MESSAGE =
-  'Please verify your official organisation email address before completing college registration.';
+const INVALID_EMAIL_MESSAGE = 'Enter a valid email address.';
 
 function normalizeEmail(rawEmail) {
   return String(rawEmail || '').trim().toLowerCase();
@@ -75,74 +65,33 @@ function isPersonalEmailDomain(domain) {
   return false;
 }
 
-function normalizeAllowedDomains(domains) {
-  if (!Array.isArray(domains)) return [];
-  return domains
-    .map((entry) => String(entry || '').trim().toLowerCase().replace(/^\.+|\.+$/g, ''))
-    .filter((entry) => entry && !isPersonalEmailDomain(entry));
+/**
+ * A college may register with an institutional or a personal address, so only
+ * the format is checked here. The address never decides approval: a Super Admin
+ * verifies every institution.
+ */
+function validateCollegeEmail(rawEmail) {
+  const domain = extractEmailDomain(rawEmail);
+  return domain
+    ? { allowed: true, code: null, message: null, domain }
+    : { allowed: false, code: 'INVALID_COLLEGE_EMAIL', message: INVALID_EMAIL_MESSAGE, domain: null };
 }
 
-function validateCollegeEmail(rawEmail, allowedDomains = []) {
-  const email = normalizeEmail(rawEmail);
-  const domain = extractEmailDomain(email);
-
-  if (!domain) {
-    return {
-      allowed: false,
-      code: 'INVALID_COLLEGE_EMAIL',
-      message: INVALID_EMAIL_MESSAGE,
-      domain: null,
-    };
-  }
-
-  if (isPersonalEmailDomain(domain)) {
-    return {
-      allowed: false,
-      code: 'PERSONAL_EMAIL_NOT_ALLOWED',
-      message: PERSONAL_EMAIL_MESSAGE,
-      domain,
-    };
-  }
-
-  const normalizedAllowlist = normalizeAllowedDomains(allowedDomains);
-  if (normalizedAllowlist.length === 0) {
-    return {
-      allowed: false,
-      code: 'COLLEGE_DOMAIN_NOT_ALLOWLISTED',
-      message: DOMAIN_NOT_ALLOWED_MESSAGE,
-      domain,
-    };
-  }
-
-  const matched = normalizedAllowlist.some(
-    (entry) => domain === entry || domain.endsWith(`.${entry}`)
-  );
-
-  if (!matched) {
-    return {
-      allowed: false,
-      code: 'COLLEGE_DOMAIN_NOT_ALLOWLISTED',
-      message: DOMAIN_NOT_ALLOWED_MESSAGE,
-      domain,
-    };
-  }
-
-  return {
-    allowed: true,
-    code: null,
-    message: null,
-    domain,
-  };
+/** A hint for the reviewing administrator: 'personal', 'academic' or 'other'. */
+function emailDomainType(rawEmail, academicDomains = []) {
+  const domain = extractEmailDomain(rawEmail);
+  if (!domain) return 'other';
+  if (isPersonalEmailDomain(domain)) return 'personal';
+  return academicDomains.some((entry) => domain === entry || domain.endsWith(`.${entry}`))
+    ? 'academic'
+    : 'other';
 }
 
 module.exports = {
   PERSONAL_EMAIL_DOMAINS,
-  PERSONAL_EMAIL_MESSAGE,
-  DOMAIN_NOT_ALLOWED_MESSAGE,
   INVALID_EMAIL_MESSAGE,
-  EMAIL_NOT_VERIFIED_MESSAGE,
   extractEmailDomain,
   isPersonalEmailDomain,
-  normalizeAllowedDomains,
   validateCollegeEmail,
+  emailDomainType,
 };

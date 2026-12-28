@@ -13,7 +13,7 @@ const { logFailure } = require('../services/requestErrors');
 const { pdf, readAttachment, replaceAttachment } = require('../services/recruitmentFiles');
 const {
   table, candidateField, appField, fieldIds, linkIds, resolveCandidate, toRole, loadRoles,
-  roleSelection, getCandidateApplications, applicationResponse, verifiedEmail,
+  roleSelection, candidateRoles, getCandidateApplications, applicationResponse, verifiedEmail,
 } = require('../services/recruitment');
 
 // A crashed instance must not lock a candidate out, and an unconfirmed Teable
@@ -68,7 +68,7 @@ router.get('/application-roles', async (req, res, next) => {
     const wixId = z.string().trim().min(1).max(120).parse(req.query.wixRecordId);
     res.set('Cache-Control', 'no-store');
     const [selection, applicant] = await Promise.all([roleSelection(wixId), applicantDetails(req.user)]);
-    return res.json({ ...selection, applicant });
+    return res.json({ ...selection, roles: candidateRoles(selection.roles), applicant });
   } catch (error) {
     if (error instanceof z.ZodError) return res.status(400).json({ error: 'WIX_RECORD_REQUIRED' });
     return next(error);
@@ -325,7 +325,10 @@ router.post('/applications', async (req, res, next) => {
     }
     const results = await submit(req, data, choices);
     res.set('Cache-Control', 'private, no-store');
-    return res.status(results.every((item) => item.status === 'submitted') ? 201 : 200).json({ results });
+    // Receipts saved by earlier versions still hold the client's name.
+    const shown = results.map((item) => (item.application
+      ? { ...item, application: { ...item.application, companyNameSnapshot: '' } } : item));
+    return res.status(results.every((item) => item.status === 'submitted') ? 201 : 200).json({ results: shown });
   } catch (error) {
     return next(error);
   }

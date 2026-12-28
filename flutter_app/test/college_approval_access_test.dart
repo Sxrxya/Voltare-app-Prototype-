@@ -85,12 +85,12 @@ void main() {
     AuthUser? server = _college('pending');
     await open(tester, const CollegeShell(), _college('pending'), () => server, () => (403, {}));
     expect(find.byType(LinearProgressIndicator), findsNothing, reason: 'nothing is loading');
-    await tap(tester, 'Check Verification Status');
+    await tap(tester, 'Check Status');
     expect(find.text('Your registration is still being reviewed.'), findsOneWidget);
     server = null;
     await tester.pump(const Duration(seconds: 5));
     await tester.pump(const Duration(seconds: 1));
-    await tap(tester, 'Check Verification Status');
+    await tap(tester, 'Check Status');
     expect(find.text('Could not check the status. Please try again.'), findsOneWidget);
     expect(find.text('Review pending'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -101,7 +101,7 @@ void main() {
     var reply = (200, empty as Object?);
     await open(tester, const CollegeShell(), _college('pending'), () => server, () => reply);
     expect(find.byType(LiveCollegePortal), findsNothing);
-    await tap(tester, 'Check Verification Status');
+    await tap(tester, 'Check Status');
     expect(find.byType(LiveCollegePortal), findsOneWidget);
     for (final tab in tabs) {
       expect(find.text(tab), findsAtLeast(1), reason: tab);
@@ -138,45 +138,67 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  group('AuthUser college approval status helpers', () {
-    test('distinguishes pending, approved, and rejected states accurately', () {
-      final pending = AuthUser.fromJson(const {
-        'id': 'col-1',
-        'email': 'tpo@example.edu',
-        'role': 'college',
-        'fullName': 'Coordinator',
-        'collegeVerified': false,
-        'collegeApprovalStatus': 'pending',
-      });
-      expect(pending.isCollegePending, isTrue);
-      expect(pending.isCollegeApproved, isFalse);
-      expect(pending.isCollegeRejected, isFalse);
-
-      final rejected = AuthUser.fromJson(const {
-        'id': 'col-2',
-        'email': 'tpo@example.edu',
-        'role': 'college',
-        'fullName': 'Coordinator',
-        'collegeVerified': false,
-        'collegeApprovalStatus': 'rejected',
-      });
-      expect(rejected.isCollegeRejected, isTrue);
-      expect(rejected.isCollegeApproved, isFalse);
-      expect(rejected.isCollegePending, isFalse);
-
-      final approved = AuthUser.fromJson(const {
-        'id': 'col-3',
-        'email': 'tpo@example.edu',
-        'role': 'college',
-        'fullName': 'Coordinator',
-        'collegeVerified': true,
-        'collegeApprovalStatus': 'approved',
-      });
-      expect(approved.isCollegeApproved, isTrue);
-      expect(approved.isCollegeRejected, isFalse);
-      expect(approved.isCollegePending, isFalse);
-    });
+  test('every status is told apart, and an unknown one never opens the portal', () {
+    AuthUser user(String? status, {bool verified = false}) => AuthUser.fromJson({
+          'id': 'col-1', 'role': 'college', 'collegeVerified': verified, 'collegeApprovalStatus': status});
+    for (final status in ['awaiting_email_verification', 'pending', 'needs_info', 'rejected', 'suspended', 'approved']) {
+      expect(user(status).effectiveCollegeApprovalStatus, status);
+      expect(user(status).isCollegeApproved, status == 'approved');
+    }
+    expect(user('something_new').isCollegeApproved, isFalse);
+    expect(user(null).isCollegeApproved, isFalse);
   });
+
+  testWidgets('each status has its own message and the right actions', (tester) async {
+    for (final (status, title, action, resubmit, reason) in [
+      ('awaiting_email_verification', 'Verify your email', 'Send the Email Again', false, false),
+      ('pending', 'Review pending', 'Check Status', false, false),
+      ('needs_info', 'More information needed', 'Check Status', true, true),
+      ('rejected', 'College Registration Rejected', 'Check Status', true, true),
+      ('suspended', 'College access suspended', 'Check Status', false, true),
+    ]) {
+      final user = AuthUser.fromJson({..._college(status).toJson(), 'collegeStatusReason': 'Send your AICTE letter'});
+      await open(tester, CollegeShell(key: ValueKey(status)), user, () => user, () => (403, {}));
+      expect(find.text(title), findsOneWidget, reason: status);
+      expect(find.text(action), findsOneWidget, reason: status);
+      expect(find.text('Contact Administrator'), findsOneWidget);
+      expect(find.text('Delete account'), findsOneWidget);
+      expect(find.text('Edit Details & Resubmit'), resubmit ? findsOneWidget : findsNothing, reason: status);
+      expect(find.text('Send your AICTE letter'), reason ? findsOneWidget : findsNothing, reason: status);
+      expect(find.byType(LiveCollegePortal), findsNothing);
+      expect(tester.takeException(), isNull, reason: status);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('coming back from the mail app checks the status by itself', (tester) async {
+    var server = _college('awaiting_email_verification');
+    await open(tester, const CollegeShell(), server, () => server, () => (403, {}));
+    server = _college('pending');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Review pending'), findsOneWidget);
+  });
+
+  testWidgets('an approved college edits its own details, and only what changed is sent', (tester) async {
+    final user = AuthUser.fromJson({..._college('approved').toJson(), 'phone': '100', 'city': 'Ooty'});
+    var reply = (200, empty as Object?);
+    final api = await open(tester, const CollegeShell(), user, () => user, () => reply);
+    await tester.tap(find.text('Profile').last);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Example College'), findsAtLeast(1));
+    expect(find.text('Ooty'), findsOneWidget);
+    await tap(tester, 'Edit details');
+    expect(find.widgetWithText(TextField, 'Institution name'), findsNothing, reason: 'verified by the administrator');
+    reply = (200, {'user': {...user.toJson(), 'phone': '200'}});
+    await tester.enterText(find.widgetWithText(TextField, 'Phone'), '200');
+    await tap(tester, 'Save');
+    await tester.pump(const Duration(seconds: 1));
+    expect(api.sent('PATCH', '/api/profile').single.data, {'phone': '200'});
+    expect(find.text('200'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  }, skip: AppConfig.demoMode);
 
   group('CollegeShell access gating', () {
     testWidgets('shows pending screen and blocks dashboard when pending',

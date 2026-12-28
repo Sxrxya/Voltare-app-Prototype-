@@ -56,6 +56,32 @@ android {
     }
 }
 
+// A release that shows demo data, cannot reach the server or cannot be uploaded
+// must fail here rather than be discovered by a user.
+gradle.taskGraph.whenReady { graph ->
+    def builds = { String name -> graph.hasTask("${project.path}:${name}") }
+    def bundle = builds("bundleRelease")
+    if (!bundle && !builds("assembleRelease")) return
+
+    def defines = [:]
+    (project.findProperty("dart-defines") ?: "").toString().split(",").findAll { it }.each {
+        def pair = new String(it.decodeBase64(), "UTF-8").split("=", 2)
+        defines[pair[0]] = pair.length > 1 ? pair[1] : ""
+    }
+    if (defines["DEMO_MODE"]?.toLowerCase() == "true") {
+        throw new GradleException("Release builds cannot use demo mode. Build with --dart-define-from-file=render.json.")
+    }
+    if (!(defines["API_BASE_URL"] ?: "").startsWith("https://")) {
+        throw new GradleException("Release builds need an https API_BASE_URL. Build with --dart-define-from-file=render.json.")
+    }
+    if (!file("google-services.json").exists()) {
+        throw new GradleException("android/app/google-services.json is missing. Download it from Firebase project voltare-app.")
+    }
+    if (bundle && !keystorePropertiesFile.exists() && System.getenv("VOLTARE_VERIFY_ONLY") != "true") {
+        throw new GradleException("The Play Store needs a signed bundle, and android/key.properties is missing. See RELEASE.md.")
+    }
+}
+
 flutter {
     source = "../.."
 }

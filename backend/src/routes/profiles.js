@@ -1,16 +1,12 @@
 const crypto = require('node:crypto');
 const express = require('express');
 const { z } = require('zod');
-const { config } = require('../config/env');
 const { requireFirebaseAuth, getFirebaseAdmin } = require('../middleware/auth');
 const { ensureTeableAccount } = require('../services/teableClient');
 const { mapTeableAccountToAuthUser } = require('../services/accountMapper');
 const { PROFILE_COLLECTION } = require('../services/adminStore');
-const { recordSecurityEvent } = require('../services/auditService');
-const {
-  EMAIL_NOT_VERIFIED_MESSAGE,
-  validateCollegeEmail,
-} = require('../services/collegeEmailPolicy');
+const { INVALID_EMAIL_MESSAGE, validateCollegeEmail } = require('../services/collegeEmailPolicy');
+const { AWAITING_EMAIL, collegeStatus, settleCollegeStatus, logCollegeEvent } = require('../services/collegeStatus');
 
 const router = express.Router();
 
@@ -40,8 +36,17 @@ const profileSchema = z
   })
   .strict();
 
-function serializeProfile(uid, email, profile, role) {
+// An approved college keeps these up to date itself. The institution's name and
+// affiliation are what the administrator verified, so only they can change them.
+const collegeEditableSchema = profileSchema.pick({
+  fullName: true, phone: true, representativeDesignation: true, institutionAddress: true,
+  collegeWebsite: true, city: true, state: true,
+}).extend({ fullName: z.string().trim().min(1).max(120).optional() }).strict();
+const COLLEGE_LOCKED_FIELDS = ['institutionName', 'collegeName', 'universityAffiliation'];
+
+function serializeProfile(uid, email, profile, role, emailVerified) {
   const isCollege = role === 'college';
+  const approval = isCollege ? collegeStatus(profile, emailVerified) : null;
   const accountStatus = String(
     profile.accountStatus || profile.status || 'active'
   ).toLowerCase();
@@ -55,11 +60,15 @@ function serializeProfile(uid, email, profile, role) {
     collegeId: isCollege ? profile.collegeId || uid : null,
     institutionId: isCollege ? profile.institutionId || profile.collegeId || uid : null,
     collegeName: profile.collegeName || profile.institutionName || null,
-    collegeVerified: !isCollege || profile.collegeApprovalStatus === 'approved',
-    collegeApprovalStatus: isCollege
-      ? profile.collegeApprovalStatus || 'pending'
-      : null,
+    collegeVerified: !isCollege || approval === 'approved',
+    collegeApprovalStatus: approval,
     collegeRejectionReason: isCollege ? profile.collegeRejectionReason || null : null,
+    // Why the administrator rejected, suspended or returned this registration.
+    collegeStatusReason: ['rejected', 'suspended', 'needs_info'].includes(approval)
+      ? profile.collegeApprovalReason || profile.collegeRejectionReason || null
+      : null,
+    representativeDesignation: isCollege ? profile.representativeDesignation || null : null,
+    institutionAddress: isCollege ? profile.institutionAddress || null : null,
     degree: profile.degree || null,
     department: profile.department || null,
     graduationYear: profile.graduationYear || null,
@@ -111,12 +120,14 @@ router.get(['/profile', '/auth/me'], requireFirebaseAuth, async (req, res, next)
       .doc(req.user.uid)
       .get();
     const profile = doc.exists
-      ? doc.data()
+      ? await settleCollegeStatus(firebaseAdmin, {
+        uid: req.user.uid, profile: doc.data(), emailVerified: req.user.emailVerified, requestId: req.requestId,
+      })
       : { fullName: req.user.fullName || 'Voltare User' };
     const role = roleForRequest(req, profile);
     return res.json({
       profileExists: doc.exists,
-      user: serializeProfile(req.user.uid, req.user.email, profile, role),
+      user: serializeProfile(req.user.uid, req.user.email, profile, role, req.user.emailVerified),
     });
   } catch (err) {
     return next(err);
@@ -129,13 +140,15 @@ router.post('/college/validate-email', (req, res) => {
     return res.status(400).json({
       allowed: false,
       error: 'INVALID_COLLEGE_EMAIL',
-      message: 'Enter a valid official organisation email address.',
+      message: INVALID_EMAIL_MESSAGE,
     });
   }
 
-  const check = validateCollegeEmail(parsed.data.email, config.collegeAllowedDomains);
+  // Released apps ask here first. Any real address may register; the
+  // administrator reviews the institution, not its email domain.
+  const check = validateCollegeEmail(parsed.data.email);
   if (!check.allowed) {
-    return res.status(check.code === 'INVALID_COLLEGE_EMAIL' ? 400 : 403).json({
+    return res.status(400).json({
       allowed: false,
       error: check.code,
       message: check.message,
@@ -175,6 +188,7 @@ router.post('/profile/bootstrap', requireFirebaseAuth, async (req, res, next) =>
     const reference = db.collection(PROFILE_COLLECTION).doc(req.user.uid);
     const requestedRole = parsed.data.accountType;
     let savedProfile;
+    let created = false;
     let validationError = null;
 
     await db.runTransaction(async (transaction) => {
@@ -194,28 +208,13 @@ router.post('/profile/bootstrap', requireFirebaseAuth, async (req, res, next) =>
             status: 403,
             error: 'COLLEGE_GOOGLE_DISABLED',
             message:
-              'College accounts must register and sign in with official institutional email and password.',
+              'College accounts register and sign in with email and password. Use Forgot Password to set one if you signed up with Google.',
           };
           return;
         }
-        const emailCheck = validateCollegeEmail(
-          req.user.email,
-          config.collegeAllowedDomains
-        );
+        const emailCheck = validateCollegeEmail(req.user.email);
         if (!emailCheck.allowed) {
-          validationError = {
-            status: emailCheck.code === 'INVALID_COLLEGE_EMAIL' ? 400 : 403,
-            error: emailCheck.code,
-            message: emailCheck.message,
-          };
-          return;
-        }
-        if (req.user.emailVerified !== true) {
-          validationError = {
-            status: 403,
-            error: 'COLLEGE_EMAIL_NOT_VERIFIED',
-            message: EMAIL_NOT_VERIFIED_MESSAGE,
-          };
+          validationError = { status: 400, error: emailCheck.code, message: emailCheck.message };
           return;
         }
       }
@@ -241,11 +240,15 @@ router.post('/profile/bootstrap', requireFirebaseAuth, async (req, res, next) =>
         city: parsed.data.city || '',
         state: parsed.data.state || '',
         universityAffiliation: parsed.data.universityAffiliation || '',
-        collegeApprovalStatus: role === 'college' ? 'pending' : null,
+        // Saved straight away so a request is never lost between signing up and
+        // opening the verification link.
+        collegeApprovalStatus: role !== 'college' ? null : req.user.emailVerified ? 'pending' : AWAITING_EMAIL,
+        ...(role === 'college' ? { collegeSubmittedAt: new Date().toISOString() } : {}),
         createdAt: firebaseAdmin.firestore.FieldValue.serverTimestamp(),
         updatedAt: firebaseAdmin.firestore.FieldValue.serverTimestamp(),
       };
       transaction.create(reference, savedProfile);
+      created = true;
     });
 
     if (validationError) {
@@ -256,14 +259,14 @@ router.post('/profile/bootstrap', requireFirebaseAuth, async (req, res, next) =>
     }
 
     const role = roleForRequest(req, savedProfile);
-    if (role === 'college') {
-      await recordSecurityEvent(firebaseAdmin, {
-        actorUid: req.user.uid,
-        eventType: 'college_registration',
-        targetResourceId: req.user.uid,
-        newStatus: 'pending',
-        requestId: req.requestId || '',
-        result: 'success',
+    if (role === 'college' && created) {
+      await logCollegeEvent(firebaseAdmin, {
+        uid: req.user.uid, profile: savedProfile, action: 'college_registration',
+        newStatus: savedProfile.collegeApprovalStatus, requestId: req.requestId,
+      });
+    } else if (role === 'college') {
+      savedProfile = await settleCollegeStatus(firebaseAdmin, {
+        uid: req.user.uid, profile: savedProfile, emailVerified: req.user.emailVerified, requestId: req.requestId,
       });
     }
     if (role === 'candidate') {
@@ -277,7 +280,7 @@ router.post('/profile/bootstrap', requireFirebaseAuth, async (req, res, next) =>
       return res.json({ user: mapTeableAccountToAuthUser(account, req.user) });
     }
     return res.status(200).json({
-      user: serializeProfile(req.user.uid, req.user.email, savedProfile, role),
+      user: serializeProfile(req.user.uid, req.user.email, savedProfile, role, req.user.emailVerified),
     });
   } catch (err) {
     return next(err);
@@ -286,7 +289,20 @@ router.post('/profile/bootstrap', requireFirebaseAuth, async (req, res, next) =>
 
 router.patch('/profile', requireFirebaseAuth, async (req, res, next) => {
   try {
-    const editableProfileSchema = profileSchema
+    const isCollege = req.user.role === 'college';
+    if (isCollege && req.user.collegeApprovalStatus !== 'approved') {
+      return res.status(403).json({
+        error: 'COLLEGE_APPROVAL_PENDING',
+        message: 'You can edit your college profile once your registration is approved.',
+      });
+    }
+    if (isCollege && COLLEGE_LOCKED_FIELDS.some((key) => req.body?.[key] !== undefined)) {
+      return res.status(403).json({
+        error: 'COLLEGE_FIELD_LOCKED',
+        message: 'Contact the Voltare administrator to change the verified institution details.',
+      });
+    }
+    const editableProfileSchema = isCollege ? collegeEditableSchema : profileSchema
       .omit({ accountType: true })
       .partial()
       .strict();
@@ -319,8 +335,13 @@ router.patch('/profile', requireFirebaseAuth, async (req, res, next) => {
     });
     const updated = (await reference.get()).data();
     const role = roleForRequest(req, updated);
+    if (isCollege) {
+      await logCollegeEvent(firebaseAdmin, {
+        uid: req.user.uid, profile: updated, action: 'college_profile_updated', requestId: req.requestId,
+      });
+    }
     return res.json({
-      user: serializeProfile(req.user.uid, req.user.email, updated, role),
+      user: serializeProfile(req.user.uid, req.user.email, updated, role, req.user.emailVerified),
     });
   } catch (err) {
     return next(err);
@@ -346,42 +367,39 @@ router.post('/profile/college-resubmit', requireFirebaseAuth, async (req, res, n
       .firestore()
       .collection(PROFILE_COLLECTION)
       .doc(req.user.uid);
-    const snapshot = await reference.get();
-    if (!snapshot.exists || snapshot.data()?.role !== 'college') {
-      return res.status(404).json({
-        error: 'COLLEGE_NOT_FOUND',
-        message: 'College registration not found.',
+    const changes = { ...parsed.data };
+    // Admin screens and the app read either name, so they are kept the same.
+    const name = changes.institutionName || changes.collegeName;
+    if (name) changes.institutionName = changes.collegeName = name;
+    const newStatus = req.user.emailVerified ? 'pending' : AWAITING_EMAIL;
+    let failure = null;
+    let previousStatus = '';
+    await firebaseAdmin.firestore().runTransaction(async (tx) => {
+      const current = (await tx.get(reference)).data();
+      previousStatus = collegeStatus(current);
+      failure = current?.role !== 'college'
+        ? [404, 'COLLEGE_NOT_FOUND', 'College registration not found.']
+        : !['rejected', 'needs_info'].includes(previousStatus)
+          ? [409, 'INVALID_RESUBMIT_STATE', 'Only rejected or additional-info requests can be resubmitted.']
+          : null;
+      if (failure) return;
+      tx.update(reference, {
+        ...changes,
+        collegeApprovalStatus: newStatus,
+        collegeApprovalReason: '',
+        collegeRejectionReason: '',
+        collegeSubmittedAt: new Date().toISOString(),
+        resubmittedAt: firebaseAdmin.firestore.FieldValue.serverTimestamp(),
+        updatedAt: firebaseAdmin.firestore.FieldValue.serverTimestamp(),
       });
-    }
-    const current = snapshot.data();
-    const currentStatus = String(current.collegeApprovalStatus || 'pending').toLowerCase();
-    if (currentStatus !== 'rejected' && currentStatus !== 'needs_info') {
-      return res.status(409).json({
-        error: 'INVALID_RESUBMIT_STATE',
-        message: 'Only rejected or additional-info requests can be resubmitted.',
-      });
-    }
-
-    await reference.update({
-      ...parsed.data,
-      collegeApprovalStatus: 'pending',
-      collegeRejectionReason: '',
-      resubmittedAt: firebaseAdmin.firestore.FieldValue.serverTimestamp(),
-      updatedAt: firebaseAdmin.firestore.FieldValue.serverTimestamp(),
     });
-    await recordSecurityEvent(firebaseAdmin, {
-      actorUid: req.user.uid,
-      eventType: 'college_resubmitted',
-      targetResourceId: req.user.uid,
-      previousStatus: currentStatus,
-      newStatus: 'pending',
-      requestId: req.requestId || '',
-      result: 'success',
-    });
-
+    if (failure) return res.status(failure[0]).json({ error: failure[1], message: failure[2] });
     const updated = (await reference.get()).data();
+    await logCollegeEvent(firebaseAdmin, {
+      uid: req.user.uid, profile: updated, action: 'college_resubmitted', previousStatus, newStatus, requestId: req.requestId,
+    });
     return res.json({
-      user: serializeProfile(req.user.uid, req.user.email, updated, 'college'),
+      user: serializeProfile(req.user.uid, req.user.email, updated, 'college', req.user.emailVerified),
     });
   } catch (err) {
     return next(err);

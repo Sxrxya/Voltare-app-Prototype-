@@ -25,46 +25,25 @@ class AuthSessionResult {
   final AuthUser user;
 }
 
+/// Someone signed in who still has to send their college's details.
 class PendingCollegeAuth {
   const PendingCollegeAuth({
     required this.email,
-    required this.emailVerified,
-    required this.provider,
     this.representativeName = '',
-    this.phone = '',
-    this.institutionName = '',
-    this.designation = 'Training & Placement Officer',
-    this.address = '',
   });
 
   final String email;
-  final bool emailVerified;
-  final String provider; // 'password' | 'google'
   final String representativeName;
-  final String phone;
-  final String institutionName;
-  final String designation;
-  final String address;
+}
 
-  PendingCollegeAuth copyWith({
-    bool? emailVerified,
-    String? representativeName,
-    String? phone,
-    String? institutionName,
-    String? designation,
-    String? address,
-  }) {
-    return PendingCollegeAuth(
-      email: email,
-      emailVerified: emailVerified ?? this.emailVerified,
-      provider: provider,
-      representativeName: representativeName ?? this.representativeName,
-      phone: phone ?? this.phone,
-      institutionName: institutionName ?? this.institutionName,
-      designation: designation ?? this.designation,
-      address: address ?? this.address,
-    );
-  }
+/// Raised when a sign-in needs a decision from the person before going on.
+abstract class AccountChoiceCode {
+  /// No VOLTARE account exists yet: ask whether to open a candidate or a
+  /// college one, so that a wrong login tab never decides it.
+  static const newAccount = 'ACCOUNT_TYPE_REQUIRED';
+
+  /// The College tab was used with an email that has a candidate account.
+  static const candidateAccount = 'CANDIDATE_ACCOUNT';
 }
 
 class CollegeAuthOutcome {
@@ -115,22 +94,10 @@ abstract class AuthServiceAdapter {
     required int graduationYear,
   });
 
-  Future<AuthSessionResult> registerCollege({
-    required String representativeName,
-    required String email,
-    required String password,
-    required String phone,
-    required String institutionName,
-    required String designation,
-    required String address,
-  });
-
   Future<CollegeAuthOutcome> signInCollegeWithEmail({
     required String email,
     required String password,
   });
-
-  Future<CollegeAuthOutcome> signInCollegeWithGoogle();
 
   Future<CollegeAuthOutcome> startCollegeRegistration({
     required String representativeName,
@@ -153,6 +120,21 @@ abstract class AuthServiceAdapter {
   });
 
   Future<void> cancelPendingCollegeRegistration();
+
+  /// Opens the signed-in person's candidate account, creating it if needed.
+  Future<AuthSessionResult> continueAsCandidate();
+
+  /// Lets a new sign-in send college details instead.
+  Future<PendingCollegeAuth> continueAsCollege();
+
+  /// Asks an administrator to turn a candidate account into a college one.
+  Future<void> requestCollegeAccount(String institutionName);
+
+  /// Whether the signed-in person confirms their identity with a password.
+  bool get signsInWithPassword;
+
+  /// Signs the current person in again before something irreversible.
+  Future<void> confirmIdentity({String? password});
 
   Future<void> requestPasswordReset(String email);
   Future<AuthUser?> restoreCurrentUser(String? token);

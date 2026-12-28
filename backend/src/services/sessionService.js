@@ -128,8 +128,8 @@ async function logoutSession(firebaseAdmin, { uid, sessionId = '', fcmToken = ''
   });
 
   if (fcmToken) {
-    const tokenHash = crypto.createHash('sha256').update(fcmToken).digest('hex');
-    await db.collection(config.deviceTokensCollection).doc(`${uid}_${tokenHash}`).delete().catch(() => {});
+    // Without this the next person on a shared phone receives this account's messages.
+    await require('./fcmService').removeDeviceToken(firebaseAdmin, { uid, token: fcmToken }).catch(() => {});
   }
 
   await recordSecurityEvent(firebaseAdmin, {

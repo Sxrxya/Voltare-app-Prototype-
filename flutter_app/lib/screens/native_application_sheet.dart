@@ -106,7 +106,6 @@ class _NativeApplicationSheetState
                 {
                   'id': widget.job.jobId,
                   'title': widget.job.jobTitle,
-                  'company': widget.job.companyName
                 }
               ],
               'primary': {'status': 'matched', 'roleId': widget.job.jobId},
@@ -486,9 +485,8 @@ class _NativeApplicationSheetState
             DropdownMenuItem(
               value: role['id'] as String,
               child: Text(
-                (role['company'] as String).isEmpty
-                    ? role['title'] as String
-                    : '${role['title']} · ${role['company']}',
+                // The server adds the Job ID when two open roles share a name.
+                role['label'] as String? ?? role['title'] as String,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
@@ -569,7 +567,7 @@ class _NativeApplicationSheetState
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '${widget.job.jobTitle} · ${widget.job.companyName}',
+                          widget.job.jobTitle,
                           style: VoltareTheme.bodySans(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,

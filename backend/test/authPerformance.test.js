@@ -21,6 +21,7 @@ test('admin auth verifies once per request, shares profile, and checks fresh on 
       if(id.endsWith('/rbac'))return {hasPermission:()=>true};
       if(id.endsWith('/sessionService'))return {verifySession:async()=>{sessions++;return {valid:true};}};
       if(id.endsWith('/auditService'))return {recordSecurityEvent:async()=>{}};
+      if(id.endsWith('/collegeStatus'))return {collegeStatus:()=>'approved'};
       if(id.endsWith('/requestErrors'))return {logFailure:()=>{}};
       throw Error(id);
     }

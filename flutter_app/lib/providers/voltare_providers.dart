@@ -29,9 +29,13 @@ final dioClientProvider = Provider<VoltareDioClient>((ref) {
   return client;
 });
 
+/// Set while someone refreshes Career Reads by hand.
+final careerReadsRefreshProvider = StateProvider<bool>((_) => false);
+
 final careerReadsProvider =
     FutureProvider.autoDispose<List<CareerArticle>>((ref) {
-  return CareerReadsService(ref.watch(dioClientProvider)).load();
+  return CareerReadsService(ref.watch(dioClientProvider))
+      .load(refresh: ref.read(careerReadsRefreshProvider));
 });
 
 final adminServiceProvider = Provider<AdminService>((ref) {
@@ -119,6 +123,7 @@ class AuthSessionState {
     this.user,
     this.token,
     this.pendingCollegeAuth,
+    this.accountChoice,
     this.splashCompleted = false,
     this.isRestoring = true,
     this.isLoading = false,
@@ -128,6 +133,9 @@ class AuthSessionState {
   final AuthUser? user;
   final String? token;
   final PendingCollegeAuth? pendingCollegeAuth;
+
+  /// An [AccountChoiceCode] the person has to answer before going on.
+  final String? accountChoice;
   final bool splashCompleted;
   final bool isRestoring;
   final bool isLoading;
@@ -140,6 +148,7 @@ class AuthSessionState {
     String? token,
     PendingCollegeAuth? pendingCollegeAuth,
     bool clearPendingCollegeAuth = false,
+    String? accountChoice,
     bool clearUser = false,
     bool? splashCompleted,
     bool? isRestoring,
@@ -153,6 +162,8 @@ class AuthSessionState {
       pendingCollegeAuth: clearPendingCollegeAuth
           ? null
           : (pendingCollegeAuth ?? this.pendingCollegeAuth),
+      // Asked once: any later change of state drops it.
+      accountChoice: accountChoice,
       splashCompleted: splashCompleted ?? this.splashCompleted,
       isRestoring: isRestoring ?? this.isRestoring,
       isLoading: isLoading ?? this.isLoading,
@@ -281,10 +292,7 @@ class AuthController extends StateNotifier<AuthSessionState> {
       await _ref.read(voltareDataProvider.notifier).refreshAll();
       return true;
     } catch (e) {
-      state = state.copyWith(
-        isLoading: false,
-        error: authErrorMessage(e),
-      );
+      _signInFailed(e);
       return false;
     }
   }
@@ -359,10 +367,74 @@ class AuthController extends StateNotifier<AuthSessionState> {
     }
   }
 
-  AuthServiceAdapter get _activeCollegeAdapter =>
-      state.pendingCollegeAuth?.provider == 'google'
-          ? _ref.read(googleAuthAdapterProvider)
-          : _repo.authAdapter;
+  static String? _choiceIn(Object error) => error is AppSessionException &&
+          (error.code == AccountChoiceCode.newAccount ||
+              error.code == AccountChoiceCode.candidateAccount)
+      ? error.code
+      : null;
+
+  /// Shows [error], or the question it stands for.
+  void _signInFailed(Object error) {
+    final choice = _choiceIn(error);
+    state = choice == null
+        ? state.copyWith(
+            isLoading: false,
+            error: authErrorMessage(error),
+            clearUser: true,
+          )
+        : state.copyWith(
+            isLoading: false,
+            clearError: true,
+            clearUser: true,
+            accountChoice: choice,
+          );
+  }
+
+  /// The adapter that made the current sign-in: Google is live in demo mode too.
+  AuthServiceAdapter get _signedInAdapter => AppConfig.demoMode
+      ? _ref.read(googleAuthAdapterProvider)
+      : _repo.authAdapter;
+
+  Future<bool> continueAsCandidate() async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final result = await _signedInAdapter.continueAsCandidate();
+      state = state.copyWith(
+        user: result.user,
+        token: result.token,
+        isLoading: false,
+      );
+      await _ref.read(voltareDataProvider.notifier).refreshAll();
+      unawaited(_syncDeviceTokenForSession(result.user));
+      return true;
+    } catch (error) {
+      _signInFailed(error);
+      return false;
+    }
+  }
+
+  Future<bool> continueAsCollege() async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final pending = await _signedInAdapter.continueAsCollege();
+      state = state.copyWith(pendingCollegeAuth: pending, isLoading: false);
+      return true;
+    } catch (error) {
+      _signInFailed(error);
+      return false;
+    }
+  }
+
+  /// Returns what went wrong, or null once the administrator has been asked.
+  Future<String?> requestCollegeAccount(String institutionName) async {
+    try {
+      await _signedInAdapter.requestCollegeAccount(institutionName);
+      await _signedInAdapter.signOut();
+      return null;
+    } catch (error) {
+      return authErrorMessage(error);
+    }
+  }
 
   Future<bool> signInCollegeWithEmail(String email, String password) async {
     state = state.copyWith(isLoading: true, clearError: true);
@@ -390,23 +462,9 @@ class AuthController extends StateNotifier<AuthSessionState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(
-        isLoading: false,
-        error: authErrorMessage(e),
-        clearUser: true,
-      );
+      _signInFailed(e);
       return false;
     }
-  }
-
-  Future<bool> signInCollegeWithGoogle() async {
-    state = state.copyWith(
-      isLoading: false,
-      error:
-          'College accounts must sign in with official institutional email and password.',
-      clearUser: true,
-    );
-    return false;
   }
 
   Future<bool> startCollegeRegistration({
@@ -438,12 +496,15 @@ class AuthController extends StateNotifier<AuthSessionState> {
           isLoading: false,
         );
         await _ref.read(voltareDataProvider.notifier).refreshAll();
+        unawaited(_syncDeviceTokenForSession(session.user));
         return true;
       }
       state = state.copyWith(
         pendingCollegeAuth: outcome.pending,
         clearUser: true,
         isLoading: false,
+        error: 'Your sign-in was created, but the request could not be sent. '
+            'Check your connection and send it again.',
       );
       return false;
     } catch (e) {
@@ -458,7 +519,7 @@ class AuthController extends StateNotifier<AuthSessionState> {
   Future<bool> resendCollegeVerificationEmail() async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      await _activeCollegeAdapter.resendCollegeVerificationEmail();
+      await _repo.authAdapter.resendCollegeVerificationEmail();
       state = state.copyWith(isLoading: false);
       return true;
     } catch (e) {
@@ -476,7 +537,7 @@ class AuthController extends StateNotifier<AuthSessionState> {
   }) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      final outcome = await _activeCollegeAdapter.completeCollegeRegistration(
+      final outcome = await _repo.authAdapter.completeCollegeRegistration(
         representativeName: representativeName,
         phone: phone,
         institutionName: institutionName,
@@ -507,32 +568,12 @@ class AuthController extends StateNotifier<AuthSessionState> {
   }
 
   Future<void> cancelPendingCollegeRegistration() async {
-    final adapter = _activeCollegeAdapter;
+    final adapter = _repo.authAdapter;
     await adapter.cancelPendingCollegeRegistration();
     state = state.copyWith(
       clearPendingCollegeAuth: true,
       clearError: true,
       isLoading: false,
-    );
-  }
-
-  Future<bool> registerCollege({
-    required String representativeName,
-    required String email,
-    required String password,
-    required String phone,
-    required String institutionName,
-    required String designation,
-    required String address,
-  }) async {
-    return startCollegeRegistration(
-      representativeName: representativeName,
-      email: email,
-      password: password,
-      phone: phone,
-      institutionName: institutionName,
-      designation: designation,
-      address: address,
     );
   }
 
@@ -591,6 +632,36 @@ class AuthController extends StateNotifier<AuthSessionState> {
     if (json != null && state.user?.id == current.id) {
       state = state.copyWith(user: AuthUser.fromJson(json));
     }
+  }
+
+  /// Saves the details an approved college may change itself.
+  Future<void> updateCollegeDetails(Map<String, String> details) async {
+    final response = await _repo.dioClient.raw.patch<Map<String, dynamic>>(
+      '/api/profile',
+      data: details,
+      options: VoltareDioClient.inlineErrors(),
+    );
+    final json = response.data?['user'] as Map<String, dynamic>?;
+    if (json != null) state = state.copyWith(user: AuthUser.fromJson(json));
+  }
+
+  bool get signsInWithPassword => _signedInAdapter.signsInWithPassword;
+
+  /// Deletes the account for good after confirming who is asking. Returns what
+  /// went wrong, or null when it is gone and the app is signed out.
+  Future<String?> deleteAccount({String? password}) async {
+    try {
+      await _signedInAdapter.confirmIdentity(password: password);
+      await _repo.dioClient.raw.post<Map<String, dynamic>>(
+        '/api/account/deletion',
+        data: {'confirm': 'DELETE'},
+        options: VoltareDioClient.inlineErrors(),
+      );
+    } catch (error) {
+      return authErrorMessage(error);
+    }
+    await signOut();
+    return null;
   }
 
   Future<void> updateProfile(AuthUser updatedUser) async {
@@ -714,11 +785,7 @@ class AuthController extends StateNotifier<AuthSessionState> {
       await _ref.read(voltareDataProvider.notifier).refreshAll();
       return true;
     } catch (e) {
-      state = state.copyWith(
-        isLoading: false,
-        error: authErrorMessage(e),
-        clearUser: true,
-      );
+      _signInFailed(e);
       return false;
     }
   }
