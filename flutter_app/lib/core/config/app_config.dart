@@ -24,10 +24,28 @@ class AppConfig {
     defaultValue: 'connect@voltare.in',
   );
 
-  // Not published yet: links appear in the app once these are provided.
-  static const String privacyPolicyUrl =
-      String.fromEnvironment('PRIVACY_POLICY_URL');
-  static const String termsUrl = String.fromEnvironment('TERMS_URL');
+  /// True once the pages below are approved and online. Until then the app
+  /// does not link to them.
+  static const bool policyPagesPublished =
+      bool.fromEnvironment('POLICY_PAGES_PUBLISHED');
+  static const String privacyPolicyUrl = policyPagesPublished
+      ? String.fromEnvironment(
+          'PRIVACY_POLICY_URL',
+          defaultValue: 'https://www.voltare.in/privacy-policy',
+        )
+      : '';
+  static const String termsUrl = policyPagesPublished
+      ? String.fromEnvironment(
+          'TERMS_URL',
+          defaultValue: 'https://www.voltare.in/terms-of-service',
+        )
+      : '';
+  static const String accountDeletionUrl = policyPagesPublished
+      ? String.fromEnvironment(
+          'ACCOUNT_DELETION_URL',
+          defaultValue: 'https://www.voltare.in/account-deletion',
+        )
+      : '';
 
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',

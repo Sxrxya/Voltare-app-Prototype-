@@ -1,51 +1,89 @@
 # Account deletion and data handling
 
-> **Release blocker: retention period not decided.** VOLTARE has not decided how
-> long applications and assessment reports are kept. Until then deletion in the
-> app stays off. Do not state a period, or say these records are deleted, in the
-> app, the Privacy Policy, the Play Console or on the website.
+> **Not approved yet.** Management still has to approve the 12-month retention
+> period, the consent wording and the three policy pages. Until then both
+> switches below stay `false` in production, and nobody is told a period.
 
-## The switch
+## Switches (backend)
 
-`ACCOUNT_DELETION_ENABLED` on the backend is off unless it is exactly `true`.
-While it is off, the server refuses every deletion request and the app offers
-**Contact Administrator** instead. Turning it on needs no new app version.
+| Setting | Default | Meaning |
+|---|---|---|
+| `ACCOUNT_DELETION_ENABLED` | `false` | People can delete their account in the app. While off, the server refuses and the app offers **Contact Administrator** |
+| `RETENTION_APPROVED` | `false` | People with recruitment records are asked whether these may be kept |
+| `RETENTION_MONTHS` | `12` | The proposed period |
+| `RETENTION_CONSENT_PRESELECTED` | `true` | Whether the box is ticked in advance |
+| `RETENTION_POLICY_VERSION` | `draft` | Name of the approved text, stored with each consent. Change it whenever the text or period changes |
 
-Before turning it on:
+None of them needs a new app version. With deletion on and retention not
+approved, nobody is asked and the records of everyone who leaves are due for
+erasure.
 
-1. Decide the retention period, and who removes the records when it ends.
-2. Put the same answer in the Privacy Policy, `web/account-deletion.html`, the
-   deletion dialog in the app and the Play Console data safety form.
-3. Check whether the Teable token may delete App Accounts rows.
+**For management and a lawyer:** a box ticked in advance may not count as valid
+consent. India's DPDP Act asks for a "clear affirmative action", and the GDPR does
+not accept pre-ticked boxes. If it is not valid, the records kept because of it
+should not have been kept. Setting `RETENTION_CONSENT_PRESELECTED=false` leaves
+the box empty. Each consent records whether its box was ticked in advance.
+
+## What the person sees
+
+**Profile → Delete Account**, or the status page of a college that is not
+approved. It needs a sign-in from the last ten minutes. The account is deleted
+whatever they choose about retention. The Super Admin account cannot be deleted.
+
+- **Box ticked:** recruitment records are kept until the date shown. They withdraw
+  by writing to connect@voltare.in.
+- **Box empty, or not asked:** an administrator is asked to erase the records.
 
 ## What happens to each record
 
-Nothing below marked **kept** has an end date, and nothing removes it
-automatically.
+| Where | Record | When the account is deleted | When the records are erased |
+|---|---|---|---|
+| Firebase Authentication | Sign-in | Deleted | |
+| Firestore | Profile, session, notifications, device tokens, application receipts, VCI requests and releases, feedback, ID reservations | Deleted | |
+| Teable, app_accounts | Row with photo and saved resume | Deleted (goes to the trash) | |
+| Teable, Master Candidate Table | Personal details, resume and ROE attachments | Follows the choice | Deleted |
+| Teable, Applications | Applications, stages, remarks | Follows the choice | Deleted |
+| Teable, VCI_Report, Assessment Test, Interview Assessment | Scores, matched by candidate ID | Follows the choice | Deleted. Left for a person when two candidates share the ID or the ID is incomplete |
+| Teable, AI Screening Tests | Rows that name the candidate or application record | Follows the choice | Deleted |
+| Teable, ROE Inbox | Signed documents with the person's email | Stay | Listed; a person decides, because they may have to be kept by law |
+| Teable, AI Audit Log | AI output, with a free-text candidate reference | Stays | **Not found by the app.** Look for the person by hand |
+| Firestore, `confirmedPlacements`, `voltareReapplications` | Decisions about the applications | Follow the choice | Deleted |
+| Firestore, `adminActivityLogs` | Who did what | Stays, without the person's name | Stays, without names |
+| Firestore, `securityAuditLogs` | Account ID, action, time | Stays | Stays |
+| Firestore, `accountDeletions` | Consent, dates, record IDs | Kept | Record IDs and candidate ID removed; the consent and dates stay as proof |
+| Firebase Storage | The app no longer writes to it | Not checked | Look once in the console for an old `resumes/` folder |
 
-| Where | Record | On deletion |
-|---|---|---|
-| Firebase Authentication | Sign-in | Deleted |
-| Firestore | Profile, session, notifications, device tokens, application receipts, VCI requests and releases, feedback, ID reservations | Deleted |
-| Teable, App Accounts | Row with photo and the resume saved in the app | Deleted; listed for the administrator if the token may not delete |
-| Teable, Candidate | Personal and education details, candidate ID | **Kept** |
-| Teable, Applications | Applications, their stages and results, and the resume sent with each | **Kept** |
-| Teable, VCI_Report | Assessment scores and reports | **Kept** |
-| Firestore, `confirmedPlacements` and `voltareReapplications` | Decisions linked to Teable record IDs | **Kept** |
-| Firestore, `accountDeletions` | Account ID, role, candidate ID, Teable record IDs, dates | **Kept** |
-| Firestore, `adminActivityLogs` and `securityAuditLogs` | Who did what. Entries from before the deletion can contain the person's name | **Kept** |
+Candidate records are found through the account's link or its verified primary
+email address. A record that only has the address as secondary email is not found.
 
-Teable's own trash, record history and backups, and the Render logs, are outside
-the app and were not checked.
+Outside the app and not covered: Teable's record history, backups and attachment
+files after the trash is emptied (ask Teable), the server's own log files on
+Render, email, exports and copies people made.
 
-## How it works when it is on
+## For the Super Admin: Data Retention
 
-- Candidates, colleges and recruiters delete their own account under **Profile →
-  Delete Account**, or on the status page of a college that is not approved. It
-  needs a sign-in from the last ten minutes. The Super Admin cannot use it.
-- A deleted candidate with a Teable record appears under **Needs Your Action →
-  Deleted accounts with records left**. The administrator records what was done
-  with the rows; the app never deletes them.
-- When a college officer leaves, open rosters move to a colleague at the same
-  college. If there is none, the students are unassigned.
-- An interrupted deletion can be repeated: the sign-in is removed last.
+Only the Super Admin sees this page. Nothing is erased automatically: when a
+period ends, consent is withdrawn or was refused, the account appears under
+**Needs Your Action**.
+
+1. **Withdrawal.** Search for the person's email address and choose **Record
+   withdrawal of consent**. The records are then due at once.
+2. **Erase.** The page shows the person and how many rows will go. Until the
+   consent ends the server refuses. If the person has an account again, their
+   records are left alone.
+3. **Postpone** for 30 days with a legal reason. It comes back by itself.
+4. **Finish by hand.** Empty the listed rows from the Teable trash, decide about
+   the listed rows, look in the AI Audit Log, and confirm.
+
+Every step is written to the Activity Log and the security log. If the Teable
+token may not delete, the rows are listed and the request stays open.
+
+## Before switching it on
+
+1. Management approves the period, the wording and the ticked box.
+2. The Privacy Policy, Terms and account deletion pages are online and say the
+   same. Draft for the last one: `docs/drafts/account-deletion.html`.
+3. The Teable token may delete rows in every table marked "Deleted" above, in all
+   three bases. Test it with a test candidate.
+4. Set `RETENTION_POLICY_VERSION` and `RETENTION_APPROVED=true`, then
+   `ACCOUNT_DELETION_ENABLED=true`, and delete a test account from start to end.

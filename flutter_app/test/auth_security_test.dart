@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:voltare_app/core/config/app_config.dart';
+import 'package:voltare_app/models/voltare_models.dart';
 import 'package:voltare_app/providers/voltare_providers.dart';
 import 'package:voltare_app/screens/auth_screens.dart';
 import 'package:voltare_app/services/adapters/service_interfaces.dart';
@@ -131,6 +132,46 @@ void main() {
     expect(auth.calls, ['delete wrong', 'delete right']);
   });
 
+  for (final retain in [true, false]) {
+    testWidgets('retention is optional and ticked in advance; deletion goes on when it is ${retain ? 'kept' : 'refused'}', (tester) async {
+      late _Choices auth;
+      await tester.pumpWidget(ProviderScope(
+        overrides: [authProvider.overrideWith((ref) => auth = _Choices(ref, '',
+            offer: const RetentionOffer(months: 12, preselected: true, policyVersion: 'v1')))],
+        child: MaterialApp(home: Scaffold(body: Builder(
+          builder: (context) => TextButton(onPressed: () => showDeleteAccountDialog(context), child: const Text('open'))))),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      final consent = find.widgetWithText(CheckboxListTile, 'Keep my candidate record, resume, applications and assessment reports for up to 12 months, so that VOLTARE can consider me for future opportunities');
+      expect(tester.widget<CheckboxListTile>(consent).value, isTrue);
+      expect(find.textContaining('Your account is deleted either way.'), findsOneWidget);
+      if (!retain) await tester.tap(consent);
+      await tester.tap(find.text('I understand and want to delete my account'));
+      await tester.enterText(find.byType(TextField), 'right');
+      await tester.pump();
+      final delete = find.widgetWithText(FilledButton, 'Delete account');
+      await tester.ensureVisible(delete);
+      await tester.tap(delete);
+      await tester.pumpAndSettle();
+      expect(auth.calls, ['delete right retain=$retain']);
+      expect(find.textContaining(retain ? 'kept until 28 Dec 2027' : 'An administrator will now erase'), findsOneWidget);
+    });
+  }
+
+  test('the retention offer is read from the server, and nothing is assumed without one', () {
+    expect(DeletionOptions.fromJson({'enabled': true, 'retention': null}).retention, isNull);
+    expect(DeletionOptions.fromJson({}).enabled, isFalse);
+    final offer = DeletionOptions.fromJson({'enabled': true, 'retention': {'months': 6, 'preselected': false, 'policyVersion': 'v2'}}).retention!;
+    expect((offer.months, offer.preselected, offer.policyVersion), (6, false, 'v2'));
+  });
+
+  test('the app links to the policy pages only once they are published', () {
+    for (final url in [AppConfig.privacyPolicyUrl, AppConfig.termsUrl, AppConfig.accountDeletionUrl]) {
+      expect(url, AppConfig.policyPagesPublished ? startsWith('https://') : isEmpty);
+    }
+  });
+
   for (final (name, enabled, text) in [
     ('is switched off', false, 'You cannot delete your account in the app yet.'),
     ('cannot be checked', null, 'Could not check whether deletion is available.'),
@@ -162,15 +203,17 @@ void main() {
 }
 
 class _Choices extends AuthController {
-  _Choices(super.ref, this.code, {this.enabled = true}) {
+  _Choices(super.ref, this.code, {this.enabled = true, this.offer}) {
     state = const AuthSessionState(splashCompleted: true, isRestoring: false);
   }
   final String code;
   final bool? enabled;
+  final RetentionOffer? offer;
   final calls = <String>[];
 
   @override
-  Future<bool> accountDeletionEnabled() async => enabled ?? (throw StateError('offline'));
+  Future<DeletionOptions> deletionOptions() async =>
+      DeletionOptions(enabled: enabled ?? (throw StateError('offline')), retention: offer);
   @override
   bool get signsInWithPassword => true;
   @override
@@ -195,8 +238,11 @@ class _Choices extends AuthController {
   }
 
   @override
-  Future<String?> deleteAccount({String? password}) async {
-    calls.add('delete $password');
-    return password == 'right' ? null : 'Wrong password.';
+  Future<DeletionResult> deleteAccount({String? password, RetentionOffer? offer, bool retain = false}) async {
+    calls.add('delete $password${offer == null ? '' : ' retain=$retain'}');
+    if (password != 'right') throw AppSessionException('Wrong password.');
+    return offer == null
+        ? const DeletionResult()
+        : DeletionResult(keptUntil: retain ? DateTime(2027, 12, 28) : null, erasurePending: !retain);
   }
 }

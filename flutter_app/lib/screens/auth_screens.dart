@@ -1417,6 +1417,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             ),
           ),
         ),
+        const PolicyLinks(),
         const SizedBox(height: 10),
         ElevatedButton(
           onPressed: auth.isLoading ? null : _submitCandidateSignup,

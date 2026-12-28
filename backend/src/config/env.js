@@ -53,8 +53,13 @@ const config = {
     'deviceTokens',
   requireMfaForPrivileged:
     String(process.env.REQUIRE_MFA_FOR_PRIVILEGED || 'false').toLowerCase() === 'true',
-  // Off until the company decides how long recruitment records are kept.
+  // Both stay off in production until management approves the policy pages and
+  // the retention period: flutter_app/docs/account-deletion.md
   accountDeletionEnabled: process.env.ACCOUNT_DELETION_ENABLED === 'true',
+  retentionApproved: process.env.RETENTION_APPROVED === 'true',
+  retentionMonths: Math.min(60, Math.max(1, Math.floor(Number(process.env.RETENTION_MONTHS)) || 12)),
+  retentionPreselected: process.env.RETENTION_CONSENT_PRESELECTED !== 'false',
+  retentionPolicyVersion: (process.env.RETENTION_POLICY_VERSION || 'draft').trim(),
   nodeEnv: (process.env.NODE_ENV || 'development').trim(),
   cacheTtlMs: positiveSeconds('JOBS_CACHE_TTL_SECONDS', Math.max(1,Math.min(3600,Math.ceil(Number(process.env.JOBS_CACHE_TTL_MS)||60000)/1000)))*1000,
   wixTimeoutMs: Number(process.env.WIX_TIMEOUT_MS || 10000),

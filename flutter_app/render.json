@@ -1,4 +1,9 @@
 {
  "DEMO_MODE": "false",
- "API_BASE_URL": "https://voltare-app-prototype.onrender.com"
+ "API_BASE_URL": "https://voltare-app-prototype.onrender.com",
+ "SUPPORT_EMAIL": "connect@voltare.in",
+ "POLICY_PAGES_PUBLISHED": "false",
+ "PRIVACY_POLICY_URL": "https://www.voltare.in/privacy-policy",
+ "TERMS_URL": "https://www.voltare.in/terms-of-service",
+ "ACCOUNT_DELETION_URL": "https://www.voltare.in/account-deletion"
 }

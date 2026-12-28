@@ -65,7 +65,7 @@ final resumeAdapterProvider = Provider<ResumeStorageAdapter>((ref) {
   if (AppConfig.demoMode) {
     return DemoResumeStorageAdapter(ref.watch(demoDatabaseProvider));
   }
-  return ProductionFirebaseStorageAdapter(ref.watch(dioClientProvider));
+  return ProductionResumeAdapter(ref.watch(dioClientProvider));
 });
 
 final backupAdapterProvider = Provider<BackupSyncAdapter>((ref) {
@@ -648,37 +648,54 @@ class AuthController extends StateNotifier<AuthSessionState> {
 
   bool get signsInWithPassword => _signedInAdapter.signsInWithPassword;
 
-  /// Whether the server lets people delete their own account.
-  Future<bool> accountDeletionEnabled() async {
-    if (AppConfig.demoMode) return false;
+  /// What the server allows and offers to someone who wants to leave.
+  Future<DeletionOptions> deletionOptions() async {
+    if (AppConfig.demoMode) return const DeletionOptions(enabled: false);
     try {
       final response = await _repo.dioClient.raw.get<Map<String, dynamic>>(
         '/api/account/deletion',
         options: VoltareDioClient.inlineErrors(),
       );
-      return response.data?['enabled'] == true;
+      return DeletionOptions.fromJson(response.data ?? const {});
     } on DioException catch (error) {
       // A server without this feature.
-      if (error.response?.statusCode == 404) return false;
+      if (error.response?.statusCode == 404) {
+        return const DeletionOptions(enabled: false);
+      }
       rethrow;
     }
   }
 
-  /// Deletes the account for good after confirming who is asking. Returns what
-  /// went wrong, or null when it is gone and the app is signed out.
-  Future<String?> deleteAccount({String? password}) async {
+  /// Deletes the account for good after confirming who is asking, and signs
+  /// out. [offer] is the retention the person was asked about, and [retain]
+  /// their answer. Throws a message that can be shown when it did not work.
+  Future<DeletionResult> deleteAccount({
+    String? password,
+    RetentionOffer? offer,
+    bool retain = false,
+  }) async {
+    final DeletionResult result;
     try {
       await _signedInAdapter.confirmIdentity(password: password);
-      await _repo.dioClient.raw.post<Map<String, dynamic>>(
+      final response = await _repo.dioClient.raw.post<Map<String, dynamic>>(
         '/api/account/deletion',
-        data: {'confirm': 'DELETE'},
+        data: {
+          'confirm': 'DELETE',
+          if (offer != null)
+            'retention': {
+              'retain': retain,
+              'months': offer.months,
+              'policyVersion': offer.policyVersion,
+            },
+        },
         options: VoltareDioClient.inlineErrors(),
       );
+      result = DeletionResult.fromJson(response.data ?? const {});
     } catch (error) {
-      return authErrorMessage(error);
+      throw AppSessionException(authErrorMessage(error));
     }
     await signOut();
-    return null;
+    return result;
   }
 
   Future<void> updateProfile(AuthUser updatedUser) async {

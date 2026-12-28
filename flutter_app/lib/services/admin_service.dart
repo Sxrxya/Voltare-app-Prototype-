@@ -162,10 +162,35 @@ class AdminService {
     );
   }
 
-  Future<void> closeDeletion(String uid, String outcome) async {
-    await _dioClient.raw.patch<Map<String, dynamic>>(
-      '/api/admin/account-deletions/${Uri.encodeComponent(uid)}',
-      data: {'outcome': outcome},
+  String _deletion(String uid) =>
+      '/api/admin/account-deletions/${Uri.encodeComponent(uid)}';
+
+  Future<AdminDeletions> loadDeletions({String email = ''}) async {
+    final response = await _dioClient.raw.get<Map<String, dynamic>>(
+      '/api/admin/account-deletions',
+      queryParameters: {if (email.trim().isNotEmpty) 'email': email.trim()},
+      options: VoltareDioClient.inlineErrors(),
+    );
+    return AdminDeletions.fromJson(response.data ?? const {});
+  }
+
+  Future<AdminDeletion> loadDeletion(String uid) async {
+    final response = await _dioClient.raw.get<Map<String, dynamic>>(
+      _deletion(uid),
+      options: VoltareDioClient.inlineErrors(),
+    );
+    return AdminDeletion.fromJson(response.data ?? const {});
+  }
+
+  /// [step] is `erase`, `hold`, `withdraw` or `complete`.
+  Future<void> deletionStep(
+    String uid,
+    String step,
+    Map<String, Object?> data,
+  ) async {
+    await _dioClient.raw.post<Map<String, dynamic>>(
+      '${_deletion(uid)}/$step',
+      data: data,
       options: VoltareDioClient.inlineErrors(),
     );
   }

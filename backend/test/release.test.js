@@ -75,3 +75,25 @@ test('a public job never names a client, whatever the website record holds',()=>
  const job=mapWixItemToJobRecord({title:'Analyst',company:'Acme Ltd',companyName:'Acme Ltd',client:'Acme Ltd',full_jd_display:'<p>Build.</p>'});
  assert.ok(!JSON.stringify(job).includes('Acme'));
 });
+
+test('retention: the end date, the terms and an explicit yes are all needed',()=>{
+ const {config}=require('../src/config/env');
+ const {addMonths,retentionDecision,settled}=require('../src/services/recruitmentErasure');
+ assert.equal(addMonths('2027-02-28T10:00:00.000Z',12),'2028-02-28T10:00:00.000Z');
+ assert.equal(addMonths('2028-02-29T10:00:00.000Z',12),'2029-02-28T10:00:00.000Z');
+ const now='2027-01-01T00:00:00.000Z',yes={retain:true,months:12,policyVersion:'draft'};
+ assert.equal(config.retentionApproved,false);
+ assert.equal(retentionDecision(yes,true,now).decision,'not_offered');
+ config.retentionApproved=true;
+ try{
+  assert.equal(retentionDecision(yes,true,now).expiresAt,'2028-01-01T00:00:00.000Z');
+  assert.equal(retentionDecision(yes,false,now).decision,'not_offered');
+  assert.equal(retentionDecision(undefined,true,now).decision,'declined');
+  assert.throws(()=>retentionDecision({...yes,policyVersion:'other'},true,now),{publicCode:'RETENTION_TERMS_CHANGED'});
+ }finally{config.retentionApproved=false;}
+ const row={candidateRecords:['a'],eraseAt:'2028-01-01T00:00:00.000Z',candidateId:'X'};
+ assert.equal(settled(row,now).status,'retained');
+ assert.equal(settled({...row,trash:[{id:'t'}]},now).status,'follow_up');
+ assert.equal(settled(row,'2028-01-02T00:00:00.000Z').status,'follow_up');
+ assert.deepEqual(settled({...row,candidateRecords:[]},now),{status:'done',dueAt:null,candidateId:'',candidateRecords:[]});
+});

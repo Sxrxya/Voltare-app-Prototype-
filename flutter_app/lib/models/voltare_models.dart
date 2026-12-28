@@ -1124,3 +1124,53 @@ class VciReport {
 }
 
 String encodePrettyJson(Object data) => const JsonEncoder.withIndent('  ').convert(data);
+
+/// The optional retention of recruitment records, as the server offers it.
+class RetentionOffer {
+  const RetentionOffer({
+    required this.months,
+    required this.preselected,
+    required this.policyVersion,
+  });
+
+  final int months;
+  final bool preselected;
+  final String policyVersion;
+}
+
+class DeletionOptions {
+  const DeletionOptions({required this.enabled, this.retention});
+
+  final bool enabled;
+
+  /// Null when there is nothing to ask.
+  final RetentionOffer? retention;
+
+  factory DeletionOptions.fromJson(Map<String, dynamic> json) {
+    final offer = json['retention'];
+    final months = offer is Map ? offer['months'] : null;
+    return DeletionOptions(
+      enabled: json['enabled'] == true,
+      retention: offer is Map && months is int
+          ? RetentionOffer(
+              months: months,
+              preselected: offer['preselected'] == true,
+              policyVersion: '${offer['policyVersion'] ?? ''}',
+            )
+          : null,
+    );
+  }
+}
+
+class DeletionResult {
+  const DeletionResult({this.keptUntil, this.erasurePending = false});
+
+  /// When the consent to keep recruitment records ends.
+  final DateTime? keptUntil;
+  final bool erasurePending;
+
+  factory DeletionResult.fromJson(Map<String, dynamic> json) => DeletionResult(
+        keptUntil: DateTime.tryParse('${json['keptUntil'] ?? ''}'),
+        erasurePending: json['erasurePending'] == true,
+      );
+}

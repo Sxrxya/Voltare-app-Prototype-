@@ -44,6 +44,7 @@ String authErrorMessage(Object error) {
     case 'ACCOUNT_TYPE_UNCHANGED':
     case 'ADMIN_DELETE_FORBIDDEN':
     case 'REAUTH_REQUIRED':
+    case 'RETENTION_TERMS_CHANGED':
       final message = (data as Map)['message'];
       if (message is String && message.isNotEmpty) return safeAuthText(message);
     case 'MFA_REQUIRED':

@@ -8,8 +8,9 @@ const { logFailure } = require('./requestErrors');
 const { inboxFor } = require('./recruitmentNotifications');
 const { queryRecords, deleteRecord } = require('./teable/teableService');
 const { APP_ACCOUNTS_FIELDS } = require('./teableClient');
+const { table, candidateField, normalizeEmail, rowsByEmail } = require('./recruitment');
+const { DELETIONS, labelFor, retentionDecision, settled, redactLogs } = require('./recruitmentErasure');
 
-const DELETIONS = 'accountDeletions';
 // Deleting an account needs a sign-in from the last few minutes, not just a phone left unlocked.
 const RECENT_SIGN_IN_SECONDS = 10 * 60;
 
@@ -46,15 +47,17 @@ async function leaveCollege(db, uid, profile) {
 
 /** Removes the app's own Teable row, with the photo and resume saved in it. */
 async function deleteAppAccount(user) {
-  if (!config.teableTableAppAccounts) return [];
+  if (!config.teableTableAppAccounts) return { left: [], trash: [] };
   const { records } = await queryRecords(config.teableTableAppAccounts, {
     take: 100, fieldKeyType: 'id', forceRefresh: true,
     filter: { conjunction: 'and', filterSet: [{ fieldId: APP_ACCOUNTS_FIELDS.firebaseUid, operator: 'is', value: user.uid }] },
   });
   const left = [];
+  const trash = [];
   for (const row of records.filter((item) => item.fields[APP_ACCOUNTS_FIELDS.firebaseUid] === user.uid)) {
     try {
       await deleteRecord(config.teableTableAppAccounts, row.id, { actor: { uid: user.uid } });
+      trash.push({ table: 'app_accounts', id: row.id });
     } catch (error) {
       if (error.status === 404) continue;
       // The Teable token may not be allowed to delete. The person still gets
@@ -63,16 +66,45 @@ async function deleteAppAccount(user) {
       left.push(row.id);
     }
   }
-  return left;
+  return { left, trash };
+}
+
+/** Every candidate row that belongs to this person, linked to the app or not. */
+async function candidateRecordsOf(db, user, profile, link, previous) {
+  const owners = db.collection('voltareCandidateOwners');
+  const ids = new Set([profile.candidateRecord, link?.candidateId, ...(previous.candidateRecords || [])].filter(Boolean));
+  (await owners.where('uid', '==', user.uid).get()).docs.forEach((doc) => ids.add(doc.id));
+  // An unverified address proves nothing about whose records these are.
+  if ((profile.role || user.role) === 'candidate' && user.emailVerified && user.email) {
+    const rows = await rowsByEmail(table.candidates, candidateField.email, normalizeEmail(user.email))
+      .catch((error) => { if (error.publicCode === 'CANDIDATE_MATCH_AMBIGUOUS') return []; throw error; });
+    for (const row of rows) {
+      const owner = (await owners.doc(row.id).get()).data()?.uid;
+      if (!owner || owner === user.uid) ids.add(row.id);
+    }
+  }
+  return [...ids];
+}
+
+/** A later decision about the same candidate replaces an earlier one. */
+async function supersede(db, uid, candidateRecords) {
+  if (!candidateRecords.length) return;
+  const { docs } = await db.collection(DELETIONS).where('candidateRecords', 'array-contains-any', candidateRecords.slice(0, 30)).get();
+  for (const doc of docs.filter((item) => item.id !== uid)) {
+    const row = { ...doc.data(), candidateRecords: [], outcome: 'superseded' };
+    await doc.ref.set({ ...row, ...settled(row) });
+  }
 }
 
 /**
  * Deletes an app account. Every step can be repeated, and the sign-in itself
- * goes last, so an interrupted deletion can simply be tried again. Recruitment's
- * own records (candidate, applications, VCI reports) are kept and listed for an
- * administrator, because they are business records shared with the website.
+ * goes last, so an interrupted deletion can simply be tried again.
+ *
+ * The account goes whatever [choice] says about recruitment's records. With
+ * consent those stay until it expires or is withdrawn; without it they are due
+ * for erasure at once, which an administrator authorizes.
  */
-async function deleteAccount(user) {
+async function deleteAccount(user, choice) {
   if (user.role === 'superAdmin') {
     throw workflowError(403, 'ADMIN_DELETE_FORBIDDEN', 'Administrator accounts are removed by Voltare, not from the app.');
   }
@@ -87,12 +119,20 @@ async function deleteAccount(user) {
   const profile = (await profileRef.get()).data() || {};
   const previous = (await record.get()).data() || {};
   const linkRef = db.collection('voltareCandidateLinks').doc(documentKey(uid));
-  const candidateRecord = profile.candidateRecord || (await linkRef.get()).data()?.candidateId || previous.candidateRecord || '';
+  const candidateRecords = await candidateRecordsOf(db, user, profile, (await linkRef.get()).data(), previous);
   const candidateId = profile.candidateUniqueId || previous.candidateId || '';
-  const requestedAt = previous.requestedAt || new Date().toISOString();
-  await record.set({ uid, role: profile.role || user.role, candidateRecord, candidateId, requestedAt, status: 'processing' });
+  const now = new Date().toISOString();
+  const retention = retentionDecision(choice, candidateRecords.length > 0, now);
+  const base = {
+    uid, role: profile.role || user.role, candidateRecords, candidateId, retention,
+    requestedAt: previous.requestedAt || now, eraseAt: retention.expiresAt || now, trash: previous.trash || [],
+  };
+  await record.set({ ...base, status: 'processing', dueAt: now });
+  await supersede(db, uid, candidateRecords);
 
-  const leftRows = await deleteAppAccount(user);
+  const { left, trash } = await deleteAppAccount(user);
+  if (trash.length) base.trash = [...base.trash, ...trash];
+  await record.update({ trash: base.trash });
   if (profile.role === 'college') await leaveCollege(db, uid, profile);
 
   // Receipts are stored under a hash, and the older ones do not name the account.
@@ -116,20 +156,21 @@ async function deleteAccount(user) {
     ...(email ? [removeAll(db, db.collection('collegeRosterSuggestions').where('email', '==', email))] : []),
   ]);
 
-  const followUp = Boolean(candidateRecord || leftRows.length);
   await Promise.all([profileRef.delete(), db.collection(config.sessionCollection).doc(uid).delete()]);
   await admin.auth().deleteUser(uid).catch((error) => { if (error.code !== 'auth/user-not-found') throw error; });
   await profileRef.delete(); // an open app may have recreated it a moment ago
-  await record.set({
-    status: followUp ? 'follow_up' : 'done', completedAt: new Date().toISOString(), appAccountRows: leftRows,
-  }, { merge: true });
-  // The log keeps no name or email address of the deleted account.
+  const row = { ...base, completedAt: new Date().toISOString(), appAccountRows: left };
+  await record.set({ ...row, ...settled(row) });
+  await redactLogs(db, uid, [uid]).catch((error) => logFailure(error, {}, 'DELETION_REDACTION'));
   await Promise.all([
-    writeActivity(admin, { adminUserId: uid, actorRole: profile.role || user.role, actorName: 'Account owner', action: 'account_deleted',
-      targetId: uid, targetName: candidateId || 'Deleted account', result: 'success' }).catch((error) => logFailure(error, {}, 'DELETION_ACTIVITY')),
-    recordSecurityEvent(admin, { actorUid: uid, eventType: 'account_deleted', targetResourceId: uid, result: 'success' }),
+    writeActivity(admin, { adminUserId: uid, actorRole: row.role, actorName: 'Account owner', action: 'account_deleted',
+      targetId: uid, targetName: labelFor(uid), newStatus: `retention_${retention.decision}`, result: 'success' })
+      .catch((error) => logFailure(error, {}, 'DELETION_ACTIVITY')),
+    recordSecurityEvent(admin, { actorUid: uid, eventType: 'account_deleted', targetResourceId: uid, result: 'success',
+      metadata: { retention: retention.decision, months: retention.months, policyVersion: retention.policyVersion, preselected: retention.preselected } }),
   ]);
-  return { deleted: true, recordsKept: Boolean(candidateRecord) };
+  return { deleted: true, retention: retention.decision, keptUntil: candidateRecords.length ? retention.expiresAt || null : null,
+    erasurePending: candidateRecords.length > 0 && retention.decision !== 'granted' };
 }
 
-module.exports = { DELETIONS, RECENT_SIGN_IN_SECONDS, deleteAccount };
+module.exports = { RECENT_SIGN_IN_SECONDS, deleteAccount };

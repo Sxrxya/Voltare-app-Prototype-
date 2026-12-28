@@ -80,6 +80,9 @@ gradle.taskGraph.whenReady { graph ->
     if (bundle && !keystorePropertiesFile.exists() && System.getenv("VOLTARE_VERIFY_ONLY") != "true") {
         throw new GradleException("The Play Store needs a signed bundle, and android/key.properties is missing. See RELEASE.md.")
     }
+    if (bundle && defines["POLICY_PAGES_PUBLISHED"]?.toLowerCase() != "true") {
+        logger.quiet("WARNING: POLICY_PAGES_PUBLISHED is not true, so this build has no Privacy Policy or Terms links.")
+    }
 }
 
 flutter {

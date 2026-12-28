@@ -87,11 +87,13 @@ Do not expose backend service credentials in `--dart-define` values.
 
 - **Dashboard** opens with **Needs Your Action**: college requests, wrongly
   registered accounts, rosters, VCI requests, candidate IDs and deleted accounts
-  that left records. It is checked every minute; a new college request also
+  that are not finished. It is checked every minute; a new college request also
   shows a message. The numbers in the menu are the open items.
 - **College Approvals** has one tab per status. A search looks through all of them.
 - **Career Reads** shows the Substack connection. Articles are written in
   Substack; there is no posting form. Older posts can be hidden.
+- **Data Retention** lists deleted accounts, what each person agreed to and until
+  when. Withdrawals and erasures are authorized here: [account deletion](account-deletion.md).
 - **Activity Log** lists who did what, to whom and why.
 - **Export accounts** downloads a CSV written by the server, and is logged.
 

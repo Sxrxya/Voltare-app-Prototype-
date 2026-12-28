@@ -24,7 +24,6 @@ const { notifyCollege } = require('../services/recruitmentNotifications');
 const { AWAITING_EMAIL, collegeStatus, settleCollegeStatus } = require('../services/collegeStatus');
 const { workflowError } = require('../services/operationGuard');
 const { previewAccountType, changeAccountType, REQUESTS } = require('../services/accountType');
-const { DELETIONS } = require('../services/accountDeletion');
 const { actionQueue } = require('../services/adminQueue');
 const { usersCsv } = require('../services/userExport');
 const { logFailure } = require('../services/requestErrors');
@@ -244,25 +243,6 @@ router.delete('/admin/account-type-requests/:uid', ...adminOnly, async (req, res
     await writeActivity(firebaseAdmin, { adminUserId: req.user.uid, actorName: actorName(req), action: 'account_type_request_closed',
       targetId: uid.data, targetName: request.institutionName || request.email, result: 'success' });
     return res.json({ closed: true });
-  } catch (err) {
-    return next(err);
-  }
-});
-
-/** Records that an administrator dealt with what a deleted account left behind. */
-router.patch('/admin/account-deletions/:uid', ...adminOnly, async (req, res, next) => {
-  try {
-    const uid = uidSchema.safeParse(req.params.uid);
-    const parsed = z.object({ outcome: z.enum(['records_kept', 'records_removed']) }).strict().safeParse(req.body);
-    if (!uid.success || !parsed.success) return res.status(400).json({ error: 'INVALID_REQUEST', message: 'Choose what was done.' });
-    const firebaseAdmin = getFirebaseAdmin();
-    const ref = firebaseAdmin.firestore().collection(DELETIONS).doc(uid.data);
-    const row = (await ref.get()).data();
-    if (row?.status !== 'follow_up') throw workflowError(409, 'NOT_WAITING', 'This deletion has no open follow-up.');
-    await ref.update({ status: 'done', outcome: parsed.data.outcome, reviewedBy: req.user.uid, reviewedAt: new Date().toISOString() });
-    await writeActivity(firebaseAdmin, { adminUserId: req.user.uid, actorName: actorName(req), action: `deletion_${parsed.data.outcome}`,
-      targetId: uid.data, targetName: row.candidateId || 'Deleted account', result: 'success' });
-    return res.json({ done: true });
   } catch (err) {
     return next(err);
   }

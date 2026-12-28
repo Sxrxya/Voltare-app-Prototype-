@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
 import 'package:firebase_core/firebase_core.dart' as fb_core;
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -816,8 +815,8 @@ class ProductionWixCmsAdapter implements JobsCmsAdapter {
       );
 }
 
-class ProductionFirebaseStorageAdapter implements ResumeStorageAdapter {
-  ProductionFirebaseStorageAdapter(this._dioClient);
+class ProductionResumeAdapter implements ResumeStorageAdapter {
+  ProductionResumeAdapter(this._dioClient);
 
   final VoltareDioClient _dioClient;
 
@@ -825,7 +824,7 @@ class ProductionFirebaseStorageAdapter implements ResumeStorageAdapter {
   bool get isSimulated => false;
 
   @override
-  String get adapterLabel => 'Firebase Storage + Secure Vault';
+  String get adapterLabel => 'Voltare backend';
 
   @override
   Future<ResumeFileRecord> uploadResume({
@@ -834,37 +833,16 @@ class ProductionFirebaseStorageAdapter implements ResumeStorageAdapter {
     required String mimeType,
     required Uint8List bytes,
   }) async {
-    if (AppConfig.hasBackendUrl) {
-      final res = await _dioClient.raw.post<Map<String, dynamic>>(
-        '/api/resumes/upload',
-        data: {
-          'fileName': fileName,
-          'mimeType': mimeType,
-          'contentBase64': base64Encode(bytes),
-        },
-      );
-
-      return ResumeFileRecord.fromJson(
-        res.data?['resume'] as Map<String, dynamic>,
-      );
-    }
-
-    final ref =
-        FirebaseStorage.instance.ref().child('resumes/$ownerId/$fileName');
-
-    await ref.putData(
-      bytes,
-      SettableMetadata(contentType: mimeType),
+    final res = await _dioClient.raw.post<Map<String, dynamic>>(
+      '/api/resumes/upload',
+      data: {
+        'fileName': fileName,
+        'mimeType': mimeType,
+        'contentBase64': base64Encode(bytes),
+      },
     );
-
-    return ResumeFileRecord(
-      resumeId: ref.fullPath,
-      ownerId: ownerId,
-      fileName: fileName,
-      mimeType: mimeType,
-      sizeBytes: bytes.length,
-      uploadedAt: DateTime.now().toIso8601String(),
-      contentBase64: '',
+    return ResumeFileRecord.fromJson(
+      res.data?['resume'] as Map<String, dynamic>,
     );
   }
 
@@ -890,18 +868,14 @@ class ProductionFirebaseStorageAdapter implements ResumeStorageAdapter {
 
   @override
   Future<void> deleteResume(String resumeId) async {
-    if (AppConfig.hasBackendUrl) {
-      await _dioClient.raw.delete(
-        '/api/resumes/${Uri.encodeComponent(resumeId)}',
-      );
-    } else {
-      await FirebaseStorage.instance.ref().child(resumeId).delete();
-    }
+    await _dioClient.raw.delete(
+      '/api/resumes/${Uri.encodeComponent(resumeId)}',
+    );
   }
 
   @override
   AdapterHealth healthCheck() => AdapterHealth(
-        name: 'Firebase Storage (Resumes)',
+        name: 'Resume storage',
         modeLabel: 'Production Adapter',
         isSimulated: false,
         isHealthy: AppConfig.hasBackendUrl || AppConfig.hasFirebaseWebOptions,

@@ -12,7 +12,7 @@ Genuine native **Flutter & Dart** implementation of **VOLTARE — Talent, Elevat
 - **Navigation**: GoRouter (`go_router`) with role isolation guards & Android `PopScope` back handling
 - **Networking**: Dio (`dio`) with Bearer token injection
 - **Local Demo Persistence**: Shared on-device persistent storage (`SharedPreferences`) shared across Candidate, College, Recruiter, and Super Admin portals
-- **Production Integration Adapters**: Dedicated service contracts for Firebase Authentication, Firebase Storage, Wix CMS (`Jobswebsite`), Teable backup sync, Fillout HTTPS forms, and FCM Push Notifications
+- **Production Integration Adapters**: Dedicated service contracts for Firebase Authentication, Wix CMS (`Jobswebsite`), Teable backup sync, Fillout HTTPS forms, and FCM Push Notifications
 
 ---
 

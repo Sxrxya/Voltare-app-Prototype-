@@ -95,7 +95,7 @@ void main() {
   for (final size in const [Size(1920, 950), Size(1366, 600), Size(1024, 560), Size(800, 600), Size(360, 740)]) {
     testWidgets('no admin page overlaps or runs off the screen at $size', (tester) async {
       await open(tester, size);
-      for (final section in ['Candidates', 'Recruiters', 'College Approvals', 'Manage Jobs', 'Career Reads', 'VCI reviews', 'Recruitment', 'Activity Log', 'Admin Settings', 'Dashboard']) {
+      for (final section in ['Candidates', 'Recruiters', 'College Approvals', 'Manage Jobs', 'Career Reads', 'VCI reviews', 'Recruitment', 'Data Retention', 'Activity Log', 'Admin Settings', 'Dashboard']) {
         await go(tester, section);
         expect(tester.takeException(), isNull, reason: section);
       }
@@ -124,6 +124,63 @@ void main() {
         expect(find.descendant(of: card, matching: find.text(action)), findsOneWidget, reason: '$name: $action');
       }
     }
+  });
+
+  testWidgets('records of a deleted account are erased only after an authorization', (tester) async {
+    var row = <String, Object?>{'id': 'gone', 'title': 'Candidate ID 2026-A', 'role': 'candidate', 'status': 'follow_up', 'eraseDue': true,
+      'decision': 'granted', 'decidedAt': '2026-01-01T00:00:00Z', 'expiresAt': '2027-01-01T00:00:00Z', 'withdrawnAt': '2026-06-01T00:00:00Z',
+      'preselected': true, 'policyVersion': 'v1', 'requestedAt': '2026-01-01T00:00:00Z'};
+    final api = await open(tester, const Size(1366, 1400), answer: (r) => switch (r.path) {
+      '/api/admin/account-deletions' => (200, {'items': [row], 'settings': {'deletionEnabled': false, 'retentionApproved': false, 'months': 12}}),
+      '/api/admin/account-deletions/gone' => (200, {...row, 'person': {'name': 'Asha', 'email': 'asha@example.com'}, 'records': {'Applications': 2},
+          'review': [{'table': 'ROE Inbox', 'id': 'recSigned'}]}),
+      '/api/admin/account-deletions/gone/erase' => () {
+          row = {...row, 'eraseDue': false, 'trash': [{'table': 'Applications', 'id': 'recOne'}]};
+          return (200, <String, Object?>{});
+        }(),
+      _ => null,
+    });
+    await go(tester, 'Data Retention');
+    expect(find.textContaining('Retention is not approved'), findsOneWidget);
+    expect(find.textContaining('Account deletion is switched off'), findsOneWidget);
+    await tester.tap(find.text('Candidate ID 2026-A'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('asha@example.com'), findsOneWidget);
+    expect(find.text('Applications: 2'), findsOneWidget);
+    expect(find.textContaining('box ticked in advance'), findsOneWidget);
+    expect(find.textContaining('ROE Inbox recSigned'), findsOneWidget);
+    expect(find.text('Record withdrawal of consent'), findsNothing);
+    final erase = find.widgetWithText(FilledButton, 'Erase records');
+    expect(tester.widget<FilledButton>(erase).onPressed, isNull);
+    await tester.tap(find.textContaining('authorize the erasure'));
+    await tester.pump();
+    await tester.tap(erase);
+    await tester.pumpAndSettle();
+    expect(api.sent('POST', '/api/admin/account-deletions/gone/erase').single.data, {'confirm': 'ERASE'});
+    // Teable's trash is a separate step that only a person can confirm.
+    expect(find.textContaining('Applications recOne'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Confirm')).onPressed, isNull);
+  });
+
+  testWidgets('a former user is found by email and the withdrawal is recorded', (tester) async {
+    const row = {'id': 'kept', 'title': 'Candidate ID 2026-B', 'role': 'candidate', 'status': 'retained', 'eraseDue': false,
+      'decision': 'granted', 'expiresAt': '2027-01-01T00:00:00Z', 'dueAt': '2027-01-01T00:00:00Z', 'requestedAt': '2026-01-01T00:00:00Z'};
+    final api = await open(tester, const Size(360, 740), answer: (r) => switch (r.path) {
+      '/api/admin/account-deletions' => (200, {'items': r.queryParameters['email'] == 'asha@example.com' ? [row] : [],
+          'settings': {'deletionEnabled': true, 'retentionApproved': true, 'months': 12, 'policyVersion': 'v1'}}),
+      '/api/admin/account-deletions/kept' => (200, row),
+      _ => null,
+    });
+    await go(tester, 'Data Retention');
+    expect(find.text('No deleted account has records left.'), findsOneWidget);
+    await search(tester, 'asha@example.com');
+    await tester.tap(find.text('Candidate ID 2026-B'));
+    await tester.pumpAndSettle();
+    expect(find.text('Erase records'), findsNothing);
+    await tester.tap(find.text('Record withdrawal of consent'));
+    await tester.pumpAndSettle();
+    expect(api.sent('POST', '/api/admin/account-deletions/kept/withdraw'), hasLength(1));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('every page has a working search that starts empty', (tester) async {

@@ -2,7 +2,7 @@ const { config } = require('../config/env');
 const { OPEN_STATUSES, collegeStatus } = require('./collegeStatus');
 const { isoDate } = require('./adminStore');
 const { REQUESTS } = require('./accountType');
-const { DELETIONS } = require('./accountDeletion');
+const { DELETIONS, labelFor, isEraseDue } = require('./recruitmentErasure');
 
 const LIMIT = 250;
 const SHOWN = 8;
@@ -12,6 +12,17 @@ const REVIEW_REASONS = {
   CANDIDATE_MATCH_AMBIGUOUS: 'More than one candidate record', CANDIDATE_LINK_CONFLICT: 'Record linked to another account',
   CANDIDATE_EMAIL_CHANGED: 'Email address changed', WRITE_PENDING_REVIEW: 'A save was not confirmed',
 };
+
+function deletionTask(row) {
+  if (row.status === 'processing') return 'Deletion was interrupted';
+  if (isEraseDue(row)) {
+    const reason = row.hold ? 'The postponement has ended' : row.retention?.withdrawnAt ? 'Consent was withdrawn'
+      : { granted: 'The retention period has ended', declined: 'Did not agree to retention' }[row.retention?.decision];
+    return [reason, 'recruitment records must be erased'].filter(Boolean).join(': ');
+  }
+  if (row.appAccountRows?.length) return 'The app account row must be removed';
+  return 'Clear the erased rows from the Teable trash';
+}
 
 /** Everything waiting for an administrator. Reads only the open items, so it can be polled. */
 async function actionQueue(firebaseAdmin) {
@@ -24,7 +35,7 @@ async function actionQueue(firebaseAdmin) {
     read(db.collection('identityReviews')),
     read(db.collection('candidateSyncQueue')),
     read(db.collection(REQUESTS)),
-    read(db.collection(DELETIONS).where('status', 'in', ['follow_up', 'processing'])),
+    read(db.collection(DELETIONS).where('dueAt', '<=', new Date().toISOString())),
   ]);
   const colleges = open.filter((row) => row.role === 'college');
   const verified = new Map();
@@ -54,10 +65,8 @@ async function actionQueue(firebaseAdmin) {
         subtitle: REVIEW_REASONS[row.reason] || (row.reason === 'SYNC' ? 'Profile change waiting to be saved' : 'Correction request') })),
       accountTypes: group(types, (row) => ({ id: row.id, title: row.institutionName || row.email,
         subtitle: `${row.email} · registered as a candidate`, at: row.requestedAt })),
-      deletions: group(deletions, (row) => ({ id: row.id, title: row.candidateId || 'Deleted account',
-        subtitle: row.status === 'processing' ? 'Deletion was interrupted'
-          : row.candidateRecord ? 'Decide whether to keep the recruitment records' : 'App Accounts row must be removed in Teable',
-        candidateRecord: row.candidateRecord || '', appAccountRows: row.appAccountRows || [], at: row.completedAt || row.requestedAt })),
+      deletions: group(deletions, (row) => ({ id: row.id, title: row.candidateId ? `Candidate ID ${row.candidateId}` : labelFor(row.id),
+        subtitle: deletionTask(row), at: row.dueAt })),
     },
   };
 }

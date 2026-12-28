@@ -1260,5 +1260,9 @@
     "type": "number"
    }
   ]
- }
+ },
+  "tblFDlZVwq3TMGQexU8": {"name": "Assessment Test", "views": [], "fields": [{"id": "fldzmw7XTuzfbsvSYik", "name": "Unique ID", "type": "singleLineText", "primary": true}]},
+  "tblLC31YFuMcP3QkbD9": {"name": "Interview Assessment", "views": [], "fields": [{"id": "fldvtiNZsJ4tqDhTSof", "name": "Unique ID", "type": "singleLineText", "primary": true}]},
+  "tblVg0qMVui3w8g0Tx7": {"name": "AI Screening Tests", "views": [], "fields": [{"id": "fldRunIdForTests01", "name": "Run ID", "type": "singleLineText", "primary": true}, {"id": "fldKowuR97oPlHsjmGN", "name": "Resume File", "type": "singleLineText"}]},
+  "tbllmGhBCTk0ZJPoKT8": {"name": "ROE Inbox", "views": [], "fields": [{"id": "fldciOMIFrvibH8NzMz", "name": "Signer name", "type": "singleLineText", "primary": true}, {"id": "fldpdL9vOlonl6SNPMa", "name": "Signer email", "type": "singleLineText"}]}
 }

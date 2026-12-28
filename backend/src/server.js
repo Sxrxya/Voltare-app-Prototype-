@@ -16,6 +16,7 @@ const { profilesRouter } = require('./routes/profiles');
 const { deviceTokensRouter } = require('./routes/deviceTokens');
 const { sessionsRouter } = require('./routes/sessions');
 const accountRouter = require('./routes/account');
+const accountDeletionsRouter = require('./routes/accountDeletions');
 
 function createApp() {
   const app = express();
@@ -96,6 +97,7 @@ function createApp() {
   app.use('/api', deviceTokensRouter);
   app.use('/api', sessionsRouter);
   app.use('/api', accountRouter);
+  app.use('/api', accountDeletionsRouter);
   app.use('/api', adminRouter);
 
   // Redacted error handler — never expose secrets, tokens, or stack traces in responses

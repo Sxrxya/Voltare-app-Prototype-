@@ -2,6 +2,7 @@ const express = require('express');
 const { z } = require('zod');
 const { requireFirebaseAuth, requestProfile, getFirebaseAdmin } = require('../middleware/auth');
 const { deleteAccount } = require('../services/accountDeletion');
+const { retentionOffer } = require('../services/recruitmentErasure');
 const { REQUESTS } = require('../services/accountType');
 
 const { config } = require('../config/env');
@@ -29,17 +30,25 @@ router.post('/account/type-request', requireFirebaseAuth, async (req, res, next)
 });
 
 /** Lets the app offer deletion only where it is switched on. */
-router.get('/account/deletion', requireFirebaseAuth, (_req, res) => res.json({ enabled: config.accountDeletionEnabled }));
+router.get('/account/deletion', requireFirebaseAuth, (req, res) => res.json({
+  enabled: config.accountDeletionEnabled,
+  retention: config.accountDeletionEnabled
+    ? retentionOffer(req.user.role === 'candidate' || Boolean(requestProfile(req)?.data?.()?.candidateRecord)) : null,
+}));
 
 router.post('/account/deletion', requireFirebaseAuth, async (req, res, next) => {
   try {
     if (!config.accountDeletionEnabled) {
       return res.status(403).json({ error: 'ACCOUNT_DELETION_DISABLED', message: 'Account deletion is not available yet. Contact the administrator.' });
     }
-    if (req.body?.confirm !== 'DELETE') {
+    const parsed = z.object({
+      confirm: z.literal('DELETE'),
+      retention: z.object({ retain: z.boolean(), months: z.number().int().optional(), policyVersion: z.string().max(60).optional() }).strict().optional(),
+    }).strict().safeParse(req.body);
+    if (!parsed.success) {
       return res.status(400).json({ error: 'CONFIRMATION_REQUIRED', message: 'Confirm that you want to delete your account.' });
     }
-    return res.json(await deleteAccount(req.user));
+    return res.json(await deleteAccount(req.user, parsed.data.retention));
   } catch (error) {
     return next(error);
   }

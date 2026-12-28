@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'admin_colleges_panel.dart';
+import 'admin_retention_panel.dart';
 import 'portal_panels.dart';
 import 'user_export.dart';
 import 'package:material_ui/material_ui.dart';
@@ -29,6 +30,7 @@ enum _AdminSection {
   blogs('Career Reads', Icons.article_outlined),
   reviews('VCI reviews', Icons.rate_review_outlined),
   recruitment('Recruitment', Icons.assignment_outlined),
+  retention('Data Retention', Icons.auto_delete_outlined),
   activity('Activity Log', Icons.history_rounded),
   settings('Admin Settings', Icons.settings_outlined);
 
@@ -179,9 +181,10 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     if (queue == null) return 0;
     return switch (section) {
       _AdminSection.dashboard =>
-        queue.count('accountTypes') + queue.count('deletions'),
+        queue.count('accountTypes'),
       _AdminSection.colleges => queue.count('colleges'),
       _AdminSection.reviews => queue.count('vci'),
+      _AdminSection.retention => queue.count('deletions'),
       _AdminSection.recruitment =>
         queue.count('roster') + queue.count('identity'),
       _ => 0,
@@ -472,6 +475,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
           key: ValueKey(_shortcut),
           initialSection: _recruitmentSection,
         );
+      case _AdminSection.retention:
+        return _page(AdminRetentionPanel(onChanged: _refreshAll));
       case _AdminSection.activity:
         return _activityContent();
       case _AdminSection.settings:
@@ -626,10 +631,10 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       ),
       (
         'deletions',
-        'Deleted accounts with records left',
+        'Deleted accounts to finish',
         Icons.person_off_outlined,
         (AdminQueueItem item) =>
-            follow(() => showDeletionFollowUp(context, service, item)),
+            follow(() => showDeletionDialog(context, service, item.id)),
       ),
       (
         'awaitingEmail',

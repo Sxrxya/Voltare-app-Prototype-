@@ -213,16 +213,12 @@ class AdminQueueItem {
     required this.title,
     required this.subtitle,
     required this.at,
-    this.candidateRecord = '',
-    this.appAccountRows = const [],
   });
 
   final String id;
   final String title;
   final String subtitle;
   final String at;
-  final String candidateRecord;
-  final List<String> appAccountRows;
 }
 
 /// Everything waiting for the administrator, by kind.
@@ -248,12 +244,72 @@ class AdminQueue {
                     title: '${item['title'] ?? ''}',
                     subtitle: '${item['subtitle'] ?? ''}',
                     at: '${item['at'] ?? ''}',
-                    candidateRecord: '${item['candidateRecord'] ?? ''}',
-                    appAccountRows: (item['appAccountRows'] as List? ?? const [])
-                        .map((row) => '$row')
-                        .toList(),
                   ),
               ],
             ),
       });
+}
+
+/// A deleted account and the recruitment records it left behind.
+class AdminDeletion {
+  AdminDeletion.fromJson(this._json);
+
+  final Map<String, dynamic> _json;
+
+  String _text(String key) => '${_json[key] ?? ''}';
+  List<String> _rows(String key) => [
+        for (final row in _json[key] as List? ?? const [])
+          row is Map ? '${row['table']} ${row['id']}' : '$row',
+      ];
+
+  String get id => _text('id');
+  String get title => _text('title');
+  String get role => readableStatus(_text('role'));
+  String get status => _text('status');
+  String get requestedAt => _text('requestedAt');
+  String get completedAt => _text('completedAt');
+  String get dueAt => _text('dueAt');
+  bool get eraseDue => _json['eraseDue'] == true;
+  String get decision => _text('decision');
+  String get decidedAt => _text('decidedAt');
+  String get expiresAt => _text('expiresAt');
+  String get withdrawnAt => _text('withdrawnAt');
+  bool get preselected => _json['preselected'] == true;
+  String get policyVersion => _text('policyVersion');
+  String get holdReason => _text('holdReason');
+  List<String> get appAccountRows => _rows('appAccountRows');
+  List<String> get trash => _rows('trash');
+  List<String> get manual => _rows('manual');
+  List<String> get denied => _rows('denied');
+
+  /// Only in the details of one deletion.
+  bool get returned => _json['returned'] == true;
+  List<String> get review => _rows('review');
+  Map<String, dynamic> get records =>
+      _json['records'] as Map<String, dynamic>? ?? const {};
+  String get personName => '${(_json['person'] as Map?)?['name'] ?? ''}';
+  String get personEmail => '${(_json['person'] as Map?)?['email'] ?? ''}';
+
+  bool get canWithdraw =>
+      decision == 'granted' &&
+      withdrawnAt.isEmpty &&
+      !eraseDue &&
+      const {'retained', 'follow_up'}.contains(status);
+}
+
+class AdminDeletions {
+  AdminDeletions.fromJson(Map<String, dynamic> json)
+      : items = [
+          for (final item in json['items'] as List? ?? const [])
+            AdminDeletion.fromJson(item as Map<String, dynamic>),
+        ],
+        _settings = json['settings'] as Map<String, dynamic>? ?? const {};
+
+  final List<AdminDeletion> items;
+  final Map<String, dynamic> _settings;
+
+  bool get deletionEnabled => _settings['deletionEnabled'] == true;
+  bool get retentionApproved => _settings['retentionApproved'] == true;
+  int get months => (_settings['months'] as num?)?.toInt() ?? 12;
+  String get policyVersion => '${_settings['policyVersion'] ?? ''}';
 }

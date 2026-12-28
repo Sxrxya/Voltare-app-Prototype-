@@ -955,23 +955,33 @@ test('career reads: Substack posts arrive with picture, date and link', async ()
   assert.equal(body.substack.available, true);
 });
 
-test('deletion: an account is removed everywhere in the app, and recruitment records wait for a decision', async () => {
+test('deletion: the account always goes, and recruitment records follow the person\'s choice', async () => {
+  const { config } = require('../../src/config/env');
   const email = 'roles@example.com'; const { uid } = await admin.auth().getUserByEmail(email);
   const { candidateRecord } = await profileOf(uid);
-  // Off by default: nothing may be deleted before the retention period is decided.
-  const { config } = require('../../src/config/env');
-  assert.equal(config.accountDeletionEnabled, false);
-  assert.deepEqual((await api(email, 'GET', '/account/deletion')).body, { enabled: false });
+  // Both switches are off by default: nothing is deleted or retained before management approves it.
+  assert.equal(config.accountDeletionEnabled, false); assert.equal(config.retentionApproved, false);
+  assert.deepEqual((await api(email, 'GET', '/account/deletion')).body, { enabled: false, retention: null });
   const refused = await api(email, 'POST', '/account/deletion', { confirm: 'DELETE' });
   assert.equal(refused.status, 403); assert.equal(refused.body.error, 'ACCOUNT_DELETION_DISABLED');
   assert.ok(await profileOf(uid)); assert.ok(await admin.auth().getUser(uid));
+
   config.accountDeletionEnabled = true;
-  assert.deepEqual((await api(email, 'GET', '/account/deletion')).body, { enabled: true });
+  assert.deepEqual((await api(email, 'GET', '/account/deletion')).body, { enabled: true, retention: null }, 'no unapproved retention is offered');
+  config.retentionApproved = true;
+  const offer = (await api(email, 'GET', '/account/deletion')).body.retention;
+  assert.deepEqual(offer, { months: 12, preselected: true, policyVersion: 'draft' });
   assert.equal((await api(email, 'POST', '/account/deletion', {})).body.error, 'CONFIRMATION_REQUIRED');
   const old = { uid, email, role: 'candidate', authTime: Math.floor(Date.now() / 1000) - 3600 };
   await assert.rejects(require('../../src/services/accountDeletion').deleteAccount(old), { publicCode: 'REAUTH_REQUIRED' });
-  const done = await api(email, 'POST', '/account/deletion', { confirm: 'DELETE' });
-  assert.equal(done.status, 200, JSON.stringify(done.body)); assert.equal(done.body.recordsKept, true);
+  const stale = await api(email, 'POST', '/account/deletion', { confirm: 'DELETE', retention: { retain: true, months: 24, policyVersion: 'draft' } });
+  assert.equal(stale.body.error, 'RETENTION_TERMS_CHANGED'); assert.ok(await admin.auth().getUser(uid), 'nothing happened yet');
+
+  // 1. With consent: the account goes, the records stay for twelve months.
+  await db.collection('adminActivityLogs').add({ action: 'vci_released', targetRecordId: uid, targetName: 'Role Person', adminUserId: 'x', createdAt: new Date() });
+  const done = await api(email, 'POST', '/account/deletion', { confirm: 'DELETE', retention: { retain: true, months: 12, policyVersion: 'draft' } });
+  assert.equal(done.status, 200, JSON.stringify(done.body)); assert.equal(done.body.retention, 'granted'); assert.equal(done.body.erasurePending, false);
+  const days = (Date.parse(done.body.keptUntil) - Date.now()) / 86400000; assert.ok(days > 364 && days < 367, String(days));
   await assert.rejects(admin.auth().getUser(uid));
   for (const c of ['userProfiles', 'userSessions', 'candidateIdAssignments', 'identityReviews', 'candidateRegistrations', 'vciRequests']) {
     assert.equal((await db.collection(c).doc(uid).get()).exists, false, c);
@@ -979,34 +989,133 @@ test('deletion: an account is removed everywhere in the app, and recruitment rec
   for (const c of ['deviceTokens', 'voltareCandidateOwners', 'candidateIdReservations']) assert.ok((await db.collection(c).where('uid', '==', uid).get()).empty, c);
   assert.ok(!(await db.collection('voltareApplicationSubmissions').get()).docs.some((d) => JSON.stringify(d.data()).includes(uid)));
   assert.equal(teable.find(T.acc, (f) => Object.values(f).includes(uid)).length, 0, 'App Accounts row removed');
-  assert.ok(teable.raw(T.cand, candidateRecord), 'recruitment records are kept');
-  const left = (await queue()).deletions.items.find((x) => x.id === uid);
-  assert.equal(left.candidateRecord, candidateRecord); assert.ok(!JSON.stringify(left).includes(email));
-  assert.equal((await api(ADMIN, 'PATCH', '/admin/account-deletions/' + uid, { outcome: 'records_kept' })).status, 200);
-  assert.ok(!(await queue()).deletions.items.some((x) => x.id === uid));
+  assert.ok(teable.raw(T.cand, candidateRecord), 'kept with consent');
+  assert.ok(!(await db.collection('adminActivityLogs').get()).docs.some((d) => d.data().targetName === 'Role Person'), 'names leave the log');
+  const stored = (await db.collection('accountDeletions').doc(uid).get()).data();
+  assert.equal(stored.retention.preselected, true); assert.equal(stored.retention.policyVersion, 'draft'); assert.ok(!JSON.stringify(stored).includes(email));
 
-  // The same person can return and is matched to the same record, not a new one.
+  const path = '/admin/account-deletions/' + uid;
+  const waiting = async () => (await queue()).deletions.items.find((x) => x.id === uid);
+  assert.match((await waiting()).subtitle, /Teable trash/, 'the deleted app row still sits in the trash');
+  assert.equal((await api(ADMIN, 'POST', path + '/erase', { confirm: 'ERASE' })).body.error, 'NOT_DUE', 'consent protects the records');
+  assert.equal((await api(ADMIN, 'POST', path + '/hold', { reason: 'Not needed' })).status, 409);
+  assert.equal((await api(ADMIN, 'POST', path + '/complete', { trashCleared: true })).status, 400);
+  assert.equal((await api(ADMIN, 'POST', path + '/complete', { trashCleared: true, otherRecordsChecked: true })).body.status, 'retained');
+  assert.equal(await waiting(), undefined);
+  for (const [method, p] of [['GET', ''], ['POST', '/erase'], ['POST', '/withdraw']]) {
+    assert.equal((await api('web.candidate@example.com', method, path + p, method === 'GET' ? undefined : { confirm: 'ERASE' })).status, 403, 'only the Super Admin');
+  }
+
+  // 2. Expiry brings the records back for a decision.
+  const ref = db.collection('accountDeletions').doc(uid); const past = '2026-01-01T00:00:00.000Z';
+  await ref.update({ eraseAt: past, dueAt: past });
+  assert.match((await waiting()).subtitle, /retention period has ended/);
+  await ref.update({ eraseAt: stored.retention.expiresAt, dueAt: stored.retention.expiresAt });
+
+  // 3. Withdrawal, found by the person's email address, makes them due at once.
+  const register = (await api(ADMIN, 'GET', '/admin/account-deletions?email=' + encodeURIComponent(email))).body;
+  assert.deepEqual(register.items.map((x) => [x.id, x.decision, x.status]), [[uid, 'granted', 'retained']]);
+  assert.equal(register.settings.months, 12);
+  assert.equal((await api(ADMIN, 'POST', path + '/withdraw')).status, 200);
+  assert.equal((await api(ADMIN, 'POST', path + '/withdraw')).status, 409);
+  assert.match((await waiting()).subtitle, /Consent was withdrawn/);
+  // A legal reason postpones it, visibly and not for ever.
+  assert.equal((await api(ADMIN, 'POST', path + '/hold', { reason: '' })).status, 400);
+  assert.equal((await api(ADMIN, 'POST', path + '/hold', { reason: 'Open legal claim' })).status, 200);
+  assert.equal((await ref.get()).data().status, 'on_hold'); assert.equal(await waiting(), undefined);
+  await ref.update({ eraseAt: past, dueAt: past });
+
+  // 4. The administrator sees what will go, and erases it.
+  const f = fields(T.cand, candidateRecord); const uniqueId = f[C.uid]; const apps = f.fldqfXp36f90lZjpj3y.map((x) => x.id); assert.ok(apps.length);
+  assert.ok(!uniqueId.includes('--') && !uniqueId.endsWith('-'), uniqueId);
+  const extra = { vci: teable.seed(T.vci, { fldUhMjn5z6Qv7M1sLW: uniqueId }), test: teable.seed('tblFDlZVwq3TMGQexU8', { fldzmw7XTuzfbsvSYik: uniqueId }),
+    interview: teable.seed('tblLC31YFuMcP3QkbD9', { fldvtiNZsJ4tqDhTSof: uniqueId }), screen: teable.seed('tblVg0qMVui3w8g0Tx7', { fldKowuR97oPlHsjmGN: candidateRecord }) };
+  const other = teable.seed('tblFDlZVwq3TMGQexU8', { fldzmw7XTuzfbsvSYik: uniqueId.slice(0, -1) + (uniqueId.endsWith('0') ? '1' : '0') });
+  const signed = teable.seed('tbllmGhBCTk0ZJPoKT8', { fldpdL9vOlonl6SNPMa: 'Roles@Example.com' });
+  await db.collection('confirmedPlacements').doc(apps[0]).set({ candidate: candidateRecord });
+  const before = { cand: teable.table(T.cand).rows.size, apps: teable.table(T.apps).rows.size };
+  const detail = (await api(ADMIN, 'GET', path)).body;
+  assert.equal(detail.person.email, email); assert.equal(detail.records.Applications, apps.length); assert.equal(detail.records.VCI_Report, 1);
+  assert.deepEqual(detail.review, [{ table: 'ROE Inbox', id: signed }]);
+  teable.denyDelete = true;
+  assert.equal((await api(ADMIN, 'POST', path + '/erase', { confirm: 'ERASE' })).body.error, 'TEABLE_DELETE_DENIED');
+  assert.ok(teable.raw(T.cand, candidateRecord)); assert.equal((await waiting()).id, uid, 'a refused deletion stays open');
+  teable.denyDelete = false;
+  assert.equal((await api(ADMIN, 'POST', path + '/erase', {})).status, 400);
+  const erased = await api(ADMIN, 'POST', path + '/erase', { confirm: 'ERASE' });
+  assert.equal(erased.status, 200, JSON.stringify(erased.body)); assert.equal(erased.body.outcome, 'erased');
+  assert.equal(teable.raw(T.cand, candidateRecord), undefined);
+  for (const [t, id] of [[T.vci, extra.vci], ['tblFDlZVwq3TMGQexU8', extra.test], ['tblLC31YFuMcP3QkbD9', extra.interview], ['tblVg0qMVui3w8g0Tx7', extra.screen]]) assert.equal(teable.raw(t, id), undefined, t);
+  assert.ok(teable.raw('tblFDlZVwq3TMGQexU8', other), 'nobody else is touched'); assert.ok(teable.raw('tbllmGhBCTk0ZJPoKT8', signed), 'signed documents wait for a person');
+  assert.equal(teable.table(T.cand).rows.size, before.cand - 1); assert.equal(teable.table(T.apps).rows.size, before.apps - apps.length);
+  assert.equal((await db.collection('confirmedPlacements').doc(apps[0]).get()).exists, false);
+  assert.ok(erased.body.trash.some((x) => x.id === candidateRecord)); assert.deepEqual(erased.body.manual, [{ table: 'ROE Inbox', id: signed }]);
+  assert.equal((await api(ADMIN, 'POST', path + '/complete', { trashCleared: true, otherRecordsChecked: true })).body.status, 'done');
+  const proof = (await ref.get()).data();
+  assert.deepEqual([proof.candidateId, proof.candidateRecords, proof.trash, proof.manual], ['', [], [], []]); assert.ok(proof.retention.withdrawnAt && proof.erasedAt);
+  const actions = (await db.collection('adminActivityLogs').where('targetRecordId', '==', uid).get()).docs.map((d) => d.data().action);
+  for (const a of ['account_deleted', 'retention_consent_withdrawn', 'erasure_postponed', 'recruitment_erasure_incomplete', 'recruitment_records_erased', 'erasure_confirmed_complete']) assert.ok(actions.includes(a), a);
+  const events = (await db.collection('securityAuditLogs').where('targetResourceId', '==', uid).get()).docs.map((d) => d.data().eventType);
+  assert.ok(events.includes('erasure_authorized'));
+});
+
+test('deletion: scores of an unfinished or shared candidate ID are left for a person', async () => {
+  const { findRecords } = require('../../src/services/recruitmentErasure');
+  const person = { [C.name]: 'Twin', [C.email]: 'twin@example.com', [C.degree]: 'B.Tech', [C.year]: '2026', [C.type]: 'SIST', [C.cycle]: 'B1' };
+  const unfinished = teable.seed(T.cand, person);
+  const none = await findRecords(db, [unfinished]);
+  assert.deepEqual(none.rows.map((x) => x.id), [unfinished]);
+  assert.deepEqual(none.manual.map((x) => x.table), ['Score tables, candidate ID']);
+
+  const [first] = [teable.seed(T.cand, { ...person, [C.roll]: '21CS7777' }), teable.seed(T.cand, { ...person, [C.name]: 'Other', [C.email]: 'other.twin@example.com', [C.roll]: '21CS7777' })];
+  const score = teable.seed(T.vci, { fldUhMjn5z6Qv7M1sLW: fields(T.cand, first)[C.uid] });
+  const shared = await findRecords(db, [first]);
+  assert.deepEqual(shared.rows.map((x) => x.id), [first]);
+  assert.deepEqual(shared.manual.map((x) => [x.table, x.id]), [['VCI_Report', score]]);
+});
+
+test('deletion: refusing retention never blocks it, and a person who returns keeps their records', async () => {
+  const { config } = require('../../src/config/env');
+  const email = 'web.candidate@example.com'; const { uid } = await admin.auth().getUserByEmail(email);
+  const { candidateRecord } = await profileOf(uid);
+  teable.denyDelete = true; // a token without delete permission must not trap anyone
+  const done = await api(email, 'POST', '/account/deletion', { confirm: 'DELETE', retention: { retain: false } });
+  assert.equal(done.status, 200, JSON.stringify(done.body));
+  assert.deepEqual([done.body.retention, done.body.keptUntil, done.body.erasurePending], ['declined', null, true]);
+  await assert.rejects(admin.auth().getUser(uid));
+  teable.denyDelete = false;
+  const item = async (id) => (await queue()).deletions.items.find((x) => x.id === id);
+  assert.match((await item(uid)).subtitle, /Did not agree to retention/);
+
+  // Back before the erasure: the same record is theirs again, so it is not erased.
   const again = await emulatorUser(email);
-  await api(email, 'POST', '/profile/bootstrap', { accountType: 'candidate', fullName: 'Site Person' });
+  await api(email, 'POST', '/profile/bootstrap', { accountType: 'candidate', fullName: 'Web Candidate' });
   assert.equal((await profileOf(again)).candidateRecord, candidateRecord);
-  assert.equal((await api(email, 'GET', '/applications')).body.applications.length, 1);
+  assert.equal((await api(ADMIN, 'GET', '/admin/account-deletions/' + uid)).body.returned, true);
+  const kept = await api(ADMIN, 'POST', '/admin/account-deletions/' + uid + '/erase', { confirm: 'ERASE' });
+  assert.equal(kept.body.outcome, 'account_returned'); assert.ok(teable.raw(T.cand, candidateRecord));
+  assert.equal(teable.find(T.acc, (f) => Object.values(f).includes(uid)).length, 0, 'the old app row is removed on the retry');
+
+  // An app that does not ask has no consent.
+  const silent = await api(email, 'POST', '/account/deletion', { confirm: 'DELETE' });
+  assert.equal(silent.body.retention, 'declined'); assert.match((await item(again)).subtitle, /must be erased/);
 
   // A college leaves: its students are released. Administrators are refused.
+  const student = await emulatorUser('student.left@example.com');
+  await api('student.left@example.com', 'POST', '/profile/bootstrap', { accountType: 'candidate', fullName: 'Student Left' });
   const college = 'placement.cell@gmail.com'; const cid = (await admin.auth().getUserByEmail(college)).uid;
-  await db.collection('userProfiles').doc(again).update({ institutionId: (await profileOf(cid)).institutionId });
-  teable.denyDelete = true; // a token without delete permission must not trap anyone
-  assert.equal((await api(college, 'POST', '/account/deletion', { confirm: 'DELETE' })).status, 200);
-  assert.equal((await profileOf(again)).institutionId, null); assert.equal(await profileOf(cid), undefined);
-  assert.equal((await api(email, 'POST', '/account/deletion', { confirm: 'DELETE' })).status, 200);
-  assert.equal((await queue()).deletions.items.find((x) => x.id === again).appAccountRows.length, 1);
-  teable.denyDelete = false;
+  await db.collection('userProfiles').doc(student).update({ institutionId: (await profileOf(cid)).institutionId });
+  assert.equal((await api(college, 'GET', '/account/deletion')).body.retention, null, 'only people with recruitment records are asked');
+  assert.equal((await api(college, 'POST', '/account/deletion', { confirm: 'DELETE' })).body.retention, 'not_offered');
+  assert.equal((await profileOf(student)).institutionId, null); assert.equal(await profileOf(cid), undefined);
   assert.equal((await api(ADMIN, 'POST', '/account/deletion', { confirm: 'DELETE' })).status, 403);
+  config.accountDeletionEnabled = false; config.retentionApproved = false;
 });
 
 test('security: no request left the machine and no forbidden Teable writes happened', () => {
   assert.deepEqual(guard.external, []);
   const vciWrites = teable.writes.filter((w) => w.table === 'VCI_Report');
-  assert.ok(vciWrites.every((w) => w.op === 'create'), 'existing VCI rows are never modified');
+  assert.ok(vciWrites.every((w) => w.op !== 'update'), 'existing VCI rows are never modified');
   const masterUpdates = teable.writes.filter((w) => w.table === 'Master Candidate Table' && w.op === 'update');
   for (const w of masterUpdates) {
     for (const k of w.keys) assert.ok(![C.roll, C.degree, C.email, C.year, C.type, C.cycle, C.spec].includes(k), 'identity field written: ' + k);

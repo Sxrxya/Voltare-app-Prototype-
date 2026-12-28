@@ -12,13 +12,15 @@ The release branch starts from 87c4cdf. The original working directory, local .e
 
 ## Blockers
 
-- **Retention period (company decision).** How long applications and assessment
-  reports are kept is not decided. Leave `ACCOUNT_DELETION_ENABLED` off in Render
-  until it is, and do not state a period or claim these records are deleted. What
-  is kept, and where: [account deletion](flutter_app/docs/account-deletion.md).
-  The Play Store requires a working deletion option and an answer about retained
-  data, so this also blocks the store release.
-- Signing key, Play Console details, Privacy Policy and Terms addresses.
+- **Management approval** of the 12-month retention period, the consent wording
+  and the box ticked in advance (needs a legal opinion). Until then leave
+  `ACCOUNT_DELETION_ENABLED` and `RETENTION_APPROVED` off in Render. See
+  [account deletion](flutter_app/docs/account-deletion.md).
+- **Policy pages.** The three `https://www.voltare.in` pages must be approved and
+  online. Then set `POLICY_PAGES_PUBLISHED` to `"true"` in `render.json`.
+- **Teable token** that may delete rows in all three bases.
+- **Play Console account and upload key.** Neither exists yet. See
+  [Play Store preparation](flutter_app/docs/play-store.md).
 
 ## Android release (Play Store)
 
@@ -29,12 +31,13 @@ The release branch starts from 87c4cdf. The original working directory, local .e
    `keyAlias` and `keyPassword`. Never commit either file.
 3. Add the SHA-1 and SHA-256 of the upload key **and** of the Play App Signing key
    to the Android app in Firebase, or Google sign-in fails in the Play version.
-4. Add `PRIVACY_POLICY_URL` and `TERMS_URL` to `render.json` once published.
+4. Set `POLICY_PAGES_PUBLISHED` to `"true"` in `render.json` once the pages are
+   online. The addresses are in the same file. The build warns while it is off.
 5. Raise the number after `+` in `pubspec.yaml` for every upload.
 6. `flutter build appbundle --release --dart-define-from-file=render.json`
    → `build/app/outputs/bundle/release/app-release.aab`.
 7. In the Play Console: privacy policy, data safety form, account deletion address
-   (`https://voltare-app.web.app/account-deletion.html`), content rating, test
+   (`https://www.voltare.in/account-deletion`), content rating, test
    sign-ins for reviewers, screenshots, and a closed test if the account needs one.
 
 To check that the bundle builds before the key exists, set

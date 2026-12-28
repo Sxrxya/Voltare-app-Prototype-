@@ -154,5 +154,6 @@ See [RELEASE.md](RELEASE.md) for the full checklist.
 - [App details](flutter_app/README.md)
 - [Admin portal and Firebase setup](flutter_app/docs/admin-dashboard.md)
 - [Account deletion and data handling](flutter_app/docs/account-deletion.md)
+- [Play Store preparation](flutter_app/docs/play-store.md)
 - [Push notifications](flutter_app/docs/fcm-integration.md)
 - [Teable field mapping](backend/docs/recruitment-mapping.md)
