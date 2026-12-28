@@ -70,7 +70,7 @@ class _CollegeState extends ConsumerState<LiveCollegePortal>{
  void select(int i)=>setState(()=>tab=i);
  Widget heading(String value)=>Padding(padding:const EdgeInsets.symmetric(vertical:14),child:Text(value,style:Theme.of(context).textTheme.titleLarge));
  Widget stat(String name,int n,int target)=>Card(child:InkWell(onTap:()=>select(target),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('$n',style:Theme.of(context).textTheme.headlineMedium),Text(name)]))));
- Widget job(JobRecord item)=>Card(child:ListTile(leading:const Icon(Icons.work_outline),title:Text(item.jobTitle),subtitle:Text([item.companyName,item.location,if(!item.canApply)'Applications unavailable'].where((v)=>v.isNotEmpty).join(' · ')),trailing:const Icon(Icons.chevron_right),onTap:()=>context.push('/jobs/${Uri.encodeComponent(item.wixRecordId)}')));
+ Widget job(JobRecord item)=>Card(child:ListTile(leading:const Icon(Icons.work_outline),title:Text(item.jobTitle),subtitle:Text([item.location,if(!item.canApply)'Applications unavailable'].where((v)=>v.isNotEmpty).join(' · ')),trailing:const Icon(Icons.chevron_right),onTap:()=>context.push('/jobs/${Uri.encodeComponent(item.wixRecordId)}')));
  @override Widget build(BuildContext context){
   final user=widget.user;
   final jobs=widget.jobs.where((j)=>j.isOpen).toList();

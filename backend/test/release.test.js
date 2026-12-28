@@ -70,3 +70,8 @@ test('approved Firebase origins can reach the auth gate, other sites are denied'
    assert.equal((await fetch(base+'/health',{headers:{Origin:'https://untrusted.example'}})).status,403);
  }finally{config.allowedOrigins=previous;server.close();}
 });
+
+test('a public job never names a client, whatever the website record holds',()=>{
+ const job=mapWixItemToJobRecord({title:'Analyst',company:'Acme Ltd',companyName:'Acme Ltd',client:'Acme Ltd',full_jd_display:'<p>Build.</p>'});
+ assert.ok(!JSON.stringify(job).includes('Acme'));
+});

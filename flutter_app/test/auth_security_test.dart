@@ -131,6 +131,26 @@ void main() {
     expect(auth.calls, ['delete wrong', 'delete right']);
   });
 
+  for (final (name, enabled, text) in [
+    ('is switched off', false, 'You cannot delete your account in the app yet.'),
+    ('cannot be checked', null, 'Could not check whether deletion is available.'),
+  ]) {
+    testWidgets('deletion is not offered when it $name', (tester) async {
+      late _Choices auth;
+      await tester.pumpWidget(ProviderScope(
+        overrides: [authProvider.overrideWith((ref) => auth = _Choices(ref, '', enabled: enabled))],
+        child: MaterialApp(home: Scaffold(body: Builder(
+          builder: (context) => TextButton(onPressed: () => showDeleteAccountDialog(context), child: const Text('open'))))),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(text), findsOneWidget);
+      expect(find.text('Delete account'), findsNothing);
+      expect(find.text('Contact Administrator'), enabled == false ? findsOneWidget : findsNothing);
+      expect(auth.calls, isEmpty);
+    });
+  }
+
   testWidgets('policy links appear only for published https addresses', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: Scaffold(body: PolicyLinks(
         privacyUrl: 'https://example.com/privacy', termsUrl: 'http://example.com/terms'))));
@@ -142,12 +162,15 @@ void main() {
 }
 
 class _Choices extends AuthController {
-  _Choices(super.ref, this.code) {
+  _Choices(super.ref, this.code, {this.enabled = true}) {
     state = const AuthSessionState(splashCompleted: true, isRestoring: false);
   }
   final String code;
+  final bool? enabled;
   final calls = <String>[];
 
+  @override
+  Future<bool> accountDeletionEnabled() async => enabled ?? (throw StateError('offline'));
   @override
   bool get signsInWithPassword => true;
   @override

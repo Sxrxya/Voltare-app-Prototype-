@@ -79,9 +79,9 @@ Do not expose backend service credentials in `--dart-define` values.
   `department`, `graduationYear`, `companyName`, and
   `representativeDesignation`. Set college approval deliberately; missing
   approval defaults to `pending`.
-- Account deletion removes the Firebase Authentication account and its
-  `userProfiles` document only. It does not cascade to other databases or
-  external services.
+- The administrator cannot delete an account here, only deactivate it: the sign-in
+  stops working and every record stays. For deletion by the person themselves, off
+  by default, see [account deletion](account-deletion.md).
 
 ## Pages
 

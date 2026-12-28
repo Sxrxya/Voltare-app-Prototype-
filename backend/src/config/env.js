@@ -53,6 +53,8 @@ const config = {
     'deviceTokens',
   requireMfaForPrivileged:
     String(process.env.REQUIRE_MFA_FOR_PRIVILEGED || 'false').toLowerCase() === 'true',
+  // Off until the company decides how long recruitment records are kept.
+  accountDeletionEnabled: process.env.ACCOUNT_DELETION_ENABLED === 'true',
   nodeEnv: (process.env.NODE_ENV || 'development').trim(),
   cacheTtlMs: positiveSeconds('JOBS_CACHE_TTL_SECONDS', Math.max(1,Math.min(3600,Math.ceil(Number(process.env.JOBS_CACHE_TTL_MS)||60000)/1000)))*1000,
   wixTimeoutMs: Number(process.env.WIX_TIMEOUT_MS || 10000),

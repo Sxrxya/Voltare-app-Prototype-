@@ -10,6 +10,16 @@ The release branch starts from 87c4cdf. The original working directory, local .e
 4. Deploy the reviewed backend first. From flutter_app run flutter build web --release --dart-define-from-file=render.json. Publish build/web with Firebase Hosting for voltare-app using hosting-only deployment. For Android provide the ignored Android Firebase file and production signing setup separately. Do not publish debug credentials.
 5. Verify the deployed frontend and backend use the same revision. A 200 health response confirms the process is up. Test authenticated requests separately. Keep the prior web bundle and Render deploy available for rollback. A rollback will not undo data changes.
 
+## Blockers
+
+- **Retention period (company decision).** How long applications and assessment
+  reports are kept is not decided. Leave `ACCOUNT_DELETION_ENABLED` off in Render
+  until it is, and do not state a period or claim these records are deleted. What
+  is kept, and where: [account deletion](flutter_app/docs/account-deletion.md).
+  The Play Store requires a working deletion option and an answer about retained
+  data, so this also blocks the store release.
+- Signing key, Play Console details, Privacy Policy and Terms addresses.
+
 ## Android release (Play Store)
 
 1. Put `google-services.json` in `flutter_app/android/app/` (ignored by Git).

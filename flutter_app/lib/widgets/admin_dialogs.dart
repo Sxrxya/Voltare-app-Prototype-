@@ -410,7 +410,7 @@ Future<bool> showDeletionFollowUp(
             for (final row in item.appAccountRows)
               AdminDetail('App Accounts row', row),
             const AdminNote(
-              'VOLTARE never deletes recruitment records by itself. If this person asked for theirs to be removed, delete the rows in Teable first, then record it here.',
+              'The app never deletes recruitment records. Follow the company’s retention decision: remove rows in Teable first if they have to go, then record here what was done.',
             ),
           ],
         ),

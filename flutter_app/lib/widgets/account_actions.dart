@@ -80,8 +80,64 @@ class PolicyLinks extends StatelessWidget {
 Future<void> showDeleteAccountDialog(BuildContext context) => showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const _DeleteAccountDialog(),
+      builder: (_) => const _DeletionGate(),
     );
+
+/// Offers deletion only while the server allows it, and the administrator's
+/// address otherwise.
+class _DeletionGate extends ConsumerStatefulWidget {
+  const _DeletionGate();
+
+  @override
+  ConsumerState<_DeletionGate> createState() => _DeletionGateState();
+}
+
+class _DeletionGateState extends ConsumerState<_DeletionGate> {
+  late final Future<bool> _enabled =
+      ref.read(authProvider.notifier).accountDeletionEnabled();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<bool>(
+        future: _enabled,
+        builder: (context, snapshot) {
+          if (snapshot.data == true) return const _DeleteAccountDialog();
+          final checking = snapshot.connectionState != ConnectionState.done;
+          final off = snapshot.data == false;
+          return AlertDialog(
+            title: const Text('Delete your account?'),
+            scrollable: true,
+            content: checking
+                ? const LinearProgressIndicator()
+                : Text(
+                    off
+                        ? 'You cannot delete your account in the app yet. '
+                            'Contact the administrator to ask about it.\n\n'
+                            'Applications and assessment reports already sent '
+                            'to recruitment are separate records. They are '
+                            'not deleted with an account.'
+                        : 'Could not check whether deletion is available. '
+                            'Check your connection and try again.',
+                  ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Close'),
+              ),
+              if (off)
+                FilledButton(
+                  onPressed: () => contactAdministrator(
+                    context,
+                    subject: 'Account deletion',
+                    body: 'Account email: '
+                        '${ref.read(authProvider).user?.email ?? ''}\n\n',
+                  ),
+                  child: const Text('Contact Administrator'),
+                ),
+            ],
+          );
+        },
+      );
+}
 
 class _DeleteAccountDialog extends ConsumerStatefulWidget {
   const _DeleteAccountDialog();
@@ -144,9 +200,8 @@ class _DeleteAccountDialogState extends ConsumerState<_DeleteAccountDialog> {
                 'This removes your sign-in, profile, photo, saved resume and '
                 'notifications. It cannot be undone.\n\n'
                 'Applications and assessment reports already sent to '
-                'recruitment are not removed with the account. The '
-                'administrator is told, and you can ask for them to be '
-                'removed at ${AppConfig.supportEmail}.',
+                'recruitment are not deleted with the account. Write to '
+                '${AppConfig.supportEmail} if you have questions about them.',
               ),
               const SizedBox(height: 8),
               CheckboxListTile(

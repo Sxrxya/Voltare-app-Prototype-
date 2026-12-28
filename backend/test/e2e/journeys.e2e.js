@@ -958,6 +958,15 @@ test('career reads: Substack posts arrive with picture, date and link', async ()
 test('deletion: an account is removed everywhere in the app, and recruitment records wait for a decision', async () => {
   const email = 'roles@example.com'; const { uid } = await admin.auth().getUserByEmail(email);
   const { candidateRecord } = await profileOf(uid);
+  // Off by default: nothing may be deleted before the retention period is decided.
+  const { config } = require('../../src/config/env');
+  assert.equal(config.accountDeletionEnabled, false);
+  assert.deepEqual((await api(email, 'GET', '/account/deletion')).body, { enabled: false });
+  const refused = await api(email, 'POST', '/account/deletion', { confirm: 'DELETE' });
+  assert.equal(refused.status, 403); assert.equal(refused.body.error, 'ACCOUNT_DELETION_DISABLED');
+  assert.ok(await profileOf(uid)); assert.ok(await admin.auth().getUser(uid));
+  config.accountDeletionEnabled = true;
+  assert.deepEqual((await api(email, 'GET', '/account/deletion')).body, { enabled: true });
   assert.equal((await api(email, 'POST', '/account/deletion', {})).body.error, 'CONFIRMATION_REQUIRED');
   const old = { uid, email, role: 'candidate', authTime: Math.floor(Date.now() / 1000) - 3600 };
   await assert.rejects(require('../../src/services/accountDeletion').deleteAccount(old), { publicCode: 'REAUTH_REQUIRED' });

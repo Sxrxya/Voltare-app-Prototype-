@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:firebase_auth/firebase_auth.dart' as firebase;
+import 'package:dio/dio.dart' show DioException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/config/app_config.dart';
 import '../data/demo_database.dart';
@@ -646,6 +647,22 @@ class AuthController extends StateNotifier<AuthSessionState> {
   }
 
   bool get signsInWithPassword => _signedInAdapter.signsInWithPassword;
+
+  /// Whether the server lets people delete their own account.
+  Future<bool> accountDeletionEnabled() async {
+    if (AppConfig.demoMode) return false;
+    try {
+      final response = await _repo.dioClient.raw.get<Map<String, dynamic>>(
+        '/api/account/deletion',
+        options: VoltareDioClient.inlineErrors(),
+      );
+      return response.data?['enabled'] == true;
+    } on DioException catch (error) {
+      // A server without this feature.
+      if (error.response?.statusCode == 404) return false;
+      rethrow;
+    }
+  }
 
   /// Deletes the account for good after confirming who is asking. Returns what
   /// went wrong, or null when it is gone and the app is signed out.

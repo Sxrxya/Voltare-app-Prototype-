@@ -53,6 +53,8 @@ This Flutter app lives in `flutter_app/` inside a monorepo. Siblings: `../backen
 
 CI (`../.github/workflows/flutter-build.yml`, Flutter 3.44.4, Java 17) runs `flutter pub get` → `flutter analyze` → `flutter test` → `flutter build apk --debug --dart-define=DEMO_MODE=true` on pushes/PRs to `main`. It first hydrates missing native scaffolding via `flutter create` and forces Android `minSdk 23` (Firebase requirement), so keep committed `android/` changes compatible with that step. Analyzer excludes `android/ios/web/build`; lint rules enforce `prefer_const_constructors` and `avoid_print`.
 
+Client company names must never reach candidates or colleges. Account deletion is off until `ACCOUNT_DELETION_ENABLED=true` on the backend (retention undecided).
+
 Further docs: `docs/admin-dashboard.md` (admin portal + Firebase setup), `docs/account-deletion.md`, `docs/fcm-integration.md`.
 
 ## Architecture

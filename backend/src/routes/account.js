@@ -4,6 +4,8 @@ const { requireFirebaseAuth, requestProfile, getFirebaseAdmin } = require('../mi
 const { deleteAccount } = require('../services/accountDeletion');
 const { REQUESTS } = require('../services/accountType');
 
+const { config } = require('../config/env');
+
 const router = express.Router();
 
 /** Someone who meant to register a college but has a candidate account. */
@@ -26,8 +28,14 @@ router.post('/account/type-request', requireFirebaseAuth, async (req, res, next)
   }
 });
 
+/** Lets the app offer deletion only where it is switched on. */
+router.get('/account/deletion', requireFirebaseAuth, (_req, res) => res.json({ enabled: config.accountDeletionEnabled }));
+
 router.post('/account/deletion', requireFirebaseAuth, async (req, res, next) => {
   try {
+    if (!config.accountDeletionEnabled) {
+      return res.status(403).json({ error: 'ACCOUNT_DELETION_DISABLED', message: 'Account deletion is not available yet. Contact the administrator.' });
+    }
     if (req.body?.confirm !== 'DELETE') {
       return res.status(400).json({ error: 'CONFIRMATION_REQUIRED', message: 'Confirm that you want to delete your account.' });
     }
