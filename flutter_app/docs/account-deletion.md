@@ -82,7 +82,7 @@ token may not delete, the rows are listed and the request stays open.
 
 1. Management approves the period, the wording and the ticked box.
 2. The Privacy Policy, Terms and account deletion pages are online and say the
-   same. Draft for the last one: `docs/drafts/account-deletion.html`.
+   same. Drafts and open questions: `docs/drafts/README.md`.
 3. The Teable token may delete rows in every table marked "Deleted" above, in all
    three bases. Test it with a test candidate.
 4. Set `RETENTION_POLICY_VERSION` and `RETENTION_APPROVED=true`, then

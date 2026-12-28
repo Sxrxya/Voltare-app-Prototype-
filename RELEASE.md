@@ -17,7 +17,7 @@ The release branch starts from 87c4cdf. The original working directory, local .e
   `ACCOUNT_DELETION_ENABLED` and `RETENTION_APPROVED` off in Render. See
   [account deletion](flutter_app/docs/account-deletion.md).
 - **Policy pages.** The three `https://www.voltare.in` pages must be approved and
-  online. Then set `POLICY_PAGES_PUBLISHED` to `"true"` in `render.json`.
+  online. Drafts: `flutter_app/docs/drafts/`. Then set `POLICY_PAGES_PUBLISHED` to `"true"` in `render.json`.
 - **Teable token** that may delete rows in all three bases.
 - **Play Console account and upload key.** Neither exists yet. See
   [Play Store preparation](flutter_app/docs/play-store.md).
