@@ -12,10 +12,10 @@ The release branch starts from 87c4cdf. The original working directory, local .e
 
 ## Blockers
 
-- **Management approval** of the 12-month retention period, the consent wording
-  and the box ticked in advance (needs a legal opinion). Until then leave
-  `ACCOUNT_DELETION_ENABLED` and `RETENTION_APPROVED` off in Render. See
-  [account deletion](flutter_app/docs/account-deletion.md).
+- **Switching on deletion.** Approved on 28 December 2026. Set the values in Render
+  and test with a test account. See
+  [account deletion](flutter_app/docs/account-deletion.md). A legal opinion on the
+  box ticked in advance is still advised.
 - **Policy pages.** The three `https://www.voltare.in` pages must be approved and
   online. Drafts: `flutter_app/docs/drafts/`. Then set `POLICY_PAGES_PUBLISHED` to `"true"` in `render.json`.
 - **Teable token** that may delete rows in all three bases.

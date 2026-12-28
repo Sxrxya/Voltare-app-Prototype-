@@ -1,8 +1,8 @@
 # Account deletion and data handling
 
-> **Not approved yet.** Management still has to approve the 12-month retention
-> period, the consent wording and the three policy pages. Until then both
-> switches below stay `false` in production, and nobody is told a period.
+> **Approved, not switched on yet.** The owner reported approval of deletion and
+> 12-month retention on 28 December 2026. It starts when the settings below are
+> set in Render. The three policy pages are not online yet.
 
 ## Switches (backend)
 
@@ -10,7 +10,7 @@
 |---|---|---|
 | `ACCOUNT_DELETION_ENABLED` | `false` | People can delete their account in the app. While off, the server refuses and the app offers **Contact Administrator** |
 | `RETENTION_APPROVED` | `false` | People with recruitment records are asked whether these may be kept |
-| `RETENTION_MONTHS` | `12` | The proposed period |
+| `RETENTION_MONTHS` | `12` | The approved period |
 | `RETENTION_CONSENT_PRESELECTED` | `true` | Whether the box is ticked in advance |
 | `RETENTION_POLICY_VERSION` | `draft` | Name of the approved text, stored with each consent. Change it whenever the text or period changes |
 
@@ -83,7 +83,7 @@ token may not delete, the rows are listed and the request stays open.
 1. Management approves the period, the wording and the ticked box.
 2. The Privacy Policy, Terms and account deletion pages are online and say the
    same. Drafts and open questions: `docs/drafts/README.md`.
-3. The Teable token may delete rows in every table marked "Deleted" above, in all
-   three bases. Test it with a test candidate.
+3. The Teable token used in Render may delete rows in all three bases. The local
+   token could on 28 December 2026; check that Render uses the same one.
 4. Set `RETENTION_POLICY_VERSION` and `RETENTION_APPROVED=true`, then
    `ACCOUNT_DELETION_ENABLED=true`, and delete a test account from start to end.
