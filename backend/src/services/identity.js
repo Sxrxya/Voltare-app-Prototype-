@@ -1,33 +1,45 @@
 const {getFirebaseAdmin} = require('../middleware/auth');
-const {queryRecords, getRecord} = require('./teable/teableService');
-const {table, candidateField: f, fieldIds, exact, resolveCandidate, sameOwner, verifiedEmail} = require('./recruitment');
+const {queryRecords, getRecord, updateRecord} = require('./teable/teableService');
+const {table, candidateField: f, fieldIds, exact, resolveCandidate, recordExists, sameOwner, completeId, verifiedEmail} = require('./recruitment');
+const {missingDetails, compact} = require('./candidateDetails');
 const {documentKey, workflowError} = require('./operationGuard');
 const {config} = require('../config/env');
 
-const conflict = () => workflowError(409, 'ID_REVIEW', 'Your candidate ID needs admin review.');
+// `reason` is what the administrator reads in Identity reviews.
+const conflict = (reason) => Object.assign(workflowError(409, 'ID_REVIEW', 'Your candidate ID needs admin review.'), {reason});
+const detailsRequired = () => workflowError(409, 'DETAILS_REQUIRED', 'Complete your college details to get your candidate ID.');
 const typeField = 'fldH3OH8JVWagOFTK8y';
 const yearField = 'fldyIOYprlPWL0vcYJV';
+const cycleField = 'fld1Zd9Vh3iLX0r4HRM';
+const departmentField = 'fldlonW3XmI88nxZJlK';
 
-function formula({year, type, cycle, degree, specialization, roll}) {
-  return [year,type,cycle||'NA',degree||'NA',specialization||'NA',roll.trim().toUpperCase().slice(-4)].join('-');
+// Teable builds the Unique ID itself; this copy only predicts it, so that an ID
+// already in use is noticed before a record is written. Since late December 2026
+// the fifth part is Department_Name; before that it was Specialization.
+function formula({year, type, cycle, degree, department, roll}) {
+  return [year,type,cycle||'NA',degree||'NA',department||'NA',String(roll).trim().toUpperCase().slice(-4)].join('-');
 }
 function degreeCode(value) {
   const normalized = String(value || '').trim().toUpperCase().replace(/[.\s]/g,'');
   return ({BTECH:'BTK',BACHELOROFTECHNOLOGY:'BTK',BE:'BEN',BACHELOROFENGINEERING:'BEN',
     BCOM:'BCM',BA:'BAR',BSC:'BSC',BBA:'BBA',BCA:'BCA'})[normalized] || normalized;
 }
-// All 347 existing IND rows store Degree_Abbreviation as the candidate typed it
-// and leave Specialization blank (the formula renders NA). degreeCode() is only
-// used to compare equivalent spellings, never written to Teable.
+// The parts are joined with hyphens, so none may contain one.
+const part = value => String(value || '').replace(/\s*-+\s*/g,' ').trim().replace(/\s+/g,' ').slice(0,80);
+const rollOf = value => /[A-Za-z0-9]{4}$/.test(String(value).trim()) ? String(value).trim() : compact(value);
+
+/** The ID a person's own answers lead to, as on the website form; null until every answer is there. */
 function independentDefaults(profile, date = new Date()) {
+  if (missingDetails(profile).length) return null;
   const ist = new Date(date.getTime() + 330 * 60000);
-  const degree = String(profile.degree || '').trim().replace(/\s+/g, ' ').slice(0, 100);
   return {year:String(ist.getUTCFullYear()), type:'IND', cycle:ist.getUTCMonth()<5?'B2':'B1',
-    degree, specialization:''};
+    degree:part(profile.degree), department:part(profile.department), roll:rollOf(profile.registrationNumber)};
 }
 async function matches(id) {
   return (await queryRecords(table.candidates,{...fieldIds,filter:exact(f.uniqueId,id),take:100,forceRefresh:true})).records;
 }
+const emailOf = row => String(row.fields[f.email]||'').trim().toLowerCase();
+const takenByOther = async (id, email) => (await matches(id)).some(row=>emailOf(row)!==email);
 
 // Read existing sequences once per allocation attempt, including older Fillout rows.
 async function usedSequences(year) {
@@ -43,73 +55,104 @@ async function usedSequences(year) {
   }
 }
 
-async function reserve(db, uid, defaults, used) {
+/**
+ * Reserves the ID for this account, or returns null when another account has it.
+ * With `used`, a free number replaces the last four characters: two people can
+ * share year, degree, department and the end of their registration number.
+ */
+async function reserve(db, uid, wanted, used) {
   const assignment = db.collection('candidateIdAssignments').doc(uid);
-  const counter = db.collection('candidateSequenceYears').doc(defaults.year);
+  const counter = db.collection('candidateSequenceYears').doc(wanted.year);
   return db.runTransaction(async tx => {
-    const previous = (await tx.get(assignment)).data();
-    if (previous) return previous.inputs;
-    const inputs = {...defaults};
-    if (inputs.type==='IND') {
+    const inputs = {...wanted};
+    if (used) {
       let next = (await tx.get(counter)).data()?.next ?? 9999;
       while (next>=0 && used.has(next)) next--;
-      if (next<0) throw conflict();
+      if (next<0) throw conflict('ID_SHARED');
       inputs.roll = String(next).padStart(4,'0');
     }
     const id = formula(inputs);
     const reservation = db.collection('candidateIdReservations').doc(documentKey(id));
     const owner = (await tx.get(reservation)).data();
-    if (owner && owner.uid!==uid) throw conflict();
-    if (inputs.type==='IND') tx.set(counter,{next:Number(inputs.roll)-1});
+    if (owner && owner.uid!==uid) return null;
+    if (used) tx.set(counter,{next:Number(inputs.roll)-1});
     tx.set(reservation,{uid, firebase_uid:uid});
-    tx.create(assignment,{uid, firebase_uid:uid, inputs, id});
+    tx.set(assignment,{uid, firebase_uid:uid, inputs, id, source:used?'sequence':'details'});
     return inputs;
   });
+}
+
+const rowFields = inputs => ({[yearField]:inputs.year,[typeField]:inputs.type,
+  ...(inputs.cycle?{[cycleField]:inputs.cycle}:{}),
+  ...(inputs.degree&&inputs.degree!=='NA'?{[f.degree]:inputs.degree}:{}),
+  ...(inputs.department&&inputs.department!=='NA'?{[departmentField]:inputs.department}:{}),
+  [f.roll]:inputs.roll});
+
+/** Writes ID parts to the person's own record, unless the result belongs to someone else. */
+async function rewrite(db, user, email, candidate, inputs) {
+  if (await takenByOther(formula(inputs),email) || !(await reserve(db,user.uid,inputs))) return null;
+  await updateRecord(table.candidates,candidate.id,rowFields(inputs),{...fieldIds,typecast:false,actor:user});
+  return {...await getRecord(table.candidates,candidate.id,fieldIds),aliases:candidate.aliases};
 }
 
 async function issue(user, approved, db, ref) {
   const email = verifiedEmail(user);
   const profile = (await ref.get()).data();
-  if (profile?.role!=='candidate') throw conflict();
+  if (profile?.role!=='candidate') throw conflict('ID_REVIEW');
   let candidate = await resolveCandidate(user);
-  let id = candidate?.fields[f.uniqueId];
   if (!candidate) {
-    if (profile.candidateUniqueId || profile.candidateRecord) throw conflict();
-    const prior = (await db.collection('candidateIdAssignments').doc(user.uid).get()).data();
-    const source = prior?.inputs || approved || profile.approvedIdentity || independentDefaults(profile);
-    const used = !prior && source.type==='IND' ? await usedSequences(source.year) : new Set();
-    const inputs = await reserve(db,user.uid,source,used);
-    id = formula(inputs);
-    const existing = await matches(id);
-    if (existing.some(row=>String(row.fields[f.email]||'').trim().toLowerCase()!==email)) throw conflict();
-    candidate = await resolveCandidate(user,{createFields:{
-      [yearField]:inputs.year,[typeField]:inputs.type,
-      ...(inputs.cycle?{fld1Zd9Vh3iLX0r4HRM:inputs.cycle}:{}),
-      ...(inputs.specialization&&inputs.specialization!=='NA'?{fldmvuj1L5P3zT4KWkX:inputs.specialization}:{}),
-      ...(inputs.degree&&inputs.degree!=='NA'?{[f.degree]:inputs.degree}:{}),
-      [f.name]:profile.fullName||user.fullName||'Candidate',[f.roll]:inputs.roll,
+    const wanted = approved || profile.approvedIdentity || independentDefaults(profile);
+    if (!wanted) throw detailsRequired();
+    let inputs = await takenByOther(formula(wanted),email) ? null : await reserve(db,user.uid,wanted);
+    if (!inputs && wanted.type!=='IND') throw conflict('ID_SHARED');
+    inputs ||= await reserve(db,user.uid,wanted,await usedSequences(wanted.year));
+    if (!inputs || await takenByOther(formula(inputs),email)) throw conflict('ID_SHARED');
+    const phone = String(profile.phone||'').replace(/\D/g,'').replace(/^(91(?=\d{10}$)|0(?=\d{10}$))/,'');
+    const created = await resolveCandidate(user,{createFields:{...rowFields(inputs),
+      [f.name]:profile.fullName||user.fullName||'Candidate',
       ...(profile.collegeName?{[f.college]:profile.collegeName}:{}),
+      ...(/^[6-9]\d{9}$/.test(phone)?{[f.phone]:Number(phone)}:{}),
     }});
-    const fresh = await getRecord(table.candidates,candidate.id,fieldIds);
-    candidate = {...fresh,aliases:candidate.aliases};
     // A website registration can complete while the reservation is in progress.
-    id = candidate.fields[f.uniqueId];
+    candidate = {...await getRecord(table.candidates,created.id,fieldIds),aliases:created.aliases};
+  } else if (approved) {
+    candidate = await rewrite(db,user,email,candidate,approved);
+    if (!candidate) throw conflict('ID_SHARED');
+  } else {
+    // Accounts from before sign-up asked for a registration number hold a made-up one.
+    const prior = (await db.collection('candidateIdAssignments').doc(user.uid).get()).data();
+    const details = prior && !prior.source && prior.inputs?.type==='IND' && candidate.fields[f.roll]===prior.inputs.roll
+      ? independentDefaults(profile) : null;
+    if (details) {
+      const {year,cycle} = prior.inputs;
+      candidate = await rewrite(db,user,email,candidate,{...details,year,cycle}) || candidate;
+    }
   }
-  if (!id || id.endsWith('-') || id.startsWith('-') || id.includes('--')) throw conflict();
-  if (!sameOwner(await matches(id),candidate)) throw conflict();
+  const id = candidate.fields[f.uniqueId];
+  if (!completeId(id)) throw conflict('ID_INCOMPLETE');
+  if (!sameOwner(await matches(id),candidate)) throw conflict('ID_SHARED');
+  const replaced = profile.candidateRecord && profile.candidateRecord!==candidate.id &&
+    !(await recordExists(profile.candidateRecord)) ? profile.candidateRecord : null;
   const reservation = db.collection('candidateIdReservations').doc(documentKey(id));
-  await db.runTransaction(async tx=>{
+  const request = db.collection('vciRequests').doc(user.uid);
+  const previousIds = await db.runTransaction(async tx=>{
     const current = (await tx.get(ref)).data();
     const owner = (await tx.get(reservation)).data();
-    if (current?.role!=='candidate'||(current.candidateUniqueId && current.candidateUniqueId!==id)||
-        (current.candidateRecord && current.candidateRecord!==candidate.id)||(owner && owner.uid!==user.uid)) throw conflict();
+    const vci = (await tx.get(request)).data();
+    if (current?.role!=='candidate'||(owner && owner.uid!==user.uid)||
+        (current.candidateRecord && ![candidate.id,replaced].includes(current.candidateRecord))) throw conflict('CANDIDATE_LINK_CONFLICT');
     if (!owner) tx.set(reservation,{uid:user.uid,firebase_uid:user.uid});
-    if (!current.candidateUniqueId || !current.candidateRecord || current.identityReview) {
-      tx.update(ref,{candidateUniqueId:id,candidateRecord:candidate.id,identityReview:false});
-      tx.delete(db.collection('identityReviews').doc(user.uid));
+    // Recruitment corrects records in Teable, which changes the ID. It is still
+    // the same record and person, and older IDs keep finding their reports.
+    const history = [...new Set([...(current.candidateIdHistory||[]),current.candidateUniqueId])].filter(old=>old&&old!==id);
+    if (current.candidateUniqueId!==id || current.candidateRecord!==candidate.id || current.identityReview || approved) {
+      tx.update(ref,{candidateUniqueId:id,candidateRecord:candidate.id,identityReview:false,candidateIdHistory:history});
+      if (current.identityReview || approved || !current.candidateUniqueId) tx.delete(db.collection('identityReviews').doc(user.uid));
     }
+    if (vci?.candidateId && vci.candidateId!==id && !['Completed','Rejected'].includes(vci.status)) tx.update(request,{candidateId:id});
+    return history;
   });
-  return candidate;
+  return {...candidate,previousIds};
 }
 
 async function assignIdentity(user, approved) {
@@ -120,21 +163,22 @@ async function assignIdentity(user, approved) {
     return await issue(user,approved,db,ref);
   } catch (error) {
     if (!['ID_REVIEW','CANDIDATE_MATCH_AMBIGUOUS','CANDIDATE_LINK_CONFLICT','CANDIDATE_EMAIL_CHANGED','WRITE_PENDING_REVIEW'].includes(error.publicCode)) throw error;
+    const reason = error.reason || error.publicCode;
     // Without a profile there is nothing to flag; never create one from here.
-    if (!(await ref.get()).exists) throw conflict();
+    if (!(await ref.get()).exists) throw conflict(reason);
     const batch = db.batch();
     batch.update(ref,{identityReview:true});
     batch.set(db.collection('identityReviews').doc(user.uid),{
-      email:user.email,reason:error.publicCode,updatedAt:new Date().toISOString()
+      email:user.email,reason,updatedAt:new Date().toISOString()
     },{merge:true});
     await batch.commit();
-    throw conflict();
+    throw conflict(reason);
   }
 }
 // An application links to the Master Candidate by record ID, so a verified owner
-// may apply while the Unique ID itself still needs review: about a third of the
-// website records have an incomplete ID, and some complete IDs are shared by two
-// people. Ownership conflicts still stop here, and the review stays queued.
+// may apply while the Unique ID itself still needs review: some website records
+// have an incomplete ID, and some complete IDs are shared by two people.
+// Ownership conflicts still stop here, and the review stays queued.
 async function resolveApplicant(user) {
   try {
     return await assignIdentity(user);

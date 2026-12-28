@@ -44,7 +44,8 @@ FakeReply _reply(dynamic r) {
     '/api/admin/overview' => {'counts': <String, Object?>{}, 'recentRegistrations': [_account(1, 'candidate'), _account(2, 'college')], 'recentActivity': []},
     '/api/admin/activity' => {'items': [
         {'id': '1', 'action': 'college_approved', 'targetRecordId': 'c1-raw-id', 'targetName': 'Hill College', 'actorName': 'Priya', 'previousStatus': 'pending', 'newStatus': 'approved', 'result': 'success', 'adminUserId': 'admin-raw-id', 'createdAt': '2026-12-20T00:00:00Z'},
-        {'id': '2', 'action': 'role_closed', 'targetRecordId': 'r1', 'targetName': 'QA Engineer', 'actorName': 'Priya', 'result': 'success', 'adminUserId': 'x', 'createdAt': '2026-12-20T00:00:00Z'}]},
+        {'id': '2', 'action': 'role_closed', 'targetRecordId': 'r1', 'targetName': 'QA Engineer', 'actorName': 'Priya', 'result': 'success', 'adminUserId': 'x', 'actorEmail': 'priya@example.com', 'actorRole': 'super_admin', 'previousStatus': 'Open', 'newStatus': 'Closed',
+          'facts': [{'label': 'Job ID', 'value': 'ID_QA_1'}, {'label': 'Company', 'value': 'Acme'}], 'changes': [{'label': 'Location', 'from': 'Chennai', 'to': 'Hyderabad'}], 'createdAt': '2026-12-20T00:00:00Z'}]},
     '/api/admin/action-queue' => _queue(),
     '/api/jobs' => {'items': [for (final t in ['Data Analyst', 'Sales Lead']) {'wixRecordId': t, 'jobId': 'ID-$t', 'jobTitle': t, 'companyName': 'Acme'}]},
     '/api/blogs' => {'items': [for (final t in ['Interview tips', 'Resume help']) {'id': t, 'title': t, 'body': 'Text'}], 'substack': {'available': true}},
@@ -202,7 +203,7 @@ void main() {
 
     for (final (section, query, shown, hidden) in [
       ('Manage Jobs', 'sales', 'Sales Lead', 'Data Analyst'),
-      ('Activity Log', 'role closed', 'Role closed: QA Engineer', 'College approved: Hill College'),
+      ('Activity Log', 'job closed', 'Job closed: QA Engineer', 'College approved: Hill College'),
     ]) {
       await go(tester, section);
       expect(find.text(shown), findsOneWidget, reason: '$section starts unfiltered');
@@ -314,5 +315,27 @@ void main() {
     expect(find.text('College approved: Hill College'), findsOneWidget);
     expect(find.text('By Priya\nPending → Approved'), findsOneWidget);
     expect(find.textContaining('raw-id'), findsNothing);
+  });
+
+  testWidgets('an activity entry opens with what changed, who did it and when', (tester) async {
+    for (final size in const [Size(1366, 900), Size(390, 800)]) {
+      await open(tester, size);
+      await go(tester, 'Activity Log');
+      await tester.ensureVisible(find.text('Job closed: QA Engineer'));
+      await tester.tap(find.text('Job closed: QA Engineer'));
+      await tester.pumpAndSettle();
+      for (final text in ['What changed', 'Status', 'Open', 'Closed', 'Location', 'Chennai', 'Hyderabad', 'Job ID', 'ID_QA_1', 'Company', 'Acme',
+        'Done by', 'priya@example.com']) {
+        expect(find.descendant(of: find.byType(AlertDialog), matching: find.text(text)), findsOneWidget, reason: '$text at $size');
+      }
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Colleges'));
+      await tester.pumpAndSettle();
+      expect(find.text('Job closed: QA Engineer'), findsNothing);
+      expect(find.text('College approved: Hill College'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 }

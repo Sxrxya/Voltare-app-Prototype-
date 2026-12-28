@@ -324,11 +324,11 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
       if (_uid.isNotEmpty) OutlinedButton(onPressed:_working?null:()async{
         final id=Uri.encodeComponent(_uid);
         if(id.isEmpty)return;
-        final fields=<String,String>{'cycle':'','specialization':''};
+        final fields=<String,String>{'cycle':''};
         final approved=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
           title:const Text('Verify candidate ID'),scrollable:true,
-          content:Column(children:[for(final key in ['year','type','cycle','degree','specialization','roll'])
-            TextField(decoration:InputDecoration(labelText:key,hintText:const {'year':'2026','type':'Teable candidate type','cycle':'B1 or B2','roll':'Registration number'}[key]),onChanged:(value)=>fields[key]=value.trim())]),
+          content:Column(children:[const Text('Use the person’s real details. Their record in Teable is updated and the ID is built from it.'),for(final key in ['year','type','cycle','degree','department','roll'])
+            TextField(decoration:InputDecoration(labelText:const {'year':'Recruitment year','type':'College code','cycle':'Placement cycle','degree':'Degree','department':'Department','roll':'Registration number'}[key],hintText:const {'year':'2026','type':'IND, or the code used in Teable','cycle':'B1 or B2','degree':'B.Tech','department':'CSE'}[key]),onChanged:(value)=>fields[key]=value.trim())]),
           actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Approve identity'))]));
         if(approved==true&&mounted) {
           await _action(()async{

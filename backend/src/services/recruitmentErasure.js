@@ -3,7 +3,7 @@ const { config } = require('../config/env');
 const { ACTIVITY_COLLECTION } = require('./adminStore');
 const { documentKey, workflowError } = require('./operationGuard');
 const { queryRecords, queryAnyOf, getRecord, deleteRecord } = require('./teable/teableService');
-const { table, candidateField, appField, fieldIds, exact, linkIds, normalizeEmail, rowsByEmail } = require('./recruitment');
+const { table, candidateField, appField, fieldIds, exact, linkIds, normalizeEmail, rowsByEmail, completeId } = require('./recruitment');
 
 const DELETIONS = 'accountDeletions';
 const HOLD_DAYS = 30;
@@ -19,7 +19,6 @@ const SCREENING = { name: 'AI Screening Tests', id: 'tblVg0qMVui3w8g0Tx7', field
 const SIGNED = { name: 'ROE Inbox', id: 'tbllmGhBCTk0ZJPoKT8', field: 'fldpdL9vOlonl6SNPMa' };
 
 const labelFor = (uid) => `Deleted account ${documentKey(uid).slice(0, 8)}`;
-const completeId = (id) => Boolean(id) && !id.startsWith('-') && !id.endsWith('-') && !id.includes('--');
 
 function addMonths(iso, months) {
   const date = new Date(iso);
@@ -60,13 +59,13 @@ function settled(row, now = new Date().toISOString()) {
   if (open) return { status: 'follow_up', dueAt: row.dueAt && row.dueAt <= now ? row.dueAt : now };
   if (records) return { status: row.hold ? 'on_hold' : 'retained', dueAt: row.eraseAt };
   // Finished: the proof of the decision stays, what identifies the person goes.
-  return { status: 'done', dueAt: null, candidateId: '', candidateRecords: [] };
+  return { status: 'done', dueAt: null, candidateId: '', candidateRecords: [], previousIds: [] };
 }
 
 const isEraseDue = (row) => (row.candidateRecords || []).length > 0 && (row.eraseAt || '') <= new Date().toISOString();
 
 /** Everything recruitment holds about these candidates. Reads only. */
-async function findRecords(db, candidateRecords) {
+async function findRecords(db, candidateRecords, previousIds = []) {
   const owners = await Promise.all(candidateRecords.map((id) => db.collection('voltareCandidateOwners').doc(id).get()));
   // Someone who came back uses these records again.
   if (owners.some((doc) => doc.exists)) return { returned: true, rows: [], manual: [], roles: [] };
@@ -76,8 +75,8 @@ async function findRecords(db, candidateRecords) {
   const manual = [];
   const apps = [];
   for (const candidate of candidates) {
-    const uniqueId = String(candidate.fields[candidateField.uniqueId] || '').trim();
-    if (completeId(uniqueId)) {
+    const current = String(candidate.fields[candidateField.uniqueId] || '').trim();
+    for (const uniqueId of new Set([current, ...previousIds].filter(completeId))) {
       const { records } = await queryRecords(table.candidates, { ...fieldIds, filter: exact(candidateField.uniqueId, uniqueId), take: 100, forceRefresh: true });
       const shared = records.some((row) => !candidateRecords.includes(row.id));
       for (const { name, id, field } of SCORES) {
@@ -85,8 +84,9 @@ async function findRecords(db, candidateRecords) {
         // Two people with one ID: a program cannot tell whose scores these are.
         (shared ? manual : rows).push(...found.map((row) => ({ table: name, tableId: id, id: row.id })));
       }
-    } else { // Scores cannot be matched to an unfinished ID, so a person has to look.
-      manual.push({ table: 'Score tables, candidate ID', id: uniqueId || `missing for ${candidate.id}` });
+    }
+    if (!completeId(current)) { // Scores cannot be matched to an unfinished ID, so a person has to look.
+      manual.push({ table: 'Score tables, candidate ID', id: current || `missing for ${candidate.id}` });
     }
     for (const id of linkIds(candidate.fields[candidateField.applications])) {
       const app = await getRecord(table.applications, id, fieldIds).catch(missing);
@@ -121,7 +121,7 @@ async function redactLogs(db, uid, targets) {
   const updates = new Map();
   const ids = [...new Set(targets)];
   for (let i = 0; i < ids.length; i += 30) {
-    for (const doc of (await log.where('targetRecordId', 'in', ids.slice(i, i + 30)).get()).docs) updates.set(doc.ref.path, [doc.ref, { targetName: label }]);
+    for (const doc of (await log.where('targetRecordId', 'in', ids.slice(i, i + 30)).get()).docs) updates.set(doc.ref.path, [doc.ref, { targetName: label, facts: [], changes: [] }]);
   }
   for (const doc of (await log.where('adminUserId', '==', uid).get()).docs) {
     updates.set(doc.ref.path, [doc.ref, { ...(updates.get(doc.ref.path)?.[1] || {}), actorName: label }]);
@@ -167,7 +167,7 @@ async function eraseRecords(db, uid, actor) {
   });
   try {
     const app = (row.appAccountRows || []).map((id) => ({ table: 'app_accounts', tableId: config.teableTableAppAccounts, id }));
-    const plan = isEraseDue(row) ? await findRecords(db, row.candidateRecords) : null;
+    const plan = isEraseDue(row) ? await findRecords(db, row.candidateRecords, row.previousIds) : null;
     const planned = [...app, ...(plan?.rows || [])];
     // Listed before deleting, so an interruption cannot lose track of a row.
     if (planned.length) await ref.update({ trash: FieldValue.arrayUnion(...planned.map(show)) });

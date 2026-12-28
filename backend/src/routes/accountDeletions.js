@@ -64,7 +64,7 @@ router.get('/admin/account-deletions', ...adminOnly, handle(async (req, db) => {
 /** What erasing would remove, so that the administrator decides with the facts. */
 router.get('/admin/account-deletions/:uid', ...adminOnly, handle(async (req, db) => {
   const { row } = await rowFor(req, db);
-  const found = (row.candidateRecords || []).length ? await findRecords(db, row.candidateRecords) : null;
+  const found = (row.candidateRecords || []).length ? await findRecords(db, row.candidateRecords, row.previousIds) : null;
   const counts = {};
   for (const item of found?.rows || []) counts[item.table] = (counts[item.table] || 0) + 1;
   return { ...view(row), returned: found?.returned === true, person: found?.person || null, records: counts,

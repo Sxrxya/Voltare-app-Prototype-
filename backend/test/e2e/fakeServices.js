@@ -58,7 +58,7 @@ class FakeTeable {
       const f = row.fields; const v = (k) => (f[k] == null || f[k] === '' ? '' : String(f[k]));
       const orNA = (k) => v(k) || 'NA';
       return [v('fldyIOYprlPWL0vcYJV'), v('fldH3OH8JVWagOFTK8y'), orNA('fld1Zd9Vh3iLX0r4HRM'), orNA('fldRvutafUEBAaPEzaP'),
-        orNA('fldmvuj1L5P3zT4KWkX'), v('fldh0jMSwso4mdpimm8').trim().toUpperCase().slice(-4)].join('-');
+        orNA('fldlonW3XmI88nxZJlK'), v('fldh0jMSwso4mdpimm8').trim().toUpperCase().slice(-4)].join('-');
     }
     if (field.id === 'fldeJ6pPQY011F0kbP9') return this.value(t, row, t.byId.get('fldl9TO1q70bMSV2o8k'))?.title;
     if (field.computed) return undefined;

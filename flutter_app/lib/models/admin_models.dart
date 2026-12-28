@@ -156,6 +156,16 @@ class AdminManagedUser {
   }
 }
 
+class AdminActivityChange {
+  const AdminActivityChange(this.label, this.from, this.to);
+
+  final String label;
+  final String from;
+  final String to;
+
+  String get summary => from.isEmpty ? to : to.isEmpty ? '$from removed' : '$from → $to';
+}
+
 class AdminActivity {
   const AdminActivity({
     required this.id,
@@ -167,9 +177,19 @@ class AdminActivity {
     required this.reason,
     required this.result,
     required this.createdAt,
+    this.actorEmail = '',
+    this.actorRole = '',
+    this.facts = const [],
+    this.changes = const [],
   });
 
   final String id;
+  final String actorEmail;
+  final String actorRole;
+
+  /// What the entry is about, such as the job ID.
+  final List<({String label, String value})> facts;
+  final List<AdminActivityChange> changes;
   final String action;
   final String actorName;
   final String targetName;
@@ -179,8 +199,19 @@ class AdminActivity {
   final String result;
   final String createdAt;
 
+  static const _labels = {
+    'role_closed': 'Job closed',
+    'role_reopened': 'Job reopened',
+    'job_updated': 'Job edited',
+    'roster_approved': 'Student added to college',
+    'roster_invited': 'Student invited to college',
+    'roster_rejected': 'Student request rejected',
+    'candidate_announcement': 'Message sent to candidate',
+    'reapplication_allowed': 'New application allowed',
+  };
+
   /// "College approved", from `college_approved`.
-  String get actionLabel => readableStatus(action);
+  String get actionLabel => _labels[action] ?? readableStatus(action);
 
   factory AdminActivity.fromJson(Map<String, dynamic> json) {
     String text(String key) => json[key] as String? ?? '';
@@ -194,6 +225,16 @@ class AdminActivity {
       reason: text('reason'),
       result: text('result'),
       createdAt: text('createdAt'),
+      actorEmail: text('actorEmail'),
+      actorRole: text('actorRole'),
+      facts: [
+        for (final item in (json['facts'] as List? ?? const []).whereType<Map>())
+          (label: '${item['label'] ?? ''}', value: '${item['value'] ?? ''}'),
+      ],
+      changes: [
+        for (final item in (json['changes'] as List? ?? const []).whereType<Map>())
+          AdminActivityChange('${item['label'] ?? ''}', '${item['from'] ?? ''}', '${item['to'] ?? ''}'),
+      ],
     );
   }
 }

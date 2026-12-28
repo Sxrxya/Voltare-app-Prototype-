@@ -12,7 +12,7 @@ const allowed = new Set(['ECONNRESET','ECONNREFUSED','ETIMEDOUT','ENOTFOUND','EA
   'auth/invalid-credential','auth/project-not-found','app/invalid-credential','app/network-error',
   'app/network-timeout','auth/configuration-not-found',
   'FIREBASE_ADMIN_UNAVAILABLE','ACCOUNT_CONFLICT','WRITE_PENDING_REVIEW','WRITE_IN_PROGRESS',
-  'CANDIDATE_MATCH_AMBIGUOUS','CANDIDATE_LINK_CONFLICT','ID_REVIEW','TEABLE_TABLE_MISSING',
+  'CANDIDATE_MATCH_AMBIGUOUS','CANDIDATE_LINK_CONFLICT','ID_REVIEW','DETAILS_REQUIRED','TEABLE_TABLE_MISSING',
   'ORIGIN_DENIED','INVALID_RESPONSE','TIMEOUT','TOKEN_MISSING',...grpc]);
 function diagnostic(err,req,stage='REQUEST'){
   const template=req.route?.path;

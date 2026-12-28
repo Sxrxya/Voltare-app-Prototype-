@@ -366,7 +366,7 @@
     "type": "formula",
     "computed": true,
     "primary": true,
-    "expression": "CONCATENATE(\n  {fldyIOYprlPWL0vcYJV}, \"-\",\n  {fldH3OH8JVWagOFTK8y}, \"-\",\n  IF({fld1Zd9Vh3iLX0r4HRM}, {fld1Zd9Vh3iLX0r4HRM}, \"NA\"), \"-\",\n  IF({fldRvutafUEBAaPEzaP}, {fldRvutafUEBAaPEzaP}, \"NA\"), \"-\",\n  IF({fldmvuj1L5P3zT4KWkX}, {fldmvuj1L5P3zT4KWkX}, \"NA\"), \"-\",\n  RIGHT(\n    UPPER(TRIM({fldh0jMSwso4mdpimm8} & \"\")),\n    4\n  )\n)"
+    "expression": "CONCATENATE(\n  {fldyIOYprlPWL0vcYJV}, \"-\",\n  {fldH3OH8JVWagOFTK8y}, \"-\",\n  IF({fld1Zd9Vh3iLX0r4HRM}, {fld1Zd9Vh3iLX0r4HRM}, \"NA\"), \"-\",\n  IF({fldRvutafUEBAaPEzaP}, {fldRvutafUEBAaPEzaP}, \"NA\"), \"-\",\n  IF({fldlonW3XmI88nxZJlK}, {fldlonW3XmI88nxZJlK}, \"NA\"), \"-\",\n  RIGHT(\n    UPPER(TRIM({fldh0jMSwso4mdpimm8} & \"\")),\n    4\n  )\n)"
    },
    {
     "id": "fld4fN9oqdDwI0zkRl1",

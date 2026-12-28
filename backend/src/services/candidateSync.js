@@ -1,6 +1,6 @@
 // Synchronises permitted app-profile fields to the candidate's bound Master
 // Candidate record. Identity fields (Unique ID inputs: year, type, cycle,
-// degree, specialization, roll number; email) are never written here.
+// degree, department, roll number; email) are never written here.
 const { candidateField: f, table, fieldIds, normalizeEmail } = require('./recruitment');
 const { getRecord, updateRecord } = require('./teable/teableService');
 const { sameDegree } = require('./applicantMatch');
@@ -17,19 +17,20 @@ function planMasterSync(master, input) {
   const corrections = {};
   const college = text(input.collegeName);
   if (college && college !== text(master[f.college])) patch[f.college] = college;
-  const department = text(input.department);
-  if (department && department !== text(master[DEPARTMENT])) patch[DEPARTMENT] = department;
   // 2,792 of 2,802 stored numbers are 10-digit national numbers: normalise to
   // that form and skip anything else rather than store a differently shaped value.
   const digits = String(input.phone || '').replace(/[\s()+-]/g, '').replace(/^(91(?=\d{10}$)|0(?=\d{10}$))/, '');
   if (/^[6-9]\d{9}$/.test(digits) && Number(digits) !== master[f.phone]) patch[f.phone] = Number(digits);
-  // Name and degree identify the person / feed the Unique ID: fill blanks only.
+  // The name identifies the person, so only a blank one is filled. Degree and
+  // department are parts of the Unique ID, so recruitment changes them.
   const name = text(input.fullName);
   if (name && name.toLowerCase() !== text(master[f.name]).toLowerCase()) {
     if (!text(master[f.name])) patch[f.name] = name; else corrections.fullName = name;
   }
   const degree = text(input.degree);
   if (degree && !sameDegree(degree, master[f.degree])) corrections.degree = degree;
+  const department = text(input.department);
+  if (department && department.toLowerCase() !== text(master[DEPARTMENT]).toLowerCase()) corrections.department = department;
   return { patch, corrections };
 }
 

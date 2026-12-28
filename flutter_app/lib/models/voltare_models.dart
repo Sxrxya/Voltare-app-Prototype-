@@ -41,6 +41,40 @@ enum ApplicationStatus {
   }
 }
 
+/// What a candidate has to tell us; their ID is made from it.
+class CandidateDetails {
+  const CandidateDetails({
+    required this.fullName,
+    required this.phone,
+    required this.collegeName,
+    required this.degree,
+    required this.department,
+    required this.graduationYear,
+    required this.registrationNumber,
+    this.linkedinUrl = '',
+  });
+
+  final String fullName;
+  final String phone;
+  final String collegeName;
+  final String degree;
+  final String department;
+  final int graduationYear;
+  final String registrationNumber;
+  final String linkedinUrl;
+
+  Map<String, dynamic> toJson() => {
+        'fullName': fullName,
+        'phone': phone,
+        'collegeName': collegeName,
+        'degree': degree,
+        'department': department,
+        'graduationYear': graduationYear,
+        'registrationNumber': registrationNumber,
+        'linkedinUrl': linkedinUrl,
+      };
+}
+
 class AuthUser {
   const AuthUser({
     required this.id,
@@ -69,6 +103,7 @@ class AuthUser {
     this.companyName,
     this.skills,
     this.hasCompletedVci = true,
+    this.detailsRequired = false,
     this.isDemoAccount = false,
   });
 
@@ -100,6 +135,9 @@ class AuthUser {
   final String? companyName;
   final String? skills;
   final bool hasCompletedVci;
+
+  /// A candidate account that still lacks what its ID is made of.
+  final bool detailsRequired;
   final bool isDemoAccount;
 
   String get effectiveCollegeApprovalStatus {
@@ -167,6 +205,7 @@ class AuthUser {
       companyName: companyName ?? this.companyName,
       skills: skills ?? this.skills,
       hasCompletedVci: hasCompletedVci ?? this.hasCompletedVci,
+      detailsRequired: detailsRequired,
       isDemoAccount: isDemoAccount,
     );
   }
@@ -198,6 +237,7 @@ class AuthUser {
         'companyName': companyName,
         'skills': skills,
         'hasCompletedVci': hasCompletedVci,
+        'detailsRequired': detailsRequired,
         'isDemoAccount': isDemoAccount,
       };
 
@@ -229,6 +269,7 @@ class AuthUser {
       companyName: json['companyName'] as String?,
       skills: json['skills'] as String?,
       hasCompletedVci: json['hasCompletedVci'] as bool? ?? true,
+      detailsRequired: json['detailsRequired'] == true,
       isDemoAccount: json['isDemoAccount'] as bool? ?? false,
     );
   }

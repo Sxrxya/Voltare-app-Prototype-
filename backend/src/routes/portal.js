@@ -23,10 +23,15 @@ const blogs=require('../services/blogs');
 router.get('/blogs',requireFirebaseAuth,run(req=>blogs.list({refresh:req.query.refresh==='true'})));
 router.post('/admin/blogs',...admin,run(async req=>{
   const post=z.object({title:z.string().trim().min(1).max(140),body:z.string().trim().min(1).max(12000)}).parse(req.body);
-  return blogs.publish(post,req.user);
+  const saved=await blogs.publish(post,req.user);
+  await log(req,'article_published',String(saved?.id||'article'),post.title);
+  return saved;
 }));
 router.delete('/admin/blogs/:id',...admin,run(async req=>{
-  return blogs.remove(uid.parse(req.params.id),req.user);
+  const id=uid.parse(req.params.id);
+  const removed=await blogs.remove(id,req.user);
+  await log(req,'article_removed',id);
+  return removed;
 }));
 async function verifiedStudent(id){
   const user=await getFirebaseAdmin().auth().getUser(id);
@@ -34,7 +39,7 @@ async function verifiedStudent(id){
   if(!user.emailVerified || user.disabled || profile?.role!=='candidate') deny();
   const candidate=await resolveCandidate({uid:id,email:user.email,emailVerified:true});
   if(!candidate) throw workflowError(409,'UNLINKED','No verified Teable candidate found.');
-  return candidate;
+  return {...candidate,previousIds:profile.candidateIdHistory||[]};
 }
 router.put('/admin/students/:uid/college',...admin,run(async req=>{
   const id=uid.parse(req.params.uid);
@@ -44,7 +49,8 @@ router.put('/admin/students/:uid/college',...admin,run(async req=>{
     const from=(await db().collection(config.profileCollection).doc(uid.parse(req.body.from)).get()).data();
     if(from?.role!=='college'||!from.institutionId||from.institutionId!==(await ref.get()).data()?.institutionId)deny();
     await ref.update({institutionId:null});
-    await log(req,'student_removed_from_college',id,(await ref.get()).data()?.fullName,from.collegeName||from.institutionName);
+    await log(req,'student_removed_from_college',id,(await ref.get()).data()?.fullName,'',
+      {changes:[{label:'College',from:from.collegeName||from.institutionName||'',to:''}]});
     return {removed:true};
   }
   const collegeId=uid.parse(req.body.collegeId);
@@ -60,7 +66,7 @@ router.put('/admin/students/:uid/college',...admin,run(async req=>{
       (p.institutionId&&p.institutionId!==college.institutionId))deny();
     tx.update(ref,{institutionId:college.institutionId,assignedBy:req.user.uid});
   });
-  await log(req,'student_assigned_to_college',id,student,college.collegeName||college.institutionName);
+  await log(req,'student_assigned_to_college',id,student,'',{changes:[{label:'College',from:'',to:college.collegeName||college.institutionName||''}]});
   return {assigned:true};
 }));
 const {documentKey}=require('../services/operationGuard');
@@ -68,8 +74,8 @@ const {publishNotification,notifyCollege}=require('../services/recruitmentNotifi
 const {writeActivity}=require('../services/adminStore');
 const {collegeStatus}=require('../services/collegeStatus');
 const {logFailure}=require('../services/requestErrors');
-const log=(req,action,targetId,targetName='',reason='')=>writeActivity(getFirebaseAdmin(),{adminUserId:req.user.uid,
-  actorName:req.user.fullName||req.user.email,action,targetId,targetName,reason,result:'success'});
+const log=(req,action,targetId,targetName='',reason='',details={})=>writeActivity(getFirebaseAdmin(),{adminUserId:req.user.uid,
+  actorName:req.user.fullName||req.user.email,actorEmail:req.user.email,action,targetId,targetName,reason,...details,result:'success'});
 const suggestions=()=>db().collection('collegeRosterSuggestions');
 const approvedCollege=p=>p?.role==='college'&&p.collegeApprovalStatus==='approved'&&p.institutionId&&p.status!=='inactive';
 
@@ -118,7 +124,8 @@ router.put('/admin/roster/:id',...admin,run(async req=>{
     }
     tx.update(ref,{status,reviewedBy:req.user.uid,reviewedAt:new Date().toISOString()});
   });
-  await log(req,'roster_'+status.toLowerCase(),ref.id,row.email,row.college);
+  await log(req,'roster_'+status.toLowerCase(),ref.id,row.email,'',{previousStatus:row.status,newStatus:status,
+    facts:{College:row.college,'Student email':row.email}});
   if(status==='Approved')await publishNotification({uid:owner.uid,eventId:ref.id,title:'College membership approved',body:'Your placement office can now track your applications.',type:'COLLEGE_MEMBERSHIP'});
   return {status};
 }));
@@ -150,7 +157,7 @@ router.put('/admin/colleges/:id/officers',...admin,run(async req=>{
       collegeApprovalStatus:'approved',collegeApprovalReason:'',collegeRejectionReason:'',assignedBy:req.user.uid,officerOf:primary.id,
       collegeReviewedBy:req.user.uid,collegeReviewedAt:new Date(),collegeName:name,institutionName:name});
   });
-  const eventId=await log(req,'college_officer_approved',officer.id,person,name);
+  const eventId=await log(req,'college_officer_approved',officer.id,person,'',{facts:{College:name}});
   await notifyCollege({uid:officer.id,status:'approved',eventId}).catch(e=>logFailure(e,req,'COLLEGE_NOTIFICATION'));
   return {approved:true};
 }));
@@ -252,17 +259,30 @@ router.get('/admin/colleges/:uid/students',...admin,run(req=>roster(uid.parse(re
 router.get(['/college/dashboard','/college/students'],requireFirebaseAuth,requireApprovedCollege,run(req=>roster(req.user.uid)));
 router.get('/candidate-id',requireFirebaseAuth,run(async req=>{
  if(req.user.role!=='candidate')deny();
- const profile=(await db().collection(config.profileCollection).doc(req.user.uid).get()).data();
- return {id:profile?.candidateUniqueId||null,review:!!profile?.identityReview};
+ const read=async()=>(await db().collection(config.profileCollection).doc(req.user.uid).get()).data();
+ let profile=await read();
+ if(!req.user.emailVerified)return {id:profile?.candidateUniqueId||null,review:false,state:'verify_email'};
+ // Issued here too, so the ID appears as soon as the email is verified.
+ if(profile&&(!profile.candidateUniqueId||profile.identityReview)){
+  try{await require('../services/identity').assignIdentity(req.user);}
+  catch(error){
+   if(error.publicCode==='DETAILS_REQUIRED')return {id:null,review:false,state:'details_required'};
+   if(error.publicCode!=='ID_REVIEW')throw error;
+  }
+  profile=await read();
+ }
+ return {id:profile?.candidateUniqueId||null,review:!!profile?.identityReview,state:profile?.identityReview?'review':'ready'};
 }));
 router.put('/admin/identity/:uid',...admin,run(async req=>{
  const id=uid.parse(req.params.uid);
- const part=z.string().trim().min(1).max(60).regex(/^[A-Za-z0-9 ._&+()]+$/);
- const inputs=z.object({year:z.string().regex(/^20[0-9]{2}$/),type:part,cycle:z.enum(['B1','B2','']),degree:part,specialization:part.or(z.literal('')),roll:z.string().trim().min(4).max(80).regex(/[A-Za-z0-9]{4}$/)}).parse(req.body);
+ const part=z.string().trim().min(1).max(80).regex(/^[A-Za-z0-9 ,.:_&+()/]+$/);
+ const inputs=z.object({year:z.string().regex(/^20[0-9]{2}$/),type:part,cycle:z.enum(['B1','B2','']),degree:part,department:part,roll:z.string().trim().min(4).max(80).regex(/[A-Za-z0-9]{4}$/)}).parse(req.body);
  const owner=await getFirebaseAdmin().auth().getUser(id);
  if(owner.disabled||!owner.emailVerified)deny();
+ const before=(await db().collection(config.profileCollection).doc(id).get()).data()?.candidateUniqueId||'';
  const c=await require('../services/identity').assignIdentity({uid:id,email:owner.email,emailVerified:true},inputs);
- await log(req,'candidate_id_verified',id,owner.displayName||owner.email,c.fields[candidateField.uniqueId]);
+ await log(req,'candidate_id_verified',id,owner.displayName||owner.email,'',{facts:{Email:owner.email},
+  changes:[{label:'Candidate ID',from:before,to:c.fields[candidateField.uniqueId]}]});
  return {candidateId:c.fields[candidateField.uniqueId]};
 }));
 router.put('/admin/release-date/:uid',...admin,run(async req=>{
@@ -282,11 +302,11 @@ router.put('/admin/placements/:id',...admin,run(async req=>{
  const {table,fieldIds,linkIds}=require('../services/recruitment');
  const row=await require('../services/teable/teableService').getRecord(table.applications,id,fieldIds);
  await require('../services/recruitment').validateLinks(row);
- if(!req.body.confirmed){await ref.delete();await log(req,'placement_withdrawn',id,placed(row));return {confirmed:false};}
+ if(!req.body.confirmed){await ref.delete();await log(req,'placement_withdrawn',id,placed(row),'',{previousStatus:'Placed',newStatus:'Not confirmed'});return {confirmed:false};}
  const [candidate]=linkIds(row.fields[appField.candidate]);
  if(!candidate||row.fields[appField.round2]!=='Selected')deny();
  await ref.set({candidate,by:req.user.uid,at:new Date().toISOString()});
- await log(req,'placement_confirmed',id,placed(row));
+ await log(req,'placement_confirmed',id,placed(row),'',{previousStatus:'Not confirmed',newStatus:'Placed'});
  return {confirmed:true};
 }));
 router.post('/identity/corrections',requireFirebaseAuth,run(async req=>{

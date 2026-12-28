@@ -85,14 +85,16 @@ abstract class AuthServiceAdapter {
   });
 
   Future<AuthSessionResult> registerCandidate({
-    required String fullName,
+    required CandidateDetails details,
     required String email,
     required String password,
-    required String phone,
-    required String collegeName,
-    required String department,
-    required int graduationYear,
   });
+
+  /// What is already known about the signed-in candidate.
+  Future<Map<String, dynamic>> loadCandidateDetails();
+
+  /// Saves the answers the candidate ID is made from and returns the account.
+  Future<AuthUser> saveCandidateDetails(CandidateDetails details);
 
   Future<CollegeAuthOutcome> signInCollegeWithEmail({
     required String email,

@@ -15,6 +15,8 @@ const {
   mapProfilePatchToTeableFields,
 } = require('../services/accountMapper');
 
+const { detailsSchema, detailsState, readDetails, saveDetails } = require('../services/candidateDetails');
+
 const router = express.Router();
 
 const profilePatchSchema = z.object({
@@ -44,8 +46,43 @@ router.get('/profile', requireFirebaseAuth, async (req, res, next) => {
     const record = await ensureTeableAccount(req.user);
     return res.json({
       profileExists:true,
-      user: mapTeableAccountToAuthUser(record, req.user),
+      user: { ...mapTeableAccountToAuthUser(record, req.user), ...detailsState(profile.data()) },
     });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+const candidateOnly = (req, res, next) => (req.user.role === 'candidate' ? next() : res.sendStatus(403));
+
+router.get('/candidate/details', requireFirebaseAuth, candidateOnly, async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'private, no-store');
+    return res.json(await readDetails(req.user));
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.put('/candidate/details', requireFirebaseAuth, candidateOnly, async (req, res, next) => {
+  try {
+    const parsed = detailsSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'VALIDATION_ERROR',
+        message: parsed.error.issues[0]?.message || 'Check your details.',
+      });
+    }
+    try {
+      await saveDetails(req.user, parsed.data);
+    } catch (error) {
+      // The answers are saved; the profile shows that the ID is being checked.
+      if (error.publicCode !== 'ID_REVIEW') throw error;
+    }
+    const { registrationNumber, ...account } = parsed.data;
+    const record = await ensureTeableAccount(req.user);
+    const updated = await updateAccount(record.id, mapProfilePatchToTeableFields(account));
+    return res.json({ user: { ...mapTeableAccountToAuthUser(updated, req.user), detailsRequired: false, registrationNumber } });
   } catch (err) {
     return next(err);
   }

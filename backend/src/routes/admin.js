@@ -66,6 +66,9 @@ async function readActivity(firebaseAdmin, limit = 30) {
   return records.map((record) => ({
     id: record.id,
     adminUserId: record.adminUserId || '',
+    actorEmail: record.actorEmail || '',
+    facts: record.facts || [],
+    changes: record.changes || [],
     actorName: record.actorName || names.get(record.adminUserId) || '',
     actorRole: record.actorRole || 'admin',
     action: record.action || '',

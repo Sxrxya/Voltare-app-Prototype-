@@ -10,6 +10,7 @@ test('three calendar months clamp to leap day',()=>assert.equal(reviewDate('2023
 test('candidate formula uses a normalized four-character suffix and optional defaults',()=>{
  const {formula}=require('../src/services/identity');
  assert.equal(formula({year:'2026',type:'TEST',degree:'B.Tech',roll:' 123t103 '}),'2026-TEST-NA-B.Tech-NA-T103');
+ assert.equal(formula({year:'2026',type:'TEST',cycle:'B1',degree:'BE',department:'CSE',roll:'21CS0042'}),'2026-TEST-B1-BE-CSE-0042');
 });
 test('admin VCI rows store Overall Score as the ten-competency sum, separate from Final Score',()=>{
  const {reportFields}=require('../src/routes/vci');
@@ -21,10 +22,29 @@ test('admin VCI rows store Overall Score as the ten-competency sum, separate fro
  assert.equal(row['Report Status'],'Generated');
  assert.ok(!('Interview Total' in row) && !('Screening Total' in row) && !('Data Warnings' in row));
 });
-test('new IND identities keep the degree as typed and leave specialization blank',()=>{
+test('an ID is built from the sign-up answers, exactly as Teable builds it',()=>{
  const {independentDefaults,formula,degreeCode}=require('../src/services/identity');
- const d=independentDefaults({degree:'  B.Tech '},new Date('2026-08-01T00:00:00Z'));
- assert.deepEqual([d.type,d.cycle,d.degree,d.specialization],['IND','B1','B.Tech','']);
- assert.equal(formula({...d,roll:'0042'}),'2026-IND-B1-B.Tech-NA-0042');
+ const answers={fullName:'Asha R',phone:'9876543210',collegeName:'KL University',degree:'  B.Tech ',department:'CSE - AI',graduationYear:2027,registrationNumber:'2100-03-0042'};
+ const d=independentDefaults(answers,new Date('2026-08-01T00:00:00Z'));
+ assert.deepEqual(d,{year:'2026',type:'IND',cycle:'B1',degree:'B.Tech',department:'CSE AI',roll:'2100-03-0042'});
+ assert.equal(formula(d),'2026-IND-B1-B.Tech-CSE AI-0042');
+ assert.equal(formula(independentDefaults({...answers,registrationNumber:'21/CS/7'},new Date('2026-03-01T00:00:00Z'))),'2026-IND-B2-B.Tech-CSE AI-1CS7','no separator can reach the ID');
+ for(const key of Object.keys(answers))assert.equal(independentDefaults({...answers,[key]:''}),null,key+' is required');
  assert.equal(degreeCode('B.tech'),degreeCode('B.Tech'));
+});
+test('sign-up answers are checked and explained',()=>{
+ const {detailsSchema,missingDetails,detailsState}=require('../src/services/candidateDetails');
+ const good={fullName:'Asha R',phone:'+91 98765 43210',collegeName:'KL University',degree:'B.Tech',department:'CSE',graduationYear:2027,registrationNumber:'2100030042'};
+ assert.ok(detailsSchema.safeParse(good).success);
+ for(const [key,value,text] of [['registrationNumber','NIL','registration'],['registrationNumber','ABCD','registration'],['phone','12345','phone'],['department',' ','department'],['graduationYear',undefined,'graduation']]){
+  const r=detailsSchema.safeParse({...good,[key]:value}); assert.ok(!r.success,key); assert.match(r.error.issues[0].message,new RegExp(text));
+ }
+ assert.ok(!detailsSchema.safeParse({...good,role:'superAdmin'}).success);
+ assert.deepEqual(missingDetails({...good,registrationNumber:''}),['registrationNumber']);
+ assert.equal(detailsState({fullName:'Old account'}).detailsRequired,true); assert.equal(detailsState(good).detailsRequired,false);
+});
+test('the activity log names what changed and leaves the rest out',()=>{
+ const {changesBetween}=require('../src/services/adminStore');
+ assert.deepEqual(changesBetween({title:'Job title',place:'Location',text:'Description'},{title:'QA',place:'Chennai',text:'a'},{title:'QA Lead',place:'Chennai',text:'b'.repeat(900)}).map(c=>[c.label,c.from,c.to.length]),
+  [['Job title','QA',7],['Description','a',300]]);
 });

@@ -110,14 +110,14 @@ test('candidate: website identity is reused, profile syncs safely, history and d
   const boot = await api(email, 'POST', '/profile/bootstrap', { accountType: 'candidate', fullName: 'Web Candidate', degree: 'B.Tech' });
   assert.equal(boot.status, 200, JSON.stringify(boot.body));
   const id = await api(email, 'GET', '/candidate-id');
-  assert.deepEqual(id.body, { id: '2026-SIST-B1-B.Tech-NA-1234', review: false }, 'mixed-case master email must resolve to the existing ID');
+  assert.deepEqual(id.body, { id: '2026-SIST-B1-B.Tech-NA-1234', review: false, state: 'ready' }, 'mixed-case master email must resolve to the existing ID');
   assert.equal(teable.find(T.cand, (f) => String(f[C.email]).toLowerCase() === email).length, 1, 'no duplicate master row');
 
   const patch = await api(email, 'PATCH', '/profile', { collegeName: 'Sathyabama Institute', department: 'CSE', phone: '+91 90000 00002', fullName: 'Web Candidate Renamed' });
   assert.equal(patch.status, 200, JSON.stringify(patch.body));
   assert.equal(patch.body.masterSync, 'review');
   const m = fields(T.cand, webCandidate);
-  assert.equal(m[C.college], 'Sathyabama Institute'); assert.equal(m[C.dept], 'CSE'); assert.equal(m[C.phone], 9000000002);
+  assert.equal(m[C.college], 'Sathyabama Institute'); assert.equal(m[C.dept], undefined, 'department is part of the ID, so it goes to review'); assert.equal(m[C.phone], 9000000002);
   assert.equal(m[C.name], 'Web Candidate', 'name change is routed to review');
   assert.equal(m[C.uid], '2026-SIST-B1-B.Tech-NA-1234');
   const cleared = await api(email, 'PATCH', '/profile', { collegeName: null, department: '' });
@@ -144,18 +144,21 @@ function application(wixRecordId, roleId, roll, degree) {
     degree, roles: { first: roleId }, disclaimerAccepted: true, resume: { fileName: 'cv.pdf', contentBase64: PDF } };
 }
 
+const ANSWERS = { phone: '+91 90000 00004', collegeName: 'Anna University', degree: 'B.Tech', department: 'ECE', graduationYear: 2027, registrationNumber: 'REG-0042' };
 let newCandidateUid, newCandidateId;
 test('candidate: new signup gets one IND identity, applies once, requests and receives a VCI', async () => {
   const email = 'fresh.student@example.com';
   newCandidateUid = await emulatorUser(email);
-  const boot = await api(email, 'POST', '/profile/bootstrap', { accountType: 'candidate', fullName: 'Fresh Student', degree: 'B.Tech', collegeName: 'Anna University' });
+  const boot = await api(email, 'POST', '/profile/bootstrap', { accountType: 'candidate', fullName: 'Fresh Student', ...ANSWERS });
   assert.equal(boot.status, 200, JSON.stringify(boot.body));
   newCandidateId = (await api(email, 'GET', '/candidate-id')).body.id;
-  assert.match(newCandidateId, /^\d{4}-IND-B[12]-B\.Tech-NA-\d{4}$/);
+  assert.match(newCandidateId, /^\d{4}-IND-B[12]-B\.Tech-ECE-0042$/, 'the ID comes from the sign-up answers');
+  assert.equal(boot.body.user.detailsRequired, false);
   const rows = teable.find(T.cand, (f) => f[C.email] === email);
   assert.equal(rows.length, 1);
   const row = fields(T.cand, rows[0].id);
   assert.equal(row[C.degree], 'B.Tech', 'degree stored as typed'); assert.equal(row[C.spec], undefined, 'specialization left blank');
+  assert.equal(row[C.roll], 'REG-0042'); assert.equal(row[C.dept], 'ECE'); assert.equal(row[C.college], 'Anna University'); assert.equal(row[C.phone], 9000000004);
 
   const roles = await api(email, 'GET', '/application-roles?wixRecordId=' + wixOpen);
   assert.equal(roles.body.primary.status, 'matched');
@@ -448,7 +451,7 @@ test('application: lost responses, partial failures and crashed locks recover wi
 test('VCI: request details, draft, status, lost save, release, reassessment and history', async () => {
   const email = 'vci.person@example.com';
   const { uid } = await websiteCandidate(email, { [C.year]: '2026', [C.type]: 'SIST', [C.cycle]: 'B2', [C.degree]: 'B.Tech', [C.roll]: '21CS4444', [C.college]: 'Sathyabama', [C.dept]: 'IT' });
-  const uniqueId = '2026-SIST-B2-B.Tech-NA-4444';
+  const uniqueId = '2026-SIST-B2-B.Tech-IT-4444';
   await api(email, 'POST', '/applications', application(wixOpen, roleOpen, '21CS4444', 'B.Tech'));
   await Promise.all([1, 2, 3].map(() => api(email, 'POST', '/vci/review')));
   const queue = async () => (await api(ADMIN, 'GET', '/admin/reviews')).body;
@@ -873,7 +876,7 @@ test('college: a second officer is approved with notice, and is listed with the 
 
 test('correction: a college registered as a candidate is moved to review with everything kept, and can be moved back', async () => {
   const email = 'wrong.tab@college-e2e.org'; const uid = await emulatorUser(email);
-  await api(email, 'POST', '/profile/bootstrap', { accountType: 'candidate', fullName: 'Ravi K', collegeName: 'My Own College', degree: 'B.Tech' });
+  await api(email, 'POST', '/profile/bootstrap', { accountType: 'candidate', fullName: 'Ravi K', ...ANSWERS, collegeName: 'My Own College', registrationNumber: 'RK0077' });
   // Pretend another college tracks this "student".
   await db.collection('userProfiles').doc(uid).update({ institutionId: 'tracked-by-another' });
   const before = await profileOf(uid);

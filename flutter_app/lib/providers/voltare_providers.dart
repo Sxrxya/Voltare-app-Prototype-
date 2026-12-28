@@ -335,25 +335,41 @@ class AuthController extends StateNotifier<AuthSessionState> {
     }
   }
 
+  /// Empty when it cannot be loaded: the person can still type everything.
+  Future<Map<String, dynamic>> loadCandidateDetails() async {
+    final user = state.user;
+    final known = {'fullName': user?.fullName, 'phone': user?.phone};
+    try {
+      final saved = await _repo.authAdapter.loadCandidateDetails();
+      return {...known, for (final e in saved.entries) if ('${e.value ?? ''}'.isNotEmpty) e.key: e.value};
+    } catch (_) {
+      return known;
+    }
+  }
+
+  /// Null once saved, or why it was not.
+  Future<String?> saveCandidateDetails(CandidateDetails details) async {
+    try {
+      final user = await _repo.authAdapter.saveCandidateDetails(details);
+      state = state.copyWith(user: user);
+      unawaited(_ref.read(voltareDataProvider.notifier).refreshAll());
+      return null;
+    } catch (error) {
+      return detailsErrorMessage(error);
+    }
+  }
+
   Future<bool> registerCandidate({
-    required String fullName,
+    required CandidateDetails details,
     required String email,
     required String password,
-    required String phone,
-    required String collegeName,
-    required String department,
-    required int graduationYear,
   }) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final res = await _repo.authAdapter.registerCandidate(
-        fullName: fullName,
+        details: details,
         email: email,
         password: password,
-        phone: phone,
-        collegeName: collegeName,
-        department: department,
-        graduationYear: graduationYear,
       );
       state = state.copyWith(
         user: res.user,

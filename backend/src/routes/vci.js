@@ -23,8 +23,9 @@ const input = z.object({
   feedback:z.object({remarks:notes,strengths:notes,improvements:notes}),
   requestedAt:z.string().datetime()
 }).strict();
-const log = (req,action,id,row) => writeActivity(getFirebaseAdmin(),{adminUserId:req.user.uid,actorName:req.user.fullName||req.user.email,
-  action,targetId:id,targetName:row?.name||row?.email||row?.candidateId||'',previousStatus:row?.status,result:'success'});
+const log = (req,action,id,row,newStatus) => writeActivity(getFirebaseAdmin(),{adminUserId:req.user.uid,actorName:req.user.fullName||req.user.email,
+  actorEmail:req.user.email,action,targetId:id,targetName:row?.name||row?.email||row?.candidateId||'',previousStatus:visibleStatus(row?.status),newStatus,
+  facts:{'Candidate ID':row?.candidateId,Email:row?.email,Assessment:row?.type,Requested:row?.requestedAt?.slice(0,10)},result:'success'});
 const run = fn => async (req,res,next) => {
   try {
     res.set('Cache-Control','private, no-store');
@@ -85,12 +86,14 @@ router.get('/vci',requireFirebaseAuth,run(async req=>{
   let found;
   try { found=await context(req.user); }
   catch(error) {
-    // Reports are keyed by Unique ID, so nothing can be shown until it is verified.
-    if (error.publicCode!=='ID_REVIEW') throw error;
-    return {status:'id_review',requested:false};
+    // Reports are keyed by Unique ID, so nothing can be shown until there is one.
+    // Each state tells the candidate what happens next.
+    const status={ID_REVIEW:'id_review',DETAILS_REQUIRED:'details_required',EMAIL_VERIFICATION_REQUIRED:'verify_email'}[error.publicCode];
+    if (!status||req.user.role!=='candidate') throw error;
+    return {status,requested:false,...(error.reason?{reason:error.reason}:{})};
   }
   const {candidate,report,candidateId,requested,request,reviewAfter,live,account,neverReleased} = found;
-  const state={candidateId,requested,requestStatus:visibleStatus(request?.status),requestedAt:request?.requestedAt,reviewAfter};
+  const state={candidateId,candidateName:candidate.fields[candidateField.name]||'',requested,requestStatus:visibleStatus(request?.status),requestedAt:request?.requestedAt,reviewAfter};
   if (!report) return {...state,status:account?.fields.has_completed_vci&&!neverReleased?'unavailable':'pending'};
   const details=await reportContext(candidate);
   const [feedback,history]=await Promise.all([
@@ -100,7 +103,7 @@ router.get('/vci',requireFirebaseAuth,run(async req=>{
   return {...state,status:'available',report:scorecard(report.fields),releasedAt:live?.vciReleasedAt,
     reportId:report.id,details,
     feedback:feedback.data()?.reportId===report.id?feedback.data().content:null,
-    history:history.docs.map(doc=>doc.data()).filter(row=>row.candidateId===candidateId&&row.report)
+    history:history.docs.map(doc=>doc.data()).filter(row=>[candidateId,...candidate.previousIds].includes(row.candidateId)&&row.report)
       .map(({reportId,report,vciReleasedAt,feedback})=>({reportId,report,vciReleasedAt,feedback}))};
 }));
 router.post('/vci/review',requireFirebaseAuth,run(async req=>{
@@ -170,7 +173,7 @@ router.patch('/admin/reviews/:uid',...admin,run(async req=>{
     tx.set(requests().doc(id),{...row,status,reviewer:req.user.uid});
     return row;
   });
-  await log(req,'vci_request_'+status.toLowerCase(),id,row);
+  await log(req,'vci_request_'+status.toLowerCase(),id,row,status);
   await publishNotification({uid:id,eventId:requestedAt+status,title:'VCI assessment',body:statusText[status],type:'VCI_STATUS'});
   return {status};
 }));
@@ -212,7 +215,7 @@ router.post('/admin/reviews/:uid/complete',...admin,run(async req=>{
   const release=releases().doc(id);
   const operation=documentKey('vci',id,data.requestedAt);
   const marker=db().collection('voltarePendingCreates').doc(operation);
-  await db().runTransaction(async tx=>{
+  const opened=await db().runTransaction(async tx=>{
     const row=await currentRequest(tx,id,data.requestedAt);
     if (row.candidateId!==candidateId) throw stale();
     // Scores may change only while no report row can exist for this request.
@@ -221,6 +224,7 @@ router.post('/admin/reviews/:uid/complete',...admin,run(async req=>{
     }
     const {requestedAt:_,...draft}=data;
     tx.set(request,{...row,status:'Publishing',hash,draft,reviewer:req.user.uid});
+    return row;
   });
   const saved=await guardedCreate(db(),operation,{
     findExisting:async()=>{
@@ -254,7 +258,7 @@ router.post('/admin/reviews/:uid/complete',...admin,run(async req=>{
   // Deduplicated by report ID, so a retried release still notifies exactly once.
   await publishNotification({uid:id,eventId:saved.id,title:'VCI report available',body:'Your new assessment is ready.',type:'VCI_AVAILABLE'});
   await request.update({status:'Completed',reportId:saved.id,completedAt:now});
-  await log(req,'vci_released',id,(await request.get()).data());
+  await log(req,'vci_released',id,opened,'Completed');
   return {completed:true};
 }));
 module.exports=router;

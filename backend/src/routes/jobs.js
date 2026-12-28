@@ -16,7 +16,21 @@ const {
   isSafeApplyUrl,
 } = require('../services/jobMapper');
 
+const { getFirebaseAdmin } = require('../middleware/auth');
+const { writeActivity, changesBetween } = require('../services/adminStore');
+
 const router = express.Router();
+
+const JOB_LABELS = { jobTitle: 'Job title', domain: 'Domain', location: 'Location', jobType: 'Job type', summary: 'Summary', sections: 'Description', applyLink: 'Apply link' };
+const jobText = (job) => job && ({ ...job, sections: (job.sections || []).map((s) => [s.heading, ...(s.bullets || [])].join(': ')).join(' ') });
+/** The administrator's log. A listing that is already saved is never undone because of it. */
+function logJob(req, action, job, details = {}) {
+  return writeActivity(getFirebaseAdmin(), {
+    adminUserId: req.user.uid, actorName: req.user.fullName || req.user.email, actorEmail: req.user.email, actorRole: 'admin', action,
+    targetId: job.wixRecordId, targetName: job.jobTitle, result: 'success', ...details,
+    facts: { 'Job ID': job.jobId, Location: job.location, Domain: job.domain, 'Job type': job.jobType, ...details.facts },
+  }).catch((error) => require('../services/requestErrors').logFailure(error, req, 'JOB_ACTIVITY'));
+}
 
 const jobsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -164,6 +178,7 @@ router.post(
         before: null,
         after: job,
       });
+      await logJob(req, 'job_published', job, { newStatus: 'Open' });
 
       return res.status(201).json({ job });
     } catch (err) {
@@ -196,8 +211,9 @@ router.patch(
       }
 
       const existing = await getJobItemById(wixRecordId,{forceRefresh:true});
+      let role;
       if (parsed.data.isOpen!==undefined) {
-        await require('../services/jobAvailability').syncRole(mapWixItemToJobRecord(existing),parsed.data.isOpen,req.user);
+        role = await require('../services/jobAvailability').syncRole(mapWixItemToJobRecord(existing),parsed.data.isOpen,req.user);
       }
       if(parsed.data.jobId && parsed.data.jobId!==(existing.job_id||wixRecordId))return res.status(409).json({error:'JOB_ID_IMMUTABLE'});
       delete parsed.data.jobId;
@@ -213,6 +229,13 @@ router.patch(
         before: mapWixItemToJobRecord(existing),
         after: job,
       });
+      const status = parsed.data.isOpen ? 'Open' : 'Closed';
+      if (role && role.status !== status) {
+        await logJob(req, parsed.data.isOpen ? 'job_reopened' : 'job_closed', job, { previousStatus: role.status, newStatus: status,
+          facts: { Effect: parsed.data.isOpen ? 'Candidates can apply again' : 'Candidates can no longer apply; existing applications are kept' } });
+      }
+      const changes = changesBetween(JOB_LABELS, jobText(mapWixItemToJobRecord(existing)), jobText(job));
+      if (changes.length) await logJob(req, 'job_updated', job, { changes });
 
       return res.json({ job });
     } catch (err) {
@@ -231,6 +254,7 @@ router.delete('/admin/jobs/:id', requireFirebaseAuth, requireAdmin, requireBrows
     await require('../services/jobAvailability').syncRole(mapWixItemToJobRecord(before),false,req.user);
     await require('../services/wixClient').deleteJobItem(id);
     await backup.update({deleted:true});
+    await logJob(req,'job_deleted',mapWixItemToJobRecord(before),{previousStatus:'Published',newStatus:'Removed from the website'});
     res.sendStatus(204);
   } catch(error){next(error);}
 });

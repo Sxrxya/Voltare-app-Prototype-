@@ -16,6 +16,8 @@ test('name and degree changes go to admin review; identity fields are never patc
   const {patch,corrections}=planMasterSync(master,{fullName:'Asha Rani',degree:'B.E',registrationNumber:'99'});
   assert.deepEqual(patch,{});
   assert.deepEqual(corrections,{fullName:'Asha Rani',degree:'B.E'});
+  assert.deepEqual(planMasterSync(master,{department:'IT'}),{patch:{},corrections:{department:'IT'}},'department is part of the ID');
+  assert.deepEqual(planMasterSync(master,{department:'cse'}).corrections,{});
   assert.ok(!(f.roll in patch)&&!(f.degree in patch)&&!(f.email in patch)&&!(f.uniqueId in patch));
 });
 test('equivalent degree spellings and blank master names are handled safely',()=>{

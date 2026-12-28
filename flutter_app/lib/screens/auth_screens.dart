@@ -13,6 +13,7 @@ import '../providers/voltare_providers.dart';
 import '../services/adapters/service_interfaces.dart';
 import '../services/college_email_validator.dart';
 import '../widgets/account_actions.dart';
+import '../widgets/candidate_details_form.dart';
 import '../widgets/voltare_decor.dart';
 import '../widgets/voltare_logo.dart';
 import '../widgets/voltare_ui.dart';
@@ -64,17 +65,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   int _otpSeconds = 45;
 
   // Candidate signup
-  final _candNameCtrl = TextEditingController();
+  final _candForm = GlobalKey<FormState>();
+  final _candDetails = CandidateDetailsController();
   final _candEmailCtrl = TextEditingController();
-  final _candPhoneCtrl = TextEditingController();
-
-  final _candCollegeCtrl = TextEditingController(
-    text: "St. Xavier's Institute of Technology",
-  );
-
-  final _candLinkedinCtrl = TextEditingController();
-  final _candDeptCtrl = TextEditingController(text: 'B.E • CSE');
-  final _candGradCtrl = TextEditingController(text: '2026');
   final _candPasswordCtrl = TextEditingController();
   final _candConfirmPwCtrl = TextEditingController();
 
@@ -113,13 +106,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       f.dispose();
     }
 
-    _candNameCtrl.dispose();
+    _candDetails.dispose();
     _candEmailCtrl.dispose();
-    _candPhoneCtrl.dispose();
-    _candCollegeCtrl.dispose();
-    _candLinkedinCtrl.dispose();
-    _candDeptCtrl.dispose();
-    _candGradCtrl.dispose();
     _candPasswordCtrl.dispose();
     _candConfirmPwCtrl.dispose();
 
@@ -381,12 +369,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   // ---------------------------------------------------------
 
   Future<void> _submitCandidateSignup() async {
-    final fullName = _candNameCtrl.text.trim();
     final email = _candEmailCtrl.text.trim();
     final password = _candPasswordCtrl.text;
     final confirmPassword = _candConfirmPwCtrl.text;
-    if (fullName.isEmpty || email.isEmpty || !email.contains('@')) {
-      _showToast('Enter a valid full name and email address.');
+    if (!_candForm.currentState!.validate()) {
+      _showToast('Complete the fields marked in red.');
       return;
     }
     if (password.length < 8) {
@@ -403,13 +390,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     }
 
     await ref.read(authProvider.notifier).registerCandidate(
-          fullName: fullName,
+          details: _candDetails.value,
           email: email,
           password: password,
-          phone: _candPhoneCtrl.text.trim(),
-          collegeName: _candCollegeCtrl.text.trim(),
-          department: _candDeptCtrl.text.trim(),
-          graduationYear: int.tryParse(_candGradCtrl.text.trim()) ?? 2026,
         );
   }
 
@@ -1222,7 +1205,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             ),
             const SizedBox(height: 3),
             Text(
-              'Start applying to top campus & entry-level roles',
+              'Your candidate ID is made from these details',
               style: VoltareTheme.bodySans(
                 fontSize: 12.5,
                 color: VoltareColors.inkSecondary,
@@ -1232,98 +1215,33 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         ),
         const SizedBox(height: 16),
         _buildErrorBanner(auth),
-        TextField(
-          controller: _candNameCtrl,
-          decoration: const InputDecoration(
-            hintText: 'Full Name',
-            prefixIcon: Icon(
-              Icons.person_rounded,
-              size: 18,
-              color: VoltareColors.maroon,
-            ),
-            fillColor: Colors.white,
-          ),
-        ),
-        const SizedBox(height: 10),
-        TextField(
-          controller: _candEmailCtrl,
-          keyboardType: TextInputType.emailAddress,
-          decoration: const InputDecoration(
-            hintText: 'Email Address',
-            prefixIcon: Icon(
-              Icons.mail_rounded,
-              size: 18,
-              color: VoltareColors.maroon,
-            ),
-            fillColor: Colors.white,
-          ),
-        ),
-        const SizedBox(height: 10),
-        TextField(
-          controller: _candPhoneCtrl,
-          keyboardType: TextInputType.phone,
-          decoration: const InputDecoration(
-            hintText: 'Phone Number',
-            prefixIcon: Icon(
-              Icons.phone_rounded,
-              size: 18,
-              color: VoltareColors.maroon,
-            ),
-            fillColor: Colors.white,
-          ),
-        ),
-        const SizedBox(height: 10),
-        TextField(
-          controller: _candCollegeCtrl,
-          decoration: const InputDecoration(
-            hintText: 'College Name',
-            prefixIcon: Icon(
-              Icons.account_balance_rounded,
-              size: 18,
-              color: VoltareColors.maroon,
-            ),
-            fillColor: Colors.white,
-          ),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _candDeptCtrl,
-                decoration: const InputDecoration(
-                  hintText: 'Department',
-                  fillColor: Colors.white,
+        Form(
+          key: _candForm,
+          child: CandidateDetailsFields(
+            controller: _candDetails,
+            enabled: !auth.isLoading,
+            afterName: [
+              TextFormField(
+                controller: _candEmailCtrl,
+                enabled: !auth.isLoading,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.next,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                decoration: candidateFieldDecoration(
+                  'Email address',
+                  Icons.mail_rounded,
+                  helper: 'We send a link here to confirm it is yours.',
                 ),
+                validator: (value) =>
+                    RegExp(r'^\S+@\S+\.\S+$').hasMatch((value ?? '').trim())
+                        ? null
+                        : 'Enter a valid email address.',
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: TextField(
-                controller: _candGradCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  hintText: 'Grad Year',
-                  fillColor: Colors.white,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        TextField(
-          controller: _candLinkedinCtrl,
-          decoration: const InputDecoration(
-            hintText: 'LinkedIn ID (optional)',
-            prefixIcon: Icon(
-              Icons.link_rounded,
-              size: 18,
-              color: VoltareColors.maroon,
-            ),
-            fillColor: Colors.white,
+              const SizedBox(height: 12),
+            ],
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 18),
         TextField(
           controller: _candPasswordCtrl,
           obscureText: _obscureSignupPw,
@@ -1424,8 +1342,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           child: const Text('Create Account & Verify'),
         ),
         const SizedBox(height: 14),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        Wrap(
+          alignment: WrapAlignment.center,
           children: [
             Text(
               'Already have an account? ',

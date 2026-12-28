@@ -290,14 +290,29 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
   }
 
   @override
+  Future<Map<String, dynamic>> loadCandidateDetails() async {
+    final response = await _dioClient.raw.get<Map<String, dynamic>>(
+      '/api/candidate/details',
+      options: VoltareDioClient.inlineErrors(),
+    );
+    return (response.data?['details'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
+  @override
+  Future<AuthUser> saveCandidateDetails(CandidateDetails details) async {
+    final response = await _dioClient.raw.put<Map<String, dynamic>>(
+      '/api/candidate/details',
+      data: details.toJson(),
+      options: VoltareDioClient.inlineErrors(),
+    );
+    return AuthUser.fromJson(response.data!['user'] as Map<String, dynamic>);
+  }
+
+  @override
   Future<AuthSessionResult> registerCandidate({
-    required String fullName,
+    required CandidateDetails details,
     required String email,
     required String password,
-    required String phone,
-    required String collegeName,
-    required String department,
-    required int graduationYear,
   }) async {
     _rejectDemoCredentials(email);
 
@@ -314,18 +329,12 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     if (fbUser == null) {
       throw AppSessionException('Firebase registration returned no user.');
     }
-    await fbUser.updateDisplayName(fullName.trim());
+    await fbUser.updateDisplayName(details.fullName);
+    // The candidate ID is issued once this address is confirmed. The VCI page
+    // can send the link again.
+    await fbUser.sendEmailVerification().catchError((_) {});
 
-    return _candidateSession(
-      fbUser,
-      profile: {
-        'fullName': fullName.trim(),
-        'phone': phone.trim(),
-        'collegeName': collegeName.trim(),
-        'department': department.trim(),
-        'graduationYear': graduationYear,
-      },
-    );
+    return _candidateSession(fbUser, profile: details.toJson());
   }
 
   Future<void> _signOutCollegeAttempt() async {

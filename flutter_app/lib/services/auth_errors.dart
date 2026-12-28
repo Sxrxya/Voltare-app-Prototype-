@@ -61,6 +61,19 @@ String authErrorMessage(Object error) {
   };
 }
 
+/// Why the candidate's details were not saved. The server names the field.
+String detailsErrorMessage(Object error) {
+  const retry = 'Your details could not be saved. Please try again.';
+  if (error is AppSessionException) return safeAuthText(error.message);
+  if (error is! DioException) return retry;
+  final status = error.response?.statusCode ?? 0;
+  if (status == 0) return _offline;
+  final data = error.response?.data;
+  final message = data is Map ? data['message'] : null;
+  final known = status >= 400 && status < 500 && message is String && message.isNotEmpty;
+  return known ? safeAuthText(message) : retry;
+}
+
 String safeAuthText(String message) =>
     RegExp(r'DioException|StackTrace|https?://|Bearer |Exception:|RequestOptions',
                 caseSensitive: false)

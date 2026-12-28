@@ -1,6 +1,7 @@
 const express = require('express');
 const { z } = require('zod');
 const { requireFirebaseAuth, requireAdmin, requireAdminOrRecruiter, requirePermission, requireBrowserOrigin, getFirebaseAdmin } = require('../middleware/auth');
+const { config } = require('../config/env');
 const { writeActivity } = require('../services/adminStore');
 const { getRecord, queryRecords, updateRecord } = require('../services/teable/teableService');
 const { findAccountByFirebaseUid, updateAccount } = require('../services/teableClient');
@@ -50,10 +51,13 @@ function handle(action) {
 
 function audit(req, action, targetId, details = {}) {
   return writeActivity(getFirebaseAdmin(), {
-    adminUserId: req.user.uid, actorName: req.user.fullName || req.user.email,
+    adminUserId: req.user.uid, actorName: req.user.fullName || req.user.email, actorEmail: req.user.email,
     actorRole: req.user.role === 'recruiter' ? 'recruiter' : 'admin', action, targetId, ...details, result: 'success',
   });
 }
+const roleFacts = (role) => ({ 'Job title': role.title, 'Job ID': role.jobId, Company: role.company });
+const applicationFacts = (row, role) => ({ Candidate: row.fields.fldL93o9Us7adQ6stsX || [row.fields[appField.candidate]].flat()[0]?.title,
+  Email: row.fields.fldw3QYV88RTG7Ddl3k, 'Application number': row.fields[appField.number], ...roleFacts(role) });
 const applicationName = (row) => [row.fields.fldL93o9Us7adQ6stsX || [row.fields[appField.candidate]].flat()[0]?.title,
   [row.fields[appField.role]].flat()[0]?.title].flat().filter(Boolean).join(' · ');
 
@@ -70,7 +74,8 @@ router.patch('/admin/roles/:id/status', ...adminOnly, handle(async (req, res) =>
   const role = toRole(await getRecord(table.roles, id, fieldIds));
   if (role.status !== status) {
     await updateRecord(table.roles, id, { [roleField.status]: status }, { ...fieldIds, typecast: false, actor: req.user });
-    await audit(req, status === 'Open' ? 'role_reopened' : 'role_closed', id, { targetName: role.title, previousStatus: role.status, newStatus: status });
+    await audit(req, status === 'Open' ? 'role_reopened' : 'role_closed', id, { targetName: role.title, previousStatus: role.status, newStatus: status,
+      facts: { ...roleFacts(role), Effect: status === 'Open' ? 'Candidates can apply again' : 'Candidates can no longer apply; existing applications are kept' } });
   }
   return res.json({ role: { ...role, status } });
 }));
@@ -140,13 +145,13 @@ async function notifyCandidate(app, message) {
 
 async function saveStage(req, res, app, stage) {
   const { id } = app;
-  await require('../services/recruitment').validateLinks(app);
+  const role = await require('../services/recruitment').validateLinks(app);
   if (stage === app.fields[appField.stage]) return res.json({ stage, changed: false });
   const updated = await updateRecord(table.applications, id, { [appField.stage]: stage }, {
     ...fieldIds, typecast: false, actor: req.user,
   });
   const eventId = await audit(req, 'application_stage_updated', id, {
-    targetName: applicationName(app), previousStatus: app.fields[appField.stage], newStatus: stage,
+    targetName: applicationName(app), previousStatus: app.fields[appField.stage] || 'Not set', newStatus: stage, facts: applicationFacts(app, role),
   });
   await notifyCandidate(app, { eventId, body: 'Your application is now at ' + stage + '.', type: 'APPLICATION_STAGE' });
   return res.json({ stage: updated.fields[appField.stage], changed: true });
@@ -206,6 +211,7 @@ router.patch('/admin/applications/:id/decision', ...adminOnly, handle(async (req
   await updateRecord(table.applications, id, { [field]: result }, { ...fieldIds, typecast: false, actor: req.user });
   const eventId = await audit(req, 'application_' + round + '_decision_updated', id, {
     targetName: applicationName(app), previousStatus: current || 'Not decided', newStatus: result || 'Not decided',
+    facts: { ...applicationFacts(app, role), Round: decisions[round].label },
   });
   // The result itself stays out of the message: it can show on a locked phone.
   if (result) {
@@ -219,7 +225,7 @@ router.patch('/admin/applications/:id/decision', ...adminOnly, handle(async (req
 router.post('/admin/applications/:id/reapplication', ...adminOnly, handle(async (req, res) => {
   const id = recordId.parse(req.params.id);
   const app = await getRecord(table.applications, id, fieldIds);
-  await require('../services/recruitment').validateLinks(app);
+  const role = await require('../services/recruitment').validateLinks(app);
   const candidateId = linkIds(app.fields[appField.candidate])[0];
   const roleId = linkIds(app.fields[appField.role])[0];
   if (!candidateId || !roleId) throw workflowError(409, 'APPLICATION_LINKS_MISSING', 'This application has no candidate or role link.');
@@ -229,7 +235,8 @@ router.post('/admin/applications/:id/reapplication', ...adminOnly, handle(async 
   if (!existingIds.includes(id)) throw workflowError(409, 'APPLICATION_LINKS_CHANGED', 'Refresh this application and try again.');
   await getFirebaseAdmin().firestore().collection('voltareReapplications').doc(documentKey(candidateId, roleId))
     .set({ afterApplicationId: id, existingIds, grantedBy: req.user.uid, grantedAt: new Date().toISOString() });
-  await audit(req, 'reapplication_allowed', id, { targetName: applicationName(app) });
+  await audit(req, 'reapplication_allowed', id, { targetName: applicationName(app),
+    facts: { ...applicationFacts(app, role), Effect: 'The candidate may apply once more for this job' } });
   return res.json({ granted: true });
 }));
 
@@ -252,7 +259,9 @@ async function getUserReport(uid) {
   const candidate = bound ? await getRecord(table.candidates, bound.candidateId, fieldIds) : null;
   const matches = candidate && owner.emailVerified && owner.email &&
     String(candidate.fields[candidateField.email] || '').trim().toLowerCase() === owner.email.trim().toLowerCase();
-  const release=(await admin.firestore().collection('vciReleases').doc(uid).get()).data();
+  const [release,profile]=(await Promise.all([admin.firestore().collection('vciReleases').doc(uid).get(),
+    admin.firestore().collection(config.profileCollection).doc(uid).get()])).map((doc)=>doc.data());
+  if (candidate) candidate.previousIds = profile?.candidateIdHistory || [];
   return { account, candidate: matches?candidate:null, report: matches ? await getCandidateReport(candidate,'name',release?.reportId) : null };
 }
 
@@ -286,7 +295,7 @@ router.patch('/admin/candidates/:uid/vci', ...adminOnly, handle(async (req, res)
   const { released, requestedAt } = z.object({
     released: z.boolean(), requestedAt: z.string().datetime().optional(),
   }).strict().parse(req.body);
-  const { account, report } = await getUserReport(uid);
+  const { account, report, candidate } = await getUserReport(uid);
   if (released && !report) throw workflowError(409, 'VCI_NOT_FOUND', 'A unique report and verified candidate link are required.');
   // Releasing an existing report answers a pending first-assessment request.
   const closeRequest = async () => {
@@ -312,7 +321,9 @@ router.patch('/admin/candidates/:uid/vci', ...adminOnly, handle(async (req, res)
   await updateAccount(account.id, { has_completed_vci: released });
   if (!released) await release.delete();
   await closeRequest();
-  const eventId = await audit(req, released ? 'vci_released' : 'vci_withdrawn', uid);
+  const eventId = await audit(req, released ? 'vci_released' : 'vci_withdrawn', uid, {
+    targetName: candidate?.fields[candidateField.name], previousStatus: released ? 'Not released' : 'Released', newStatus: released ? 'Released' : 'Not released',
+    facts: { 'Candidate ID': candidate?.fields[candidateField.uniqueId], Email: account.fields.email, Report: report ? 'Existing report in Teable' : '' } });
   if (released) await publishNotification({ uid, eventId, title: 'VCI report available',
     body: 'Your Voltare Competency Index report is ready.', type: 'VCI_AVAILABLE' });
   return res.json({ released });
@@ -325,7 +336,7 @@ router.post('/admin/announcements', ...adminOnly, handle(async (req, res) => {
   }).strict().parse(req.body);
   await getFirebaseAdmin().auth().getUser(data.uid);
   const result = await publishNotification({ ...data, eventId: data.announcementId, type: 'ANNOUNCEMENT' });
-  if (result.created) await audit(req, 'candidate_announcement', data.uid);
+  if (result.created) await audit(req, 'candidate_announcement', data.uid, { facts: { Title: data.title, Message: data.body } });
   return res.status(result.created ? 201 : 200).json(result);
 }));
 

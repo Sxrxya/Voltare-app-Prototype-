@@ -121,10 +121,12 @@ async function deleteAccount(user, choice) {
   const linkRef = db.collection('voltareCandidateLinks').doc(documentKey(uid));
   const candidateRecords = await candidateRecordsOf(db, user, profile, (await linkRef.get()).data(), previous);
   const candidateId = profile.candidateUniqueId || previous.candidateId || '';
+  // Scores written before an ID was corrected carry the earlier one.
+  const previousIds = [...new Set([...(profile.candidateIdHistory || []), ...(previous.previousIds || [])])];
   const now = new Date().toISOString();
   const retention = retentionDecision(choice, candidateRecords.length > 0, now);
   const base = {
-    uid, role: profile.role || user.role, candidateRecords, candidateId, retention,
+    uid, role: profile.role || user.role, candidateRecords, candidateId, previousIds, retention,
     requestedAt: previous.requestedAt || now, eraseAt: retention.expiresAt || now, trash: previous.trash || [],
   };
   await record.set({ ...base, status: 'processing', dueAt: now });

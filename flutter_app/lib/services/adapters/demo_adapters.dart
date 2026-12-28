@@ -107,23 +107,22 @@ class DemoAuthAdapter implements AuthServiceAdapter {
   }
 
   @override
+  Future<Map<String, dynamic>> loadCandidateDetails() async => const {};
+
+  @override
+  Future<AuthUser> saveCandidateDetails(CandidateDetails details) =>
+      throw _liveOnly();
+
+  @override
   Future<AuthSessionResult> registerCandidate({
-    required String fullName,
+    required CandidateDetails details,
     required String email,
     required String password,
-    required String phone,
-    required String collegeName,
-    required String department,
-    required int graduationYear,
   }) async {
     final user = await _db.registerCandidate(
-      fullName: fullName,
+      details: details,
       email: email,
       password: password,
-      phone: phone,
-      collegeName: collegeName,
-      department: department,
-      graduationYear: graduationYear,
     );
 
     await _db.saveActiveSessionUserId(user.id);

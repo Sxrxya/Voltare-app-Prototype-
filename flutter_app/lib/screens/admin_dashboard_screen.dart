@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'admin_activity_view.dart';
 import 'admin_colleges_panel.dart';
 import 'admin_retention_panel.dart';
 import 'portal_panels.dart';
@@ -57,6 +58,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
   late Future<List<AdminManagedUser>> _recruitersFuture;
   late Future<List<AdminManagedUser>> _collegesFuture;
   late Future<List<AdminActivity>> _activityFuture;
+  AdminActivityKind? _activityKind;
   late Future<List<JobRecord>> _jobsFuture;
 
   /// Null until the first answer; kept when a later check fails.
@@ -562,7 +564,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               if (activity.isEmpty)
                 const _EmptyPanel(message: 'No admin activity has been logged.')
               else
-                ...activity.map(_ActivityTile.new),
+                ...activity.map(AdminActivityTile.new),
             ],
           );
         },
@@ -575,6 +577,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
         item.actorName,
         item.targetName,
         item.reason,
+        for (final fact in item.facts) fact.value,
+        for (final change in item.changes) ...[change.label, change.from, change.to],
         readableStatus(item.newStatus),
         _dateLabel(item.createdAt),
       ]);
@@ -973,12 +977,23 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               );
             }
             if (!snapshot.hasData) return const _LoadingPanel();
-            final shown =
-                snapshot.requireData.where(_activityMatches).toList();
+            final shown = snapshot.requireData
+                .where(_activityMatches)
+                .where((item) => _activityKind == null || AdminActivityKind.of(item.action) == _activityKind)
+                .toList();
             return ListView(
               padding: const EdgeInsets.all(22),
               children: [
-                _localSearch('Search person, college, action or date'),
+                _localSearch('Search person, job, college, action or date'),
+                const SizedBox(height: 12),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final kind in [null, ...AdminActivityKind.values])
+                    ChoiceChip(
+                      label: Text(kind?.label ?? 'All'),
+                      selected: _activityKind == kind,
+                      onSelected: (_) => setState(() => _activityKind = kind),
+                    ),
+                ]),
                 const SizedBox(height: 12),
                 if (shown.isEmpty)
                   _EmptyPanel(
@@ -986,7 +1001,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                         ? 'Nothing has been recorded yet.'
                         : 'No matching activity.',
                   ),
-                ...shown.map(_ActivityTile.new),
+                ...shown.map(AdminActivityTile.new),
               ],
             );
           },
@@ -1367,40 +1382,6 @@ class _RegistrationTile extends StatelessWidget {
   }
 }
 
-/// One log entry in words: who did what, to whom, and why.
-class _ActivityTile extends StatelessWidget {
-  const _ActivityTile(this.activity);
-
-  final AdminActivity activity;
-
-  @override
-  Widget build(BuildContext context) {
-    final target = activity.targetName;
-    final change = [activity.previousStatus, activity.newStatus]
-        .where((status) => status.isNotEmpty)
-        .map(readableStatus)
-        .join(' → ');
-    final failed = activity.result.isNotEmpty && activity.result != 'success';
-    return Card(
-      child: ListTile(
-        leading: Icon(
-          failed ? Icons.error_outline_rounded : Icons.history_rounded,
-        ),
-        title: Text(target.isEmpty
-            ? activity.actionLabel
-            : '${activity.actionLabel}: $target'),
-        subtitle: Text([
-          'By ${activity.actorName.isEmpty ? 'an account that no longer exists' : activity.actorName}',
-          if (change.isNotEmpty) change,
-          if (activity.reason.isNotEmpty) activity.reason,
-          if (failed) readableStatus(activity.result),
-        ].join('\n')),
-        trailing: Text(_timeLabel(activity.createdAt), textAlign: TextAlign.right),
-      ),
-    );
-  }
-}
-
 class _StatusBadge extends StatelessWidget {
   const _StatusBadge({required this.status});
 
@@ -1575,11 +1556,4 @@ String _dateLabel(String value) {
   final date = DateTime.tryParse(value);
   if (date == null) return 'Date unavailable';
   return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
-}
-
-String _timeLabel(String value) {
-  final date = DateTime.tryParse(value)?.toLocal();
-  if (date == null) return '';
-  String two(int part) => part.toString().padLeft(2, '0');
-  return '${formatShortDate(value)}\n${two(date.hour)}:${two(date.minute)}';
 }

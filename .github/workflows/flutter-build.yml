@@ -78,6 +78,7 @@ jobs:
           flutter test --dart-define=DEMO_MODE=false
           test/college_approval_access_test.dart test/my_applications_test.dart
           test/loading_states_test.dart test/native_application_sheet_test.dart
+          test/candidate_details_test.dart
 
       - name: Build Debug Android APK (Demo Mode)
         working-directory: flutter_app

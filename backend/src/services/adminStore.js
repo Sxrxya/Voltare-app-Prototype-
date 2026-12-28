@@ -116,10 +116,28 @@ async function scanManagedUsers(firebaseAdmin) {
 
 // Names are saved with the entry so the log still reads well after an account
 // is renamed or deleted.
-const activityDetails = (details) => Object.fromEntries(
-  ['actorName', 'actorRole', 'targetName', 'previousStatus', 'newStatus', 'reason']
-    .filter((key) => details[key]).map((key) => [key, String(details[key]).slice(0, 500)])
-);
+const shown = (value) => {
+  const text = (Array.isArray(value) ? value.join(', ') : String(value ?? '')).replace(/\s+/g, ' ').trim();
+  return text.length > 300 ? text.slice(0, 299) + '…' : text;
+};
+/** `facts` say what the entry is about; `changes` say what is different now. */
+const activityDetails = ({ facts = {}, changes = [], ...details }) => {
+  const saved = Object.fromEntries(
+    ['actorName', 'actorRole', 'actorEmail', 'targetName', 'previousStatus', 'newStatus', 'reason']
+      .filter((key) => details[key]).map((key) => [key, String(details[key]).slice(0, 500)])
+  );
+  const known = Object.entries(facts).map(([label, value]) => ({ label, value: shown(value) })).filter(({ value }) => value);
+  if (known.length) saved.facts = known.slice(0, 20);
+  if (changes.length) saved.changes = changes.slice(0, 20);
+  return saved;
+};
+
+/** What differs between two versions, for the fields named in `labels`. */
+function changesBetween(labels, before, after) {
+  return Object.entries(labels)
+    .map(([key, label]) => ({ label, from: shown(before?.[key]), to: shown(after?.[key]), same: String(before?.[key] ?? '') === String(after?.[key] ?? '') }))
+    .filter(({ same }) => !same).map(({ label, from, to }) => ({ label, from, to }));
+}
 
 async function writeActivity(firebaseAdmin, { adminUserId, action, targetId, result, ...details }) {
   const db = firebaseAdmin.firestore();
@@ -209,6 +227,9 @@ async function setAccountStatusWithAudit(
     targetId,
     actorName,
     targetName,
+    previousStatus: disabled ? 'active' : 'inactive',
+    newStatus: status,
+    facts: { Email: email, 'Account type': role },
     result: 'pending',
   });
   const db = firebaseAdmin.firestore();
@@ -245,6 +266,7 @@ module.exports = {
   mapManagedUser,
   listManagedUsers,
   writeActivity,
+  changesBetween,
   setCollegeApprovalWithAudit,
   setAccountStatusWithAudit,
 };

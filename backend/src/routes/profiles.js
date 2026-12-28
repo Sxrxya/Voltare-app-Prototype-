@@ -6,6 +6,7 @@ const { ensureTeableAccount } = require('../services/teableClient');
 const { mapTeableAccountToAuthUser } = require('../services/accountMapper');
 const { PROFILE_COLLECTION } = require('../services/adminStore');
 const { INVALID_EMAIL_MESSAGE, validateCollegeEmail } = require('../services/collegeEmailPolicy');
+const { detailsState } = require('../services/candidateDetails');
 const { AWAITING_EMAIL, collegeStatus, settleCollegeStatus, logCollegeEvent } = require('../services/collegeStatus');
 
 const router = express.Router();
@@ -25,6 +26,7 @@ const profileSchema = z
     degree: z.string().trim().max(120).optional(),
     department: z.string().trim().max(120).optional(),
     graduationYear: z.number().int().min(1950).max(2100).optional(),
+    registrationNumber: z.string().trim().max(80).optional(),
     linkedinUrl: z.string().trim().max(400).optional(),
     institutionName: z.string().trim().max(180).optional(),
     representativeDesignation: z.string().trim().max(120).optional(),
@@ -230,6 +232,7 @@ router.post('/profile/bootstrap', requireFirebaseAuth, async (req, res, next) =>
         degree: parsed.data.degree || '',
         department: parsed.data.department || '',
         graduationYear: parsed.data.graduationYear || null,
+        registrationNumber: parsed.data.registrationNumber || '',
         linkedinUrl: parsed.data.linkedinUrl || '',
         collegeId: role === 'college' ? req.user.uid : null,
         institutionId: role === 'college' ? crypto.randomUUID() : null,
@@ -275,9 +278,9 @@ router.post('/profile/bootstrap', requireFirebaseAuth, async (req, res, next) =>
       res.locals.failureStage='PROFILE_MAPPING';
       if(req.user.emailVerified && req.user.role==='candidate'){
         try {await require('../services/identity').assignIdentity(req.user);}
-        catch(error){require('../services/requestErrors').logFailure(error,req,'IDENTITY');}
+        catch(error){if(error.publicCode!=='DETAILS_REQUIRED')require('../services/requestErrors').logFailure(error,req,'IDENTITY');}
       }
-      return res.json({ user: mapTeableAccountToAuthUser(account, req.user) });
+      return res.json({ user: { ...mapTeableAccountToAuthUser(account, req.user), ...detailsState(savedProfile) } });
     }
     return res.status(200).json({
       user: serializeProfile(req.user.uid, req.user.email, savedProfile, role, req.user.emailVerified),

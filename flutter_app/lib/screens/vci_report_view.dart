@@ -7,8 +7,10 @@ import '../core/theme/voltare_theme.dart';
 import '../models/voltare_models.dart';
 import '../providers/voltare_providers.dart';
 import '../services/vci_pdf.dart';
+import '../widgets/voltare_ui.dart';
 
 part 'vci_live_report.dart';
+part 'vci_progress.dart';
 
 final liveVciProvider = FutureProvider.autoDispose.family<Map<String, dynamic>, String>((ref, uid) async {
   final response = await ref.watch(dioClientProvider).raw.get<Map<String, dynamic>>('/api/vci');
@@ -26,30 +28,37 @@ class VciReportView extends ConsumerWidget {
     if (!AppConfig.demoMode) {
       return ref.watch(liveVciProvider(user.id)).when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, __) => Center(child: TextButton(
-          onPressed: () => ref.invalidate(liveVciProvider(user.id)),
-          child: const Text('Could not open VCI report. Retry'),
-        )),
+        error: (_, __) => ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            EmptyStateCard(
+              icon: Icons.cloud_off_rounded,
+              title: 'Your VCI could not be loaded',
+              subtitle: 'Check your connection. The server can take a few seconds to wake up.',
+              actionLabel: 'Try again',
+              onAction: () => ref.invalidate(liveVciProvider(user.id)),
+            ),
+          ],
+        ),
         data: (value) {
           final report = value['report'];
           void reload() => ref.invalidate(liveVciProvider(user.id));
           final button = VciRequestButton(ref.read(dioClientProvider).raw, reload, initial: report == null);
           if (value['status'] != 'available' || report is! Map<String, dynamic>) {
-            return ListView(
-              padding: const EdgeInsets.all(24),
-              children: [
-                Text('Voltare Competency Index',style:Theme.of(context).textTheme.headlineSmall),
-                const SizedBox(height:16),
-                VciRequestStatus(value),
-                if(value['status']=='id_review')
-                  const Text('Your candidate ID is being verified by recruitment. You can request a VCI assessment as soon as it is confirmed. You can still apply for jobs.')
-                else if(value['requested']!=true && value['status']=='pending') ...[
-                  const Text('Request an assessment or ask the team to release an existing report.'),
-                  const SizedBox(height:16),
-                  button,
-                ] else if(value['requested']!=true) const Text('Your report needs a verified match. Contact recruitment.'),
-                TextButton(onPressed:reload,child:const Text('Refresh status'))
-              ],
+            return VciProgressView(
+              value,
+              onRefresh: reload,
+              action: switch (value['status']) {
+                'verify_email' => VciVerifyEmailButton(onDone: reload),
+                'details_required' => FilledButton.icon(
+                    icon: const Icon(Icons.edit_note_rounded),
+                    label: const Text('Add my details'),
+                    // The router opens the form once the account says so.
+                    onPressed: () => ref.read(authProvider.notifier).refreshUserSession(),
+                  ),
+                'pending' when value['requested'] != true => button,
+                _ => null,
+              },
             );
           }
           return RefreshIndicator(
@@ -60,57 +69,12 @@ class VciReportView extends ConsumerWidget {
       );
     }
     if (!user.hasCompletedVci) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 74,
-                  height: 74,
-                  decoration: const BoxDecoration(
-                    color: VoltareColors.maroonSoft,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.verified_user_outlined,
-                    size: 34,
-                    color: VoltareColors.maroon,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'VCI Not Available Yet',
-                  textAlign: TextAlign.center,
-                  style: VoltareTheme.bodySans(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Complete your Voltare Competency Assessment to unlock your VCI score and interview evaluation report.',
-                  textAlign: TextAlign.center,
-                  style: VoltareTheme.bodySans(
-                    fontSize: 13,
-                    height: 1.5,
-                    color: VoltareColors.inkSecondary,
-                  ),
-                ),
-                if (AppConfig.demoMode) ...[
-                  const SizedBox(height: 20),
-                  ElevatedButton(
-                    onPressed: () =>
-                        ref.read(authProvider.notifier).toggleVciAssessment(),
-                    child: const Text('Simulate Completed Assessment'),
-                  ),
-                ],
-              ],
-            ),
-          ),
+      return VciProgressView(
+        const {'status': 'pending'},
+        onRefresh: () {},
+        action: FilledButton(
+          onPressed: () => ref.read(authProvider.notifier).toggleVciAssessment(),
+          child: const Text('Simulate completed assessment'),
         ),
       );
     }

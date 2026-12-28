@@ -147,13 +147,9 @@ class DemoDatabase {
   }
 
   Future<AuthUser> registerCandidate({
-    required String fullName,
+    required CandidateDetails details,
     required String email,
     required String password,
-    required String phone,
-    required String collegeName,
-    required String department,
-    required int graduationYear,
   }) async {
     _assertDemoMode();
     await ensureInitialized();
@@ -168,15 +164,15 @@ class DemoDatabase {
     final user = AuthUser(
       id: 'usr_cand_${DateTime.now().millisecondsSinceEpoch}',
       email: cleanEmail,
-      phone: phone.trim(),
+      phone: details.phone,
       role: UserRole.candidate,
-      fullName: fullName.trim(),
+      fullName: details.fullName,
       collegeId: 'col_stxaviers',
-      collegeName: collegeName.trim().isEmpty
-          ? "St. Xavier's Institute of Technology"
-          : collegeName.trim(),
-      department: department.trim().isEmpty ? 'CSE' : department.trim(),
-      graduationYear: graduationYear,
+      collegeName: details.collegeName,
+      degree: details.degree,
+      department: details.department,
+      graduationYear: details.graduationYear,
+      linkedinUrl: details.linkedinUrl,
       isDemoAccount: true,
     );
     _accounts.add(

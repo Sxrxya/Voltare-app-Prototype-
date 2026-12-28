@@ -56,6 +56,18 @@ function verifiedEmail(user) {
   return normalizeEmail(user.email);
 }
 
+/** False only when Teable says the record is gone; any other failure is passed on. */
+async function recordExists(id) {
+  try {
+    return !!(await getRecord(table.candidates, id, fieldIds));
+  } catch (error) {
+    if (error.status === 404) return false;
+    throw error;
+  }
+}
+
+const completeId = (id) => !!id && !id.endsWith('-') && !id.startsWith('-') && !id.includes('--');
+
 function sameOwner(rows, candidate) {
   const email=normalizeEmail(candidate.fields[candidateField.email]);
   return !!email && rows.length>0 && rows.length<100 && rows.some(r=>r.id===candidate.id) &&
@@ -68,7 +80,7 @@ function canonicalCandidate(rows,email,existingId) {
   }
   const rank=r=>{
     const id=String(r.fields[candidateField.uniqueId]||'');
-    return id && !id.endsWith('-') && !id.includes('--') && !id.startsWith('-') ? 1:0;
+    return completeId(id) ? 1:0;
   };
   const primary=existingId?rows.find(r=>r.id===existingId):
     [...rows].sort((a,b)=>rank(b)-rank(a)||String(a.createdTime||'').localeCompare(String(b.createdTime||''))||a.id.localeCompare(b.id))[0];
@@ -79,7 +91,8 @@ async function resolveCandidate(user, { createFields } = {}) {
   const email = verifiedEmail(user);
   const db = getFirebaseAdmin().firestore();
   const uidRef = refFor(db, user.uid);
-  const binding = (await uidRef.get()).data();
+  let binding = (await uidRef.get()).data();
+  let removed = null;
   async function findExisting() {
     const records = await rowsByEmail(table.candidates, candidateField.email, email);
     if (!records.length) {
@@ -98,12 +111,18 @@ async function resolveCandidate(user, { createFields } = {}) {
         if (secondary.length) throw workflowError(409,'CANDIDATE_MATCH_AMBIGUOUS','Confirm your primary email with recruitment.');
       }
     }
+    if (binding && !records.some((row) => row.id === binding.candidateId) && !(await recordExists(binding.candidateId))) {
+      // Recruitment removed the record this account was linked to. The verified
+      // email decides again, instead of locking the person out for good.
+      removed = binding.candidateId;
+      binding = undefined;
+    }
     if(binding&&!records.length)throw workflowError(409,'CANDIDATE_EMAIL_CHANGED','Contact recruitment to review your email.');
     return canonicalCandidate(records,email,binding?.candidateId);
   }
   let candidate = await findExisting();
   if (!candidate && createFields) {
-    candidate = await guardedCreate(db, documentKey('candidate', email), {
+    candidate = await guardedCreate(db, removed ? documentKey('candidate', email, removed) : documentKey('candidate', email), {
       findExisting, staleAfterMs: 2 * 60 * 1000,
       create: async () => (await createRecords(table.candidates, [
         { ...createFields, [candidateField.email]: email },
@@ -114,11 +133,11 @@ async function resolveCandidate(user, { createFields } = {}) {
   const refs=[candidate,...(candidate.aliases||[])].map(row=>db.collection('voltareCandidateOwners').doc(row.id));
   await db.runTransaction(async (tx) => {
     const [uidLink,...owners]=await Promise.all([uidRef,...refs].map(ref=>tx.get(ref)));
-    if(owners.some(o=>o.exists&&o.data().uid!==user.uid)||(uidLink.exists&&uidLink.data().candidateId!==candidate.id)){
+    if(owners.some(o=>o.exists&&o.data().uid!==user.uid)||(uidLink.exists&&![candidate.id,removed].includes(uidLink.data().candidateId))){
       throw workflowError(409,'CANDIDATE_LINK_CONFLICT','Recruitment must review your candidate account link.');
     }
     owners.forEach((o,i)=>{if(!o.exists)tx.set(refs[i],{uid:user.uid});});
-    if(!uidLink.exists)tx.set(uidRef,{candidateId:candidate.id});
+    if(!uidLink.exists||uidLink.data().candidateId!==candidate.id)tx.set(uidRef,{candidateId:candidate.id});
   });
   return candidate;
 }
@@ -259,22 +278,31 @@ function applicationResponse(row, role, candidate, uid) {
 
 async function getCandidateReport(candidate, keyType = 'name', releasedId = null) {
   const uniqueId = candidate?.fields?.[candidateField.uniqueId];
-  if (!uniqueId || uniqueId.endsWith('-') || uniqueId.startsWith('-') || uniqueId.includes('--')) return null;
-  const [candidates, reports] = await Promise.all([
-    queryRecords(table.candidates, { ...fieldIds, filter: exact(candidateField.uniqueId, uniqueId), take: 100, forceRefresh: true }),
-    releasedId ? getRecord(table.vci, releasedId, {fieldKeyType:keyType}).then(row=>({records:[row]})) :
-      queryRecords(table.vci, { fieldKeyType: keyType, filter: exact('fldUhMjn5z6Qv7M1sLW', uniqueId), take: 100, forceRefresh: true }),
-  ]);
-  if (!sameOwner(candidates.records,candidate) || !reports.records.length) return null;
-  // Every assessment is kept as its own row under the permanent Unique ID, so
-  // without a pinned release the most recent one is the current report.
-  const [report] = [...reports.records].sort((a, b) => String(b.createdTime||'').localeCompare(String(a.createdTime||'')));
-  if (String(report.fields[keyType==='id'?'fldUhMjn5z6Qv7M1sLW':'Unique ID']||'').trim()!==uniqueId) return null;
-  return report;
+  if (!completeId(uniqueId)) return null;
+  const column = keyType === 'id' ? 'fldUhMjn5z6Qv7M1sLW' : 'Unique ID';
+  const holders = async (id) => (await queryRecords(table.candidates,
+    { ...fieldIds, filter: exact(candidateField.uniqueId, id), take: 100, forceRefresh: true })).records;
+  const [owners, released] = await Promise.all([holders(uniqueId),
+    releasedId ? getRecord(table.vci, releasedId, { fieldKeyType: keyType }) : null]);
+  if (!sameOwner(owners, candidate)) return null;
+  // Reports carry the ID as it was when they were written. An earlier ID of this
+  // same record counts as long as nobody else holds it now.
+  const mine = async (id) => id === uniqueId || ((candidate.previousIds || []).includes(id) &&
+    (await holders(id)).every((row) => normalizeEmail(row.fields[candidateField.email]) === normalizeEmail(candidate.fields[candidateField.email])));
+  if (released) return await mine(String(released.fields[column] || '').trim()) ? released : null;
+  // Every assessment is kept as its own row under the Unique ID, so without a
+  // pinned release the most recent one is the current report.
+  for (const id of [uniqueId, ...[...(candidate.previousIds || [])].reverse()]) {
+    const { records } = await queryRecords(table.vci, { fieldKeyType: keyType, filter: exact('fldUhMjn5z6Qv7M1sLW', id), take: 100, forceRefresh: true });
+    const [report] = records.filter((row) => String(row.fields[column] || '').trim() === id)
+      .sort((a, b) => String(b.createdTime || '').localeCompare(String(a.createdTime || '')));
+    if (report && await mine(id)) return report;
+  }
+  return null;
 }
 
 module.exports = {
-  table, roleField, candidateField, appField, fieldIds, exact, linkIds, verifiedEmail, rowsByEmail, normalizeEmail, sameOwner, canonicalCandidate,
+  table, roleField, candidateField, appField, fieldIds, exact, linkIds, verifiedEmail, rowsByEmail, normalizeEmail, sameOwner, recordExists, completeId, canonicalCandidate,
   resolveCandidate, validateLinks, toRole, loadRoles, mapPrimary, roleSelection, candidateRoles, getCandidateApplications,
   assignedTo, assignedApplications, applicationResponse, publicResult, getCandidateReport,
 };

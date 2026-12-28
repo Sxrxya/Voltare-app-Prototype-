@@ -9,6 +9,7 @@ const SHOWN = 8;
 const REVIEW_REASONS = {
   CORRECTION_REQUEST: 'Asked for a correction', PROFILE_CORRECTION: 'Changed profile details',
   REGISTRATION_CONFLICT: 'Registration number does not match', ID_REVIEW: 'Candidate ID needs review',
+  ID_SHARED: 'Candidate ID is already used by someone else', ID_INCOMPLETE: 'Candidate record is missing details',
   CANDIDATE_MATCH_AMBIGUOUS: 'More than one candidate record', CANDIDATE_LINK_CONFLICT: 'Record linked to another account',
   CANDIDATE_EMAIL_CHANGED: 'Email address changed', WRITE_PENDING_REVIEW: 'A save was not confirmed',
 };

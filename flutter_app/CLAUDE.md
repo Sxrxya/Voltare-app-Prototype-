@@ -93,6 +93,14 @@ Data flow: notifiers → `VoltareRepository` (`lib/services/voltare_repository.d
 - **`voltareDataProvider`** (`StateNotifier<VoltareDataState>`): jobs, applications, colleges, students, campus drives, notifications. Refreshes automatically when auth changes.
 - Service adapter providers: `authAdapterProvider`, `jobsAdapterProvider`, `resumeAdapterProvider`, `backupAdapterProvider`, `filloutAdapterProvider`, `pushAdapterProvider`.
 
+### Candidate ID and VCI
+
+Teable builds the Unique ID with a formula: `Year-Type-Cycle-Degree-Department-last four of the registration number` (department since 28 December 2026, earlier specialization; if the formula changes again, update `../backend/src/services/identity.js` and `../backend/test/e2e/teable-schema.fixture.json`). App sign-ups use type `IND` and need every answer in `lib/widgets/candidate_details_form.dart`. Accounts without them, including Google sign-ins, have `detailsRequired` and the router keeps them on `/candidate/details`. The ID is issued after the email is verified; if it is taken, a free number replaces the last four. An ID that changes on the same Teable record is followed (`candidateIdHistory`), never treated as a conflict. VCI reports match by Unique ID only, never by email.
+
+`GET /api/vci` statuses: `verify_email`, `details_required`, `id_review`, `pending`, `unavailable`, `available`. All but the last are shown by `lib/screens/vci_progress.dart`.
+
+Admin actions are logged with `writeActivity` (`../backend/src/services/adminStore.js`); pass `facts` and `changes` so the Activity Log can show what happened.
+
 ### Navigation (GoRouter)
 
 `lib/router/app_router.dart` — declarative routing with role-based redirect guards. The router has a `refreshListenable` on `authProvider` so redirects re-run on every auth state change.

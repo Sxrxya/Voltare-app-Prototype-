@@ -7,6 +7,7 @@ import '../providers/voltare_providers.dart';
 import '../screens/admin_login_screen.dart';
 import '../screens/admin_shell.dart';
 import '../screens/auth_screens.dart';
+import '../screens/candidate_details_screen.dart';
 import '../screens/candidate_profile_screen.dart';
 import '../screens/candidate_shell.dart';
 import '../screens/career_reads_screen.dart';
@@ -72,6 +73,11 @@ String? appRedirect(AuthSessionState auth, Uri uri, {required bool isWeb}) {
   if (within('/candidate') && user.role != UserRole.candidate) {
     return targetHome;
   }
+  if (user.role == UserRole.candidate) {
+    const details = '/candidate/details';
+    if (user.detailsRequired) return loc == details ? null : details;
+    if (loc == details) return targetHome;
+  }
   if (within('/college') && user.role != UserRole.college) return targetHome;
   if ((loc.startsWith('/college/') || within('/jobs')) &&
       user.role == UserRole.college &&
@@ -130,6 +136,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const MyApplicationsPage(),
           ),
         ],
+      ),
+      GoRoute(
+        path: '/candidate/details',
+        builder: (context, state) => const CandidateDetailsScreen(),
       ),
       GoRoute(
         path: '/candidate/profile',

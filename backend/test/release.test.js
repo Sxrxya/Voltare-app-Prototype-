@@ -95,5 +95,5 @@ test('retention: the end date, the terms and an explicit yes are all needed',()=
  assert.equal(settled(row,now).status,'retained');
  assert.equal(settled({...row,trash:[{id:'t'}]},now).status,'follow_up');
  assert.equal(settled(row,'2028-01-02T00:00:00.000Z').status,'follow_up');
- assert.deepEqual(settled({...row,candidateRecords:[]},now),{status:'done',dueAt:null,candidateId:'',candidateRecords:[]});
+ assert.deepEqual(settled({...row,candidateRecords:[]},now),{status:'done',dueAt:null,candidateId:'',candidateRecords:[],previousIds:[]});
 });
