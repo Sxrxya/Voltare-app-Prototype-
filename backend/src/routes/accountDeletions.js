@@ -38,7 +38,7 @@ const view = (row) => ({
 /** The register entry, and the two logs, for one administrator decision. */
 async function record(req, uid, action, details = {}) {
   const admin = getFirebaseAdmin();
-  await writeActivity(admin, { adminUserId: req.user.uid, actorName: req.user.name || req.user.email || '', actorRole: 'superAdmin', action,
+  await writeActivity(admin, { adminUserId: req.user.uid, actorName: req.user.name || req.user.email || '', actorRole: req.user.adminLevel, action,
     targetId: uid, targetName: labelFor(uid), result: 'success', ...details });
   await recordSecurityEvent(admin, { actorUid: req.user.uid, eventType: action, targetResourceId: uid, requestId: req.id || '', result: 'success', ...details });
 }

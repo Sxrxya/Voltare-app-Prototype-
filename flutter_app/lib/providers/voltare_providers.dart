@@ -39,6 +39,11 @@ final careerReadsProvider =
       .load(refresh: ref.read(careerReadsRefreshProvider));
 });
 
+/// Whether the signed-in administrator may do this. Unknown access shows
+/// everything, because the server refuses what is not allowed.
+bool adminCan(WidgetRef ref, String module, [String action = 'view']) =>
+    ref.read(authProvider).user?.adminAccess?.can(module, action) ?? true;
+
 final adminServiceProvider = Provider<AdminService>((ref) {
   return AdminService(ref.watch(dioClientProvider));
 });
@@ -837,6 +842,41 @@ class AuthController extends StateNotifier<AuthSessionState> {
     } catch (e) {
       _signInFailed(e);
       return false;
+    }
+  }
+
+  /// Asks for the password again before a sensitive change.
+  Future<void> confirmAdminIdentity({String? password}) =>
+      _signedInAdapter.confirmIdentity(password: password);
+
+  Future<void> sendAdminVerificationEmail() =>
+      _signedInAdapter.resendCollegeVerificationEmail();
+
+  /// After the email link was opened: asks the server what is open now.
+  Future<void> reloadAdmin() async =>
+      state = state.copyWith(user: await _signedInAdapter.reloadAdmin());
+
+  /// Replaces the temporary password. The change ends every earlier sign-in,
+  /// this one too, so the administrator is signed in again with the new one.
+  Future<void> chooseAdminPassword({
+    required String temporary,
+    required String password,
+  }) async {
+    final email = state.user!.email;
+    await _signedInAdapter.confirmIdentity(password: temporary);
+    await _repo.dioClient.raw.post<Map<String, dynamic>>(
+      '/api/admin/password',
+      data: {'password': password},
+      options: VoltareDioClient.inlineErrors(),
+    );
+    await signInAsAdmin(email, password);
+  }
+
+  /// The server reports the current access with every check for new requests.
+  void updateAdminAccess(AdminAccess access) {
+    final user = state.user;
+    if (user != null && user.adminAccess != access) {
+      state = state.copyWith(user: user.copyWith(adminAccess: access));
     }
   }
 

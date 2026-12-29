@@ -99,6 +99,10 @@ Teable builds the Unique ID with a formula: `Year-Type-Cycle-Degree-Department-l
 
 `GET /api/vci` statuses: `verify_email`, `details_required`, `id_review`, `pending`, `unavailable`, `available`. All but the last are shown by `lib/screens/vci_progress.dart`.
 
+Admin routes need an entry in `../backend/src/services/adminAccess.js` (module and action per level); buttons use `adminCan(ref, module, action)`.
+
+One session per account: a sign-in elsewhere ends this one (`SESSION_REPLACED`). Every new Firebase sign-in must go through `_newSignIn`, which clears the old session ID.
+
 Admin actions are logged with `writeActivity` (`../backend/src/services/adminStore.js`); pass `facts` and `changes` so the Activity Log can show what happened.
 
 ### Navigation (GoRouter)

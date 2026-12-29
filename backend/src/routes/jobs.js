@@ -26,7 +26,7 @@ const jobText = (job) => job && ({ ...job, sections: (job.sections || []).map((s
 /** The administrator's log. A listing that is already saved is never undone because of it. */
 function logJob(req, action, job, details = {}) {
   return writeActivity(getFirebaseAdmin(), {
-    adminUserId: req.user.uid, actorName: req.user.fullName || req.user.email, actorEmail: req.user.email, actorRole: 'admin', action,
+    adminUserId: req.user.uid, actorName: req.user.fullName || req.user.email, actorEmail: req.user.email, actorRole: req.user.adminLevel || 'admin', action,
     targetId: job.wixRecordId, targetName: job.jobTitle, result: 'success', ...details,
     facts: { 'Job ID': job.jobId, Location: job.location, Domain: job.domain, 'Job type': job.jobType, ...details.facts },
   }).catch((error) => require('../services/requestErrors').logFailure(error, req, 'JOB_ACTIVITY'));

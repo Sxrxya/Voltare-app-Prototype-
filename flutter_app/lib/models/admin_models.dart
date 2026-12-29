@@ -1,3 +1,5 @@
+import 'voltare_models.dart';
+
 class AdminOverview {
   const AdminOverview({
     this.activeJobs,
@@ -200,6 +202,15 @@ class AdminActivity {
   final String createdAt;
 
   static const _labels = {
+    'administrator_created': 'Administrator added',
+    'administrator_access_changed': 'Administrator access changed',
+    'administrator_updated': 'Administrator details changed',
+    'administrator_password_reset': 'Administrator password reset',
+    'administrator_password_chosen': 'Administrator chose a new password',
+    'administrator_activated': 'Administrator activated',
+    'administrator_deactivated': 'Administrator deactivated',
+    'administrator_signed_in': 'Administrator signed in',
+    'primary_super_admin_set': 'Primary Super Admin set',
     'role_closed': 'Job closed',
     'role_reopened': 'Job reopened',
     'job_updated': 'Job edited',
@@ -264,7 +275,10 @@ class AdminQueueItem {
 
 /// Everything waiting for the administrator, by kind.
 class AdminQueue {
-  const AdminQueue(this._groups);
+  const AdminQueue(this._groups, {this.access});
+
+  /// The administrator's access at the time of this check.
+  final AdminAccess? access;
 
   final Map<String, (int, List<AdminQueueItem>)> _groups;
 
@@ -288,7 +302,7 @@ class AdminQueue {
                   ),
               ],
             ),
-      });
+      }, access: AdminAccess.fromJson(json['access']));
 }
 
 /// A deleted account and the recruitment records it left behind.

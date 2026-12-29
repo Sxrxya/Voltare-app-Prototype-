@@ -276,7 +276,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
             ),
           if (job != null &&
               user != null &&
-              (user.role == UserRole.superAdmin ||
+              (user.role == UserRole.superAdmin && adminCan(ref, 'jobs', 'edit') ||
                   user.role == UserRole.recruiter))
             IconButton(
               tooltip: 'Edit Role',

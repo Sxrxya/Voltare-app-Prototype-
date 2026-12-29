@@ -178,6 +178,13 @@ class _AdminCollegesPanelState extends ConsumerState<AdminCollegesPanel> {
     List<AdminManagedUser> all,
   ) {
     final status = college.collegeApprovalStatus;
+    final mayEdit = adminCan(ref, 'colleges', 'edit');
+    if (!mayEdit) {
+      return [
+        if (status == 'approved')
+          ('View students', () => _showStudents(college), false),
+      ];
+    }
     (String, VoidCallback, bool) decide(String label, String to,
             {bool danger = false}) =>
         (label, () => _decide(college, to), danger);
@@ -277,7 +284,8 @@ class _AdminCollegesPanelState extends ConsumerState<AdminCollegesPanel> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                if (college.collegeApprovalStatus != 'approved')
+                if (college.collegeApprovalStatus != 'approved' &&
+                    (ref.read(authProvider).user?.adminAccess?.isSuperAdmin ?? true))
                   TextButton(
                     onPressed: () async {
                       Navigator.pop(ctx);

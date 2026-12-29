@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
 import '../models/admin_models.dart';
+import '../models/administrator.dart';
 import '../models/voltare_models.dart';
 import 'dio_client.dart';
 
@@ -201,6 +202,43 @@ class AdminService {
     );
   }
 
+  static const _administrators = '/api/admin/administrators';
+
+  Future<AdministratorList> loadAdministrators() async {
+    final data = (await _dioClient.raw.get<Map<String, dynamic>>(
+          _administrators,
+          options: VoltareDioClient.inlineErrors(),
+        ))
+            .data ??
+        const {};
+    List<Map<String, dynamic>> rows(String key) =>
+        (data[key] as List? ?? const []).whereType<Map<String, dynamic>>().toList();
+    return (
+      items: rows('items').map(Administrator.fromJson).toList(),
+      modules: {for (final row in rows('modules')) '${row['key']}': '${row['label']}'},
+    );
+  }
+
+  Future<void> createAdministrator(Map<String, Object?> details) =>
+      _dioClient.raw.post<void>(_administrators,
+          data: details, options: VoltareDioClient.inlineErrors());
+
+  Future<void> updateAdministrator(String uid, Map<String, Object?> details) =>
+      _dioClient.raw.patch<void>('$_administrators/${Uri.encodeComponent(uid)}',
+          data: details, options: VoltareDioClient.inlineErrors());
+
+  Future<void> resetAdministratorPassword(String uid, String temporary) =>
+      _dioClient.raw.post<void>(
+          '$_administrators/${Uri.encodeComponent(uid)}/password',
+          data: {'temporaryPassword': temporary},
+          options: VoltareDioClient.inlineErrors());
+
+  Future<void> setAdministratorStatus(String uid, {required bool active}) =>
+      _dioClient.raw.patch<void>(
+          '$_administrators/${Uri.encodeComponent(uid)}/status',
+          data: {'status': active ? 'active' : 'inactive'},
+          options: VoltareDioClient.inlineErrors());
+
   List<AdminManagedUser> _parseUsers(Map<String, dynamic>? data) {
     return (data?['items'] as List<dynamic>? ?? [])
         .whereType<Map<String, dynamic>>()
@@ -221,4 +259,10 @@ String adminApiError(Object error) {
     }
   }
   return error.toString();
+}
+
+/// The server's code for what went wrong, for example `REAUTH_REQUIRED`.
+String adminApiCode(Object error) {
+  final data = error is DioException ? error.response?.data : null;
+  return data is Map ? '${data['error'] ?? ''}' : '';
 }

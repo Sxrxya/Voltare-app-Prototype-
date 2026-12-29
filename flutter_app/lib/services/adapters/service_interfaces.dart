@@ -138,6 +138,10 @@ abstract class AuthServiceAdapter {
   /// Signs the current person in again before something irreversible.
   Future<void> confirmIdentity({String? password});
 
+  /// The administrator as the server sees them now, for example after they
+  /// opened the link that confirms their email address.
+  Future<AuthUser> reloadAdmin();
+
   Future<void> requestPasswordReset(String email);
   Future<AuthUser?> restoreCurrentUser(String? token);
   Future<void> signOut();

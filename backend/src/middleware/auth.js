@@ -4,10 +4,13 @@ const { hasPermission } = require('../services/rbac');
 const { verifySession } = require('../services/sessionService');
 const { recordSecurityEvent } = require('../services/auditService');
 const { collegeStatus } = require('../services/collegeStatus');
+const { resolveAccess, isPrimaryEmail, can, refusal } = require('../services/adminAccess');
 
 let adminInitialized = false;
 const authenticated = new WeakMap();
 const profileSnapshots = new WeakMap();
+// Requests that requireAdmin allowed for the route they are on.
+const authorizedAdmins = new WeakSet();
 function requestProfile(req) { return profileSnapshots.get(req); }
 
 function initFirebaseAdminIfConfigured() {
@@ -63,19 +66,17 @@ async function verifyFirebaseIdToken(token) {
   return getFirebaseAdmin().auth().verifyIdToken(token, true);
 }
 
+function adminAccessFor(decoded, profile) {
+  return resolveAccess({ uid: decoded.uid || decoded.sub, email: decoded.email, emailVerified: decoded.email_verified === true, claims: decoded }, profile);
+}
+
 function resolveServerRole(decoded, profile = null) {
   const email = (decoded.email || '').trim().toLowerCase();
   const claimedRole = String(decoded.role || '').trim().toLowerCase();
-  const isAllowlistedAdmin =
-    decoded.email_verified === true && config.adminEmails.includes(email);
-  if (
-    decoded.admin === true ||
-    ['admin', 'superadmin', 'super_admin'].includes(claimedRole) ||
-    config.adminUids.includes(decoded.uid || decoded.sub) ||
-    isAllowlistedAdmin
-  ) {
-    return 'superAdmin';
-  }
+  const access = adminAccessFor(decoded, profile);
+  // Only a Super Admin whose account is fully set up has that role. The other
+  // administrators can use nothing but the admin routes of their level.
+  if (access) return access.level === 'super_admin' && access.active && access.state === 'active' ? 'superAdmin' : 'administrator';
   if (
     claimedRole === 'recruiter' ||
     config.recruiterEmails.includes(email) ||
@@ -184,7 +185,17 @@ async function requireFirebaseAuth(req, res, next) {
     return res.status(503).json({error:'PROFILE_LOOKUP_FAILED',message:'Unable to verify account status.'});
   }
 
+  if (isPrimaryEmail(email, decoded.email_verified) && !profile?.adminAccess?.primary) {
+    try {
+      profile = await require('../services/administrators').claimPrimary(firebaseAdmin, { uid: decoded.uid, email, name: decoded.name || '' }) || profile;
+    } catch (error) {
+      require('../services/requestErrors').logFailure(error, req, 'PRIMARY_ADMIN');
+      return res.status(503).json({error:'PROFILE_LOOKUP_FAILED',message:'Unable to verify account status.'});
+    }
+  }
+
   const role = resolveServerRole(decoded, profile);
+  const access = adminAccessFor(decoded, profile);
   const signInProvider = decoded.firebase?.sign_in_provider || 'password';
 
   // Enforce provider restriction for colleges (cannot use Google Sign-In)
@@ -243,6 +254,7 @@ async function requireFirebaseAuth(req, res, next) {
         : '',
     institutionId: profile?.institutionId || '',
     authTime: decoded.auth_time || 0,
+    ...(access ? { adminAccess: access, adminLevel: access.level } : {}),
   };
 
   if (isSuspended && !SUSPENDED_READABLE_PATHS.has(req.path) &&
@@ -265,7 +277,7 @@ function requirePermission(permission) {
         message: 'Authentication required.',
       });
     }
-    if (!hasPermission(req.user.role, permission)) {
+    if (!authorizedAdmins.has(req) && !hasPermission(req.user.role, permission)) {
       return res.status(403).json({
         error: 'FORBIDDEN',
         message: 'You do not have permission to perform this action.',
@@ -278,7 +290,7 @@ function requirePermission(permission) {
 function requireMfa(req, res, next) {
   if (!config.requireMfaForPrivileged) return next();
   const role = req.user?.role;
-  if ((role === 'superAdmin' || role === 'recruiter') && !req.user?.mfaVerified) {
+  if (['superAdmin', 'administrator', 'recruiter'].includes(role) && !req.user?.mfaVerified) {
     return res.status(403).json({
       error: 'MFA_REQUIRED',
       message: 'Multi-factor authentication is required for this account.',
@@ -289,7 +301,7 @@ function requireMfa(req, res, next) {
 
 function requireAdminOrRecruiter(req, res, next) {
   const role = req.user?.role;
-  if (role !== 'superAdmin' && role !== 'recruiter') {
+  if (role !== 'superAdmin' && role !== 'recruiter' && !(role === 'administrator' && can(req.user.adminAccess, 'jobs'))) {
     return res.status(403).json({
       error: 'FORBIDDEN',
       message: 'Administrator or Recruiter role required.',
@@ -298,41 +310,22 @@ function requireAdminOrRecruiter(req, res, next) {
   return requireMfa(req, res, next);
 }
 
+/** Decides by level and module for the route the request is on: services/adminAccess.js. */
 async function requireAdmin(req, res, next) {
-  if (req.user?.role !== 'superAdmin') {
-    return res.status(403).json({
-      error: 'FORBIDDEN',
-      message: 'Administrator role required.',
-    });
-  }
-
-  try {
-    const token = (req.headers.authorization || '').slice(7).trim();
-    const decoded = authenticated.get(req) || await verifyFirebaseIdToken(token);
-    const role = resolveServerRole(decoded);
-    if (role !== 'superAdmin') {
-      return res.status(403).json({
-        error: 'FORBIDDEN',
-        message: 'Administrator role required.',
-      });
+  const access = req.user?.adminAccess;
+  const refused = refusal(access, req);
+  if (refused) {
+    const [error, message] = refused;
+    if (access) {
+      await recordSecurityEvent(getFirebaseAdmin(), {
+        actorUid: req.user.uid, eventType: 'access_denied', targetResourceId: `${req.method} ${req.path}`,
+        requestId: req.requestId || '', result: 'denied', reason: error.toLowerCase(),
+      }).catch((failure) => require('../services/requestErrors').logFailure(failure, req, 'AUDIT'));
     }
-
-    req.user = {
-      ...req.user,
-      uid: decoded.uid,
-      email: (decoded.email || '').trim().toLowerCase(),
-      role,
-      fullName: decoded.name || req.user.fullName || '',
-      mfaVerified: isMfaVerified(decoded),
-    };
-    return requireMfa(req, res, next);
-  } catch (err) {
-    if (err.statusCode === 503) return next(err);
-    return res.status(401).json({
-      error: 'INVALID_TOKEN',
-      message: 'Firebase ID token verification failed.',
-    });
+    return res.status(403).json({ error, message });
   }
+  authorizedAdmins.add(req);
+  return requireMfa(req, res, next);
 }
 
 function requireBrowserOrigin(req, res, next) {

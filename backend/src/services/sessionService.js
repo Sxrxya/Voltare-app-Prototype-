@@ -99,7 +99,11 @@ async function verifySession(firebaseAdmin, { uid, sessionId, authTimeSeconds })
   }
 
   if (sessionId) {
-    if (!state.activeSessionId || state.activeSessionId !== sessionId) {
+    // A sign-in newer than the session that replaced this one is a new session
+    // whose device still sends its old ID. Rejecting it would lock that device
+    // out for good, because it needs this check to pass to get a new ID.
+    const signedInSince = authTimeSeconds * 1000 > Date.parse(state.lastLoginAt);
+    if (state.activeSessionId !== sessionId && !signedInSince) {
       return { valid: false, reason: 'SESSION_REPLACED' };
     }
   }

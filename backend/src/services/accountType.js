@@ -98,7 +98,7 @@ async function changeAccountType(firebaseAdmin, { uid, to, reason, institutionNa
     }
     tx.delete(db.collection(REQUESTS).doc(uid));
     tx.create(activityRef, {
-      adminUserId: actor.uid, actorName: actor.fullName || actor.email || '', action: 'account_type_corrected',
+      adminUserId: actor.uid, actorName: actor.fullName || actor.email || '', actorRole: actor.adminLevel, action: 'account_type_corrected',
       targetRecordId: uid, targetName: preview.institutionName || preview.fullName || preview.email,
       previousStatus: from, newStatus: to, reason, result: 'success', createdAt: FieldValue.serverTimestamp(),
     });

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'admin_activity_view.dart';
 import 'admin_colleges_panel.dart';
+import 'admin_management_panel.dart';
 import 'admin_retention_panel.dart';
 import 'portal_panels.dart';
 import 'user_export.dart';
@@ -31,6 +32,7 @@ enum _AdminSection {
   blogs('Career Reads', Icons.article_outlined),
   reviews('VCI reviews', Icons.rate_review_outlined),
   recruitment('Recruitment', Icons.assignment_outlined),
+  administrators('Admin Management', Icons.manage_accounts_outlined),
   retention('Data Retention', Icons.auto_delete_outlined),
   activity('Activity Log', Icons.history_rounded),
   settings('Admin Settings', Icons.settings_outlined);
@@ -39,6 +41,22 @@ enum _AdminSection {
 
   final String label;
   final IconData icon;
+
+  /// Whether this page has anything for them. The server decides the same way.
+  bool isOpenTo(AdminAccess? access) =>
+      access == null ||
+      access.isSuperAdmin ||
+      switch (this) {
+        dashboard || settings => true,
+        candidates => access.can('candidates'),
+        recruiters => access.can('recruiters'),
+        colleges => access.can('colleges'),
+        jobs => access.can('jobs'),
+        blogs => access.can('career_reads'),
+        reviews => access.can('vci'),
+        recruitment => recruitmentSections.values.any(access.can),
+        administrators || retention || activity => false,
+      };
 }
 
 class AdminDashboardScreen extends ConsumerStatefulWidget {
@@ -97,20 +115,31 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
   void _reload() {
     final service = _service;
     _overviewFuture = service.loadOverview();
-    _candidatesFuture = service.loadUsers(
-      role: 'candidate',
-      query: _searchController.text,
-      status: _statusFilter == 'all' ? null : _statusFilter,
-    );
-    _recruitersFuture = service.loadUsers(
-      role: 'recruiter',
-      query: _searchController.text,
-      status: _statusFilter == 'all' ? null : _statusFilter,
-    );
-    _collegesFuture = service.loadColleges();
-    _activityFuture = service.loadActivity();
-    _jobsFuture = service.loadJobs();
+    _candidatesFuture = _users('candidate');
+    _recruitersFuture = _users('recruiter');
+    _collegesFuture = _colleges();
+    _activityFuture = _sees(_AdminSection.activity)
+        ? service.loadActivity()
+        : Future.value(const []);
+    _jobsFuture = _sees(_AdminSection.jobs)
+        ? service.loadJobs()
+        : Future.value(const []);
   }
+
+  bool _sees(_AdminSection section) =>
+      section.isOpenTo(ref.read(authProvider).user?.adminAccess);
+
+  Future<List<AdminManagedUser>> _users(String role) => adminCan(ref, '${role}s')
+      ? _service.loadUsers(
+          role: role,
+          query: _searchController.text.trim(),
+          status: _statusFilter == 'all' ? null : _statusFilter,
+        )
+      : Future.value(const []);
+
+  Future<List<AdminManagedUser>> _colleges() => adminCan(ref, 'colleges')
+      ? _service.loadColleges()
+      : Future.value(const []);
 
   Future<void> _checkQueue({bool announce = false}) async {
     if (_queueBusy) return;
@@ -119,6 +148,13 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       final next = await _service.loadQueue();
       if (!mounted) return;
       final before = _queue;
+      final access = next.access;
+      if (access != null && access != ref.read(authProvider).user?.adminAccess) {
+        // A Super Admin changed it while this page was open.
+        ref.read(authProvider.notifier).updateAdminAccess(access);
+        if (!_sees(_section)) _section = _AdminSection.dashboard;
+        setState(_reload);
+      }
       setState(() {
         _queue = next;
         _queueError = null;
@@ -133,7 +169,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
           ids(before, group).difference(ids(next, group)).isNotEmpty ||
           ids(next, group).difference(ids(before, group)).isNotEmpty)) {
         setState(() {
-          _collegesFuture = _service.loadColleges();
+          _collegesFuture = _colleges();
           _overviewFuture = _service.loadOverview();
         });
       }
@@ -194,14 +230,10 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
   }
 
   void _reloadUsers() {
-    final query = _searchController.text.trim();
-    final status = _statusFilter == 'all' ? null : _statusFilter;
     setState(() {
-      _candidatesFuture =
-          _service.loadUsers(role: 'candidate', query: query, status: status);
-      _recruitersFuture =
-          _service.loadUsers(role: 'recruiter', query: query, status: status);
-      _collegesFuture = _service.loadColleges();
+      _candidatesFuture = _users('candidate');
+      _recruitersFuture = _users('recruiter');
+      _collegesFuture = _colleges();
     });
   }
 
@@ -325,7 +357,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
           ),
         ),
         actions: [
-          if (user.role == 'candidate')
+          if (user.role == 'candidate' && _isSuperAdmin)
             TextButton(
               onPressed: () async {
                 Navigator.of(context).pop();
@@ -346,6 +378,9 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       ),
     );
   }
+
+  bool get _isSuperAdmin =>
+      ref.read(authProvider).user?.adminAccess?.isSuperAdmin ?? true;
 
   void _refreshAfterMutation() => _refreshAll();
 
@@ -385,6 +420,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
             width: 248,
             child: _AdminSidebar(
               selected: _section,
+              sections: _AdminSection.values.where(_sees).toList(),
               badge: _badge,
               onSelect: _open,
             ),
@@ -430,7 +466,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Row(
-              children: _AdminSection.values.map((section) {
+              children: _AdminSection.values.where(_sees).map((section) {
                 return Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
@@ -477,6 +513,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
           key: ValueKey(_shortcut),
           initialSection: _recruitmentSection,
         );
+      case _AdminSection.administrators:
+        return _page(AdminManagementPanel(search: _searchController));
       case _AdminSection.retention:
         return _page(AdminRetentionPanel(onChanged: _refreshAll));
       case _AdminSection.activity:
@@ -511,16 +549,19 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               const SizedBox(height: 24),
               _MetricGrid(
                 children: [
-                  _MetricCard(
+                  if (_sees(_AdminSection.candidates))
+                    _MetricCard(
                     label: 'Candidates',
                     value: overview.candidates,
                     onTap: () => _open(_AdminSection.candidates),
                   ),
-                  _MetricCard(
+                  if (_sees(_AdminSection.recruiters))
+                    _MetricCard(
                     label: 'Recruiters',
                     value: overview.recruiters,
                     onTap: () => _open(_AdminSection.recruiters),
                   ),
+                  if (_sees(_AdminSection.colleges)) ...[
                   _MetricCard(
                     label: 'Approved colleges',
                     value: overview.approvedColleges,
@@ -536,7 +577,9 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                     value: overview.awaitingColleges,
                     onTap: () => _openColleges('awaiting_email_verification'),
                   ),
-                  _MetricCard(
+                  ],
+                  if (_sees(_AdminSection.jobs))
+                    _MetricCard(
                     label: 'Active jobs',
                     valueLabel: overview.activeJobs?.toString() ?? '—',
                     onTap: () => _open(_AdminSection.jobs),
@@ -558,13 +601,15 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 ...registrations.map(
                   (entry) => _RegistrationTile(user: entry),
                 ),
-              const SizedBox(height: 24),
-              const _SectionHeading(title: 'Recent administrator activity'),
-              const SizedBox(height: 8),
-              if (activity.isEmpty)
-                const _EmptyPanel(message: 'No admin activity has been logged.')
-              else
-                ...activity.map(AdminActivityTile.new),
+              if (_sees(_AdminSection.activity)) ...[
+                const SizedBox(height: 24),
+                const _SectionHeading(title: 'Recent administrator activity'),
+                const SizedBox(height: 8),
+                if (activity.isEmpty)
+                  const _EmptyPanel(message: 'No admin activity has been logged.')
+                else
+                  ...activity.map(AdminActivityTile.new),
+              ],
             ],
           );
         },
@@ -712,6 +757,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     Future<List<AdminManagedUser>> future, {
     required String roleLabel,
   }) {
+    final change = adminCan(ref, '${roleLabel}s', 'edit') ? _changeAccountStatus : null;
     return _page(
       Column(
         children: [
@@ -751,7 +797,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               ],
             ),
           ),
-          Align(alignment: Alignment.centerRight, child: UserExport(
+          if (adminCan(ref, '${roleLabel}s', 'edit')) Align(alignment: Alignment.centerRight, child: UserExport(
             role: roleLabel,
             query: _searchController.text,
             status: _statusFilter == 'all' ? null : _statusFilter,
@@ -782,7 +828,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                             .map((user) => _UserCard(
                                   user: user,
                                   onView: _showUserDetails,
-                                  onStatusChange: _changeAccountStatus,
+                                  onStatusChange: change,
                                 ))
                             .toList(),
                       );
@@ -821,7 +867,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                                   _AccountActions(
                                     user: user,
                                     onView: _showUserDetails,
-                                    onStatusChange: _changeAccountStatus,
+                                    onStatusChange: change,
                                   ),
                                 ),
                               ],
@@ -870,7 +916,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
           return ListView(
             padding: const EdgeInsets.all(22),
             children: [
-              Align(
+              if (adminCan(ref, 'jobs', 'edit')) Align(
                 alignment: Alignment.centerRight,
                 child: ElevatedButton(
                   onPressed: () async {
@@ -887,7 +933,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               ...shown.map(
                 (job) => Card(
                   child: ListTile(
-                    leading: IconButton(tooltip:'Delete from Wix',icon:const Icon(Icons.delete_outline),onPressed:()async{
+                    leading: !_isSuperAdmin ? null : IconButton(tooltip:'Delete from Wix',icon:const Icon(Icons.delete_outline),onPressed:()async{
                       final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:Text('Delete ${job.jobTitle} from Wix CMS?'),content:Text(job.companyName),actions:[
                         TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),
                         FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Delete from Wix'))]));
@@ -903,7 +949,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                         job.jobType,
                       ].where((part) => part.isNotEmpty).join(' · '),
                     ),
-                    trailing: IconButton(
+                    trailing: !adminCan(ref, 'jobs', 'edit') ? null : IconButton(
                       tooltip: 'Edit Wix job',
                       icon: const Icon(Icons.edit_outlined),
                       onPressed: () async {
@@ -935,7 +981,9 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               ),
               title: Text(user.fullName),
               subtitle: Text(user.email),
-              trailing: const _StatusBadge(status: 'server verified'),
+              trailing: _StatusBadge(
+                status: user.adminAccess?.label ?? 'server verified',
+              ),
             ),
           ),
           const SizedBox(height: 24),
@@ -943,7 +991,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
           const SizedBox(height: 10),
           const _InfoBanner(
             message:
-                'Admin APIs verify Firebase ID tokens, revoked sessions, the server-managed admin role, and the allowed web origin on each request. Admin access is provisioned outside the app; there is no admin self-registration.',
+                'Admin APIs verify Firebase ID tokens, revoked sessions, the access level and modules, and the allowed web origin on each request. Super Admins add and change administrators under Admin Management; there is no admin self-registration.',
           ),
           const SizedBox(height: 12),
           const _InfoBanner(
@@ -1024,11 +1072,13 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
 class _AdminSidebar extends StatelessWidget {
   const _AdminSidebar({
     required this.selected,
+    required this.sections,
     required this.badge,
     required this.onSelect,
   });
 
   final _AdminSection selected;
+  final List<_AdminSection> sections;
   final int Function(_AdminSection) badge;
   final ValueChanged<_AdminSection> onSelect;
 
@@ -1077,7 +1127,7 @@ class _AdminSidebar extends StatelessWidget {
                 type: MaterialType.transparency,
                 child: SingleChildScrollView(
                   child: Column(
-                    children: _AdminSection.values.map((section) {
+                    children: sections.map((section) {
                       final isSelected = selected == section;
                       return Padding(
                         padding:
@@ -1291,7 +1341,7 @@ class _UserCard extends StatelessWidget {
 
   final AdminManagedUser user;
   final Future<void> Function(AdminManagedUser) onView;
-  final Future<void> Function(AdminManagedUser, String) onStatusChange;
+  final Future<void> Function(AdminManagedUser, String)? onStatusChange;
 
   @override
   Widget build(BuildContext context) {
@@ -1342,7 +1392,7 @@ class _AccountActions extends StatelessWidget {
 
   final AdminManagedUser user;
   final Future<void> Function(AdminManagedUser) onView;
-  final Future<void> Function(AdminManagedUser, String) onStatusChange;
+  final Future<void> Function(AdminManagedUser, String)? onStatusChange;
 
   @override
   Widget build(BuildContext context) {
@@ -1353,9 +1403,9 @@ class _AccountActions extends StatelessWidget {
           onPressed: () => onView(user),
           child: const Text('Details'),
         ),
-        TextButton(
+        if (onStatusChange case final change?) TextButton(
           onPressed: () =>
-              onStatusChange(user, user.isActive ? 'inactive' : 'active'),
+              change(user, user.isActive ? 'inactive' : 'active'),
           child: Text(user.isActive ? 'Suspend' : 'Reactivate'),
         ),
 
@@ -1393,7 +1443,8 @@ class _StatusBadge extends StatelessWidget {
     final color = normalized == 'active' ||
             normalized == 'approved' ||
             normalized == 'success' ||
-            normalized == 'server verified'
+            normalized == 'server verified' ||
+            AdminAccess.labels.containsValue(status)
         ? VoltareColors.success
         : normalized == 'rejected' || normalized == 'inactive'
             ? const Color(0xFFB3261E)

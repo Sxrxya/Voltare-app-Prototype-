@@ -17,8 +17,10 @@ const {
   listManagedUsers,
   setCollegeApprovalWithAudit,
   setAccountStatusWithAudit,
+  activityRecord,
   writeActivity,
 } = require('../services/adminStore');
+const { can, publicAccess } = require('../services/adminAccess');
 const { AUDIT_COLLECTION, recordSecurityEvent } = require('../services/auditService');
 const { notifyCollege } = require('../services/recruitmentNotifications');
 const { AWAITING_EMAIL, collegeStatus, settleCollegeStatus } = require('../services/collegeStatus');
@@ -116,12 +118,18 @@ router.get('/admin/session', ...adminOnly, async (req, res, next) => {
       .doc(req.user.uid)
       .get();
     const profile = profileSnapshot.exists ? profileSnapshot.data() : {};
+    // Once per sign-in, however often the page is opened with it.
+    await firebaseAdmin.firestore().collection(ACTIVITY_COLLECTION).doc(`signin_${req.user.uid}_${req.user.authTime}`).create(activityRecord(firebaseAdmin, {
+      adminUserId: req.user.uid, actorName: actorName(req), actorEmail: req.user.email, actorRole: req.user.adminLevel, action: 'administrator_signed_in',
+      targetId: req.user.uid, targetName: profile.fullName || req.user.email, result: 'success',
+    })).catch((error) => { if (error.code !== 6) logFailure(error, req, 'ADMIN_SIGN_IN_ACTIVITY'); });
     return res.json({
       user: {
         id: req.user.uid,
         email: req.user.email,
         fullName: profile.fullName || authUser.displayName || req.user.email,
         role: 'super_admin',
+        adminAccess: publicAccess(req.user.adminAccess),
       },
     });
   } catch (err) {
@@ -129,7 +137,7 @@ router.get('/admin/session', ...adminOnly, async (req, res, next) => {
   }
 });
 
-router.get('/admin/overview', ...adminOnly, async (_req, res, next) => {
+router.get('/admin/overview', ...adminOnly, async (req, res, next) => {
   try {
     const firebaseAdmin = getFirebaseAdmin();
     const [users, activeJobs] = await Promise.all([
@@ -137,8 +145,10 @@ router.get('/admin/overview', ...adminOnly, async (_req, res, next) => {
       require('../services/jobAvailability').listings().then(rows=>rows.filter(job=>job.canApply).length).catch(()=>null)
     ]);
     const colleges = users.filter((user) => user.role === 'college');
+    const sees = (module) => can(req.user.adminAccess, module);
+    const moduleOf = { candidate: 'candidates', recruiter: 'recruiters', college: 'colleges' };
     const recentRegistrations = users
-      .filter((user) => user.createdAt)
+      .filter((user) => user.createdAt && (moduleOf[user.role] ? sees(moduleOf[user.role]) : req.user.adminLevel === 'super_admin'))
       .slice(0, 8)
       .map(({ id, email, fullName, role, createdAt }) => ({
         id,
@@ -149,8 +159,9 @@ router.get('/admin/overview', ...adminOnly, async (_req, res, next) => {
       }));
     return res.json({
       counts: {
-        candidates: users.filter((user) => user.role === 'candidate').length,
-        recruiters: users.filter((user) => user.role === 'recruiter').length,
+        ...(sees('candidates') ? { candidates: users.filter((user) => user.role === 'candidate').length } : {}),
+        ...(sees('recruiters') ? { recruiters: users.filter((user) => user.role === 'recruiter').length } : {}),
+        ...(sees('colleges') ? {
         colleges: colleges.length,
         pendingColleges: colleges.filter(
           (user) => user.collegeApprovalStatus === 'pending'
@@ -161,10 +172,11 @@ router.get('/admin/overview', ...adminOnly, async (_req, res, next) => {
         approvedColleges: colleges.filter(
           (user) => user.collegeApprovalStatus === 'approved'
         ).length,
+        } : {}),
         activeJobs,
       },
       recentRegistrations,
-      recentActivity: await readActivity(firebaseAdmin),
+      recentActivity: req.user.adminLevel === 'super_admin' ? await readActivity(firebaseAdmin) : [],
       availability: {
         activeJobs: activeJobs==null?'Could not load active jobs. Refresh to retry.':'',
       },
@@ -174,10 +186,11 @@ router.get('/admin/overview', ...adminOnly, async (_req, res, next) => {
   }
 });
 
-router.get('/admin/action-queue', ...adminOnly, async (_req, res, next) => {
+router.get('/admin/action-queue', ...adminOnly, async (req, res, next) => {
   try {
     res.set('Cache-Control', 'private, no-store');
-    return res.json(await actionQueue(getFirebaseAdmin()));
+    // The open portal asks every minute, so this also tells it of changed access.
+    return res.json({ ...await actionQueue(getFirebaseAdmin(), req.user.adminAccess), access: publicAccess(req.user.adminAccess) });
   } catch (err) {
     return next(err);
   }
@@ -192,7 +205,7 @@ router.get('/admin/users/export', ...adminOnly, requirePermission('users.manage'
     const users = await listManagedUsers({ firebaseAdmin, role, query, status });
     // Personal data leaves the app here, so an export that cannot be recorded is refused.
     await writeActivity(firebaseAdmin, {
-      adminUserId: req.user.uid, actorName: actorName(req), action: 'accounts_exported', targetId: role || 'all',
+      adminUserId: req.user.uid, actorName: actorName(req), actorRole: req.user.adminLevel, action: 'accounts_exported', targetId: role || 'all',
       targetName: `${users.length} ${role || 'user'} account${users.length === 1 ? '' : 's'}`,
       reason: [query && `Search: ${query}`, status && `Status: ${status}`].filter(Boolean).join(', '), result: 'success',
     });
@@ -243,7 +256,7 @@ router.delete('/admin/account-type-requests/:uid', ...adminOnly, async (req, res
     const request = (await ref.get()).data();
     if (!request) return res.sendStatus(404);
     await ref.delete();
-    await writeActivity(firebaseAdmin, { adminUserId: req.user.uid, actorName: actorName(req), action: 'account_type_request_closed',
+    await writeActivity(firebaseAdmin, { adminUserId: req.user.uid, actorName: actorName(req), actorRole: req.user.adminLevel, action: 'account_type_request_closed',
       targetId: uid.data, targetName: request.institutionName || request.email, result: 'success' });
     return res.json({ closed: true });
   } catch (err) {
@@ -338,7 +351,7 @@ router.patch(
           previousStatus,
           reason: parsed.data.reason || '',
           institutionId,
-          actorName: actorName(req),
+          actorName: actorName(req), actorRole: req.user.adminLevel,
           targetName: targetNameOf(profileData, authUser),
         }
       );
@@ -405,6 +418,9 @@ router.patch('/admin/users/:uid/status', ...adminOnly, async (req, res, next) =>
         message: 'Only candidate and recruiter accounts can be changed here.',
       });
     }
+    if (!can(req.user.adminAccess, `${role}s`, 'edit')) {
+      return res.status(403).json({ error: 'ACCESS_LEVEL', message: 'You do not have access to this module.' });
+    }
 
     await setAccountStatusWithAudit(firebaseAdmin, {
       adminUserId: req.user.uid,
@@ -412,7 +428,7 @@ router.patch('/admin/users/:uid/status', ...adminOnly, async (req, res, next) =>
       role,
       email: authUser.email || '',
       status: parsed.data.status,
-      actorName: actorName(req),
+      actorName: actorName(req), actorRole: req.user.adminLevel,
       targetName: targetNameOf({ fullName: profile.fullName }, authUser),
     });
     return res.json({
@@ -454,7 +470,7 @@ router.delete('/admin/users/:uid', ...adminOnly, async (req, res, next) => {
     if (!['candidate','recruiter'].includes(role)) return res.sendStatus(403);
     await setAccountStatusWithAudit(firebaseAdmin,{
       adminUserId:req.user.uid,targetId:req.params.uid,role,email:authUser.email||'',status:'inactive',
-      actorName:actorName(req),targetName:targetNameOf({fullName:profile.fullName},authUser)
+      actorName: actorName(req), actorRole: req.user.adminLevel,targetName:targetNameOf({fullName:profile.fullName},authUser)
     });
     return res.status(204).end();
   } catch (err) {

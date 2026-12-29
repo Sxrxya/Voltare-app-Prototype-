@@ -1,6 +1,7 @@
 const { config } = require('../config/env');
 const { OPEN_STATUSES, collegeStatus } = require('./collegeStatus');
 const { isoDate } = require('./adminStore');
+const { can } = require('./adminAccess');
 const { REQUESTS } = require('./accountType');
 const { DELETIONS, labelFor, isEraseDue } = require('./recruitmentErasure');
 
@@ -26,7 +27,7 @@ function deletionTask(row) {
 }
 
 /** Everything waiting for an administrator. Reads only the open items, so it can be polled. */
-async function actionQueue(firebaseAdmin) {
+async function actionQueue(firebaseAdmin, access) {
   const db = firebaseAdmin.firestore();
   const read = (query) => query.limit(LIMIT).get().then(({ docs }) => docs.map((doc) => ({ id: doc.id, ...doc.data() })));
   const [open, roster, vci, identity, sync, types, deletions] = await Promise.all([
@@ -53,7 +54,7 @@ async function actionQueue(firebaseAdmin) {
     count: rows.length,
     items: rows.map(item).sort((a, b) => String(b.at || '').localeCompare(String(a.at || ''))).slice(0, SHOWN),
   });
-  return {
+  const queue = {
     generatedAt: new Date().toISOString(),
     groups: {
       colleges: group(registered.filter((row) => row.status === 'pending'), college),
@@ -70,6 +71,12 @@ async function actionQueue(firebaseAdmin) {
         subtitle: deletionTask(row), at: row.dueAt })),
     },
   };
+  // Only what this administrator can open.
+  const owner = { colleges: 'colleges', awaitingEmail: 'colleges', roster: 'colleges', vci: 'vci', identity: 'candidates' };
+  for (const key of Object.keys(queue.groups)) {
+    if (owner[key] ? !can(access, owner[key]) : access.level !== 'super_admin') delete queue.groups[key];
+  }
+  return queue;
 }
 
 module.exports = { actionQueue };

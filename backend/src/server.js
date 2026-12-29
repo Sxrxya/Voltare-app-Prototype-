@@ -99,6 +99,7 @@ function createApp() {
   app.use('/api', accountRouter);
   app.use('/api', accountDeletionsRouter);
   app.use('/api', adminRouter);
+  app.use('/api', require('./routes/administrators'));
 
   // Redacted error handler — never expose secrets, tokens, or stack traces in responses
   app.use((err, req, res, _next) => {

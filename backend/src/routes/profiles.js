@@ -5,6 +5,7 @@ const { requireFirebaseAuth, getFirebaseAdmin } = require('../middleware/auth');
 const { ensureTeableAccount } = require('../services/teableClient');
 const { mapTeableAccountToAuthUser } = require('../services/accountMapper');
 const { PROFILE_COLLECTION } = require('../services/adminStore');
+const { publicAccess } = require('../services/adminAccess');
 const { INVALID_EMAIL_MESSAGE, validateCollegeEmail } = require('../services/collegeEmailPolicy');
 const { detailsState } = require('../services/candidateDetails');
 const { AWAITING_EMAIL, collegeStatus, settleCollegeStatus, logCollegeEvent } = require('../services/collegeStatus');
@@ -88,8 +89,11 @@ function serializeProfile(uid, email, profile, role, emailVerified) {
   };
 }
 
+const adminAccessOf = (req) => (req.user.adminAccess ? { adminAccess: publicAccess(req.user.adminAccess) } : {});
+
 function roleForRequest(req, profile) {
-  if (req.user.role === 'superAdmin') return 'super_admin';
+  // The app opens the admin portal for this role; `adminAccess` says what is in it.
+  if (['superAdmin', 'administrator'].includes(req.user.role)) return 'super_admin';
   if (req.user.role === 'recruiter') return 'recruiter';
   if (profile?.role === 'college' || profile?.role === 'recruiter') {
     return profile.role;
@@ -129,7 +133,7 @@ router.get(['/profile', '/auth/me'], requireFirebaseAuth, async (req, res, next)
     const role = roleForRequest(req, profile);
     return res.json({
       profileExists: doc.exists,
-      user: serializeProfile(req.user.uid, req.user.email, profile, role, req.user.emailVerified),
+      user: { ...serializeProfile(req.user.uid, req.user.email, profile, role, req.user.emailVerified), ...adminAccessOf(req) },
     });
   } catch (err) {
     return next(err);
@@ -283,7 +287,7 @@ router.post('/profile/bootstrap', requireFirebaseAuth, async (req, res, next) =>
       return res.json({ user: { ...mapTeableAccountToAuthUser(account, req.user), ...detailsState(savedProfile) } });
     }
     return res.status(200).json({
-      user: serializeProfile(req.user.uid, req.user.email, savedProfile, role, req.user.emailVerified),
+      user: { ...serializeProfile(req.user.uid, req.user.email, savedProfile, role, req.user.emailVerified), ...adminAccessOf(req) },
     });
   } catch (err) {
     return next(err);
@@ -344,7 +348,7 @@ router.patch('/profile', requireFirebaseAuth, async (req, res, next) => {
       });
     }
     return res.json({
-      user: serializeProfile(req.user.uid, req.user.email, updated, role, req.user.emailVerified),
+      user: { ...serializeProfile(req.user.uid, req.user.email, updated, role, req.user.emailVerified), ...adminAccessOf(req) },
     });
   } catch (err) {
     return next(err);

@@ -23,7 +23,7 @@ const input = z.object({
   feedback:z.object({remarks:notes,strengths:notes,improvements:notes}),
   requestedAt:z.string().datetime()
 }).strict();
-const log = (req,action,id,row,newStatus) => writeActivity(getFirebaseAdmin(),{adminUserId:req.user.uid,actorName:req.user.fullName||req.user.email,
+const log = (req,action,id,row,newStatus) => writeActivity(getFirebaseAdmin(),{adminUserId:req.user.uid,actorName:req.user.fullName||req.user.email,actorRole:req.user.adminLevel,
   actorEmail:req.user.email,action,targetId:id,targetName:row?.name||row?.email||row?.candidateId||'',previousStatus:visibleStatus(row?.status),newStatus,
   facts:{'Candidate ID':row?.candidateId,Email:row?.email,Assessment:row?.type,Requested:row?.requestedAt?.slice(0,10)},result:'success'});
 const run = fn => async (req,res,next) => {

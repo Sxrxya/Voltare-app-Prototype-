@@ -11,6 +11,7 @@ enum AdminActivityKind {
   vci('VCI', Icons.verified_user_outlined),
   colleges('Colleges', Icons.account_balance_outlined),
   accounts('People', Icons.person_outline_rounded),
+  administrators('Administrators', Icons.admin_panel_settings_outlined),
   other('Other', Icons.history_rounded);
 
   const AdminActivityKind(this.label, this.icon);
@@ -20,6 +21,7 @@ enum AdminActivityKind {
 
   static AdminActivityKind of(String action) {
     bool has(List<String> words) => words.any(action.contains);
+    if (has(['administrator', 'super_admin'])) return administrators;
     if (has(['vci'])) return vci;
     if (has(['application', 'placement'])) return applications;
     if (has(['role_', 'job_'])) return jobs;

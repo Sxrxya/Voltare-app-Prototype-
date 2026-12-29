@@ -61,10 +61,33 @@ Do not expose backend service credentials in `--dart-define` values.
 
 ## Roles and existing accounts
 
-- There is no admin self-registration. Create admin users through Firebase
-  Authentication, verify their email, then add their address to the backend's
-  `ADMIN_EMAILS`; alternatively, set trusted Firebase custom admin claims using
-  a protected server-side process.
+- There is no admin self-registration. A Super Admin adds administrators under
+  **Admin Management**. The new person signs in at `/admin/login` with the
+  temporary password, confirms their email address and chooses their own
+  password; the server keeps everything else closed until then.
+- The access record is `userProfiles/{uid}.adminAccess` and is read on every
+  request, so changes and deactivation apply at once. It overrides
+  `ADMIN_EMAILS`, `ADMIN_UIDS` and custom claims, which still make a Super Admin
+  of someone who has no record.
+- The rules for every admin route are in `backend/src/services/adminAccess.js`.
+  A route that is missing there is refused to everyone but Super Admins, and a
+  test fails.
+
+| | Super Admin | Admin | View Only |
+|---|---|---|---|
+| View the chosen modules | all | yes | yes |
+| Add, edit, approve, reject, suspend, export | yes | chosen modules | no |
+| Delete, change account types, erase records | yes | no | no |
+| Activity and audit logs, data retention | yes | no | no |
+| Manage administrators | yes | no | no |
+
+- `PRIMARY_ADMIN_EMAIL` (default `suriya@voltare.in`) becomes the primary Super
+  Admin on the first verified sign-in. The UID is saved in
+  `adminSettings/primaryAdmin` and is what counts from then on. Nobody can
+  demote, deactivate or reset that account. If it is ever deleted and made
+  again in Firebase, remove that document so the new UID can be saved.
+- With `REQUIRE_MFA_FOR_PRIVILEGED=true` an administrator also needs an
+  authenticator app enrolled in Firebase. The portal cannot enrol one.
 - Never accept or set admin claims from a Flutter client. The backend derives
   roles from verified Firebase identity, trusted custom claims, and its
   server-side allowlists.

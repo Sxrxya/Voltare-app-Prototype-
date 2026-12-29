@@ -12,6 +12,15 @@ import '../widgets/admin_search_field.dart';
 import '../widgets/voltare_ui.dart';
 import 'application_details_dialog.dart';
 
+/// The pages of the recruitment panel and the module each belongs to.
+const recruitmentSections = {
+  'Applications': 'applications',
+  'Role mappings': 'jobs',
+  'VCI': 'vci',
+  'Identity reviews': 'candidates',
+  'Roster approvals': 'colleges',
+};
+
 class RecruitmentAdminPanel extends ConsumerStatefulWidget {
   const RecruitmentAdminPanel({this.initialSection = 'Applications', super.key});
 
@@ -24,7 +33,11 @@ class RecruitmentAdminPanel extends ConsumerStatefulWidget {
 class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
   Dio get _api => ref.read(dioClientProvider).raw;
   late Future<Map<String, dynamic>> _future;
-  late String _section = widget.initialSection;
+  late final _sections = recruitmentSections.keys
+      .where((section) => adminCan(ref, recruitmentSections[section]!)).toList();
+  late String _section = _sections.contains(widget.initialSection)
+      ? widget.initialSection : _sections.firstOrNull ?? widget.initialSection;
+  bool get _mayEdit => adminCan(ref, recruitmentSections[_section]!, 'edit');
   int _offset = 0;
   bool _working = false;
   String _uid = '';
@@ -193,7 +206,9 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
                 await _api.patch('/api/admin/applications/$id/stage', data: {'stage': option});
               }
             }),
-            itemBuilder: (_) => [
+            itemBuilder: (_) => !_mayEdit ? const [
+              PopupMenuItem(value: 'Download resume', child: Text('Download current resume')),
+            ] : [
               for (final stage in (data['stages'] as List? ?? []).whereType<String>())
                 PopupMenuItem(value: stage, child: Text('Move to $stage')),
               if (data['decisions'] is Map)
@@ -234,7 +249,7 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
         ListTile(
           title: Text(role['jobId'] == '' ? 'Needs mapping · ${role['title']} · ${role['id']}' : '${role['title']}'),
           subtitle: Text('${role['company']} · ${role['jobId']} · ${role['status']}'),
-          trailing: TextButton(
+          trailing: !_mayEdit ? null : TextButton(
             onPressed: _working || role['jobId']=='' ? null : () => _action(() async {
               final status = role['status'] == 'Open' ? 'Closed' : 'Open';
               await _api.patch('/api/admin/roles/${role['id']}/status', data: {'status': status});
@@ -260,8 +275,8 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
           subtitle: SelectableText(identity
               ? '${readableStatus('${item['reason'] ?? 'CORRECTION_REQUEST'}'.toLowerCase())}\n${item['details'] ?? ''}'
               : '${item['college']} · ${item['status']}'),
-          trailing: identity
-              ? IconButton(
+          trailing: identity ? !_sections.contains('VCI') ? null
+              : IconButton(
                   tooltip: 'Look up candidate',
                   icon: const Icon(Icons.person_search),
                   onPressed: () => setState(() {
@@ -271,7 +286,7 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
                         .where((part) => '${part ?? ''}'.isNotEmpty).join(' · ');
                     _vci = null;
                   }))
-              : Wrap(children: [
+              : !_mayEdit ? null : Wrap(children: [
                   for (final approve in [true, false])
                     TextButton(
                       onPressed: _working ? null : () => _action(() async {
@@ -321,7 +336,7 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
       else Card(child: ListTile(leading: const Icon(Icons.person), title: Text(_person.isEmpty ? 'Selected candidate' : _person),
         trailing: IconButton(tooltip: 'Choose someone else', icon: const Icon(Icons.close),
           onPressed: _working ? null : () => setState(() { _uid = ''; _person = ''; _vci = null; })))),
-      if (_uid.isNotEmpty) OutlinedButton(onPressed:_working?null:()async{
+      if (_uid.isNotEmpty && adminCan(ref, 'candidates', 'edit')) OutlinedButton(onPressed:_working?null:()async{
         final id=Uri.encodeComponent(_uid);
         if(id.isEmpty)return;
         final fields=<String,String>{'cycle':''};
@@ -348,7 +363,7 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
         if(report!=null)...[
           for(final note in _vci?['notes']??[])ExpansionTile(title:Text('Internal notes · ${note["role"]}'),children:[
             for(final key in ['remarks','application','feedback'])if(note[key]!=null)SelectableText(note[key].toString())]),
-          OutlinedButton(onPressed:_working?null:()async{
+          if(_mayEdit)OutlinedButton(onPressed:_working?null:()async{
             final uid=Uri.encodeComponent(_uid);
             final values=<String,String>{for(final key in ['remarks','strengths','improvements'])key:_vci?['feedback']?[key]??''};
             final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
@@ -362,7 +377,7 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
             },reload:false);}
           },child:const Text('Edit candidate feedback')),
         ],
-        if(released&&report!=null)TextButton(onPressed:_working?null:()async{
+        if(_mayEdit&&released&&report!=null)TextButton(onPressed:_working?null:()async{
           final uid=Uri.encodeComponent(_uid);
           final date=await showDatePicker(context:context,firstDate:DateTime(2000),lastDate:DateTime.now());
           if(date!=null&&mounted) {
@@ -371,7 +386,7 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
           },reload:false);
           }
         },child:const Text('Set missing release date')),
-        if (report != null || released)
+        if (_mayEdit && (report != null || released))
           OutlinedButton(onPressed: _working ? null : () => _action(() async {
             await _api.patch('/api/admin/candidates/${Uri.encodeComponent(_uid)}/vci',
               data: {'released': !released});
@@ -385,7 +400,7 @@ class _RecruitmentAdminPanelState extends ConsumerState<RecruitmentAdminPanel> {
   Widget build(BuildContext context) {
     return ListView(padding: const EdgeInsets.all(20), children: [
       Wrap(spacing: 8, children: [
-        for (final section in ['Applications', 'Role mappings', 'VCI', 'Identity reviews', 'Roster approvals'])
+        for (final section in _sections)
           ChoiceChip(label: Text(section), selected: _section == section,
             onSelected: _working ? null : (_) => setState(() {
               _open(section);

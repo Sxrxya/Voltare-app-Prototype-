@@ -34,6 +34,9 @@ const config = {
     .map((s) => s.trim())
     .filter(Boolean)])],
   adminEmails: parseCsvList(process.env.ADMIN_EMAILS),
+  // Becomes the primary Super Admin on the first verified sign-in; from then on
+  // the saved UID counts, not the address (services/administrators.js).
+  primaryAdminEmail: (process.env.PRIMARY_ADMIN_EMAIL ?? 'suriya@voltare.in').trim().toLowerCase(),
   adminUids: (process.env.ADMIN_UIDS || '').split(',').map((uid) => uid.trim()).filter(Boolean),
   recruiterEmails: parseCsvList(process.env.RECRUITER_EMAILS),
   collegeAllowedDomains: parseCsvList(process.env.COLLEGE_ALLOWED_DOMAINS || 'ac.in,edu.in,edu'),

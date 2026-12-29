@@ -30,6 +30,36 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     return _googleSignInInitialization ??= GoogleSignIn.instance.initialize();
   }
 
+  /// The person has just signed in, so the session ID stored by an earlier
+  /// sign-in is over. The server refuses requests that still carry it once
+  /// another device has replaced that session, also this new sign-in's own.
+  Future<fb_auth.UserCredential> _newSignIn(
+    Future<fb_auth.UserCredential> signIn,
+  ) async {
+    final credential = await signIn;
+    await SecureSessionStorage.instance.clearSession();
+    return credential;
+  }
+
+  /// The free backend sleeps when nobody uses it. While it wakes up the first
+  /// requests fail, so the ones that open the app are tried again.
+  Future<Response<Map<String, dynamic>>> _whileWaking(
+    Future<Response<Map<String, dynamic>>> Function(Options? options) send,
+  ) async {
+    for (final wait in const [2, 6]) {
+      try {
+        return await send(VoltareDioClient.inlineErrors());
+      } on DioException catch (error) {
+        final status = error.response?.statusCode;
+        final asleep = error.type == DioExceptionType.connectionError ||
+            const {502, 503, 504}.contains(status);
+        if (!asleep) rethrow;
+        await Future<void>.delayed(Duration(seconds: wait));
+      }
+    }
+    return send(null);
+  }
+
   Future<AuthSessionResult> _sessionForFirebaseUser(
     fb_auth.User fbUser, {
     String accountType = 'candidate',
@@ -42,9 +72,12 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     _dioClient.setToken(idToken);
 
     if (AppConfig.hasBackendUrl) {
-      final response = await _dioClient.raw.post<Map<String, dynamic>>(
-        '/api/profile/bootstrap',
-        data: {'accountType': accountType, ...profile},
+      final response = await _whileWaking(
+        (options) => _dioClient.raw.post<Map<String, dynamic>>(
+          '/api/profile/bootstrap',
+          data: {'accountType': accountType, ...profile},
+          options: options,
+        ),
       );
       final userJson = response.data?['user'] as Map<String, dynamic>?;
       if (userJson == null) {
@@ -154,9 +187,11 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
 
     late final fb_auth.UserCredential cred;
     try {
-      cred = await fb_auth.FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: email.trim(),
-        password: password,
+      cred = await _newSignIn(
+        fb_auth.FirebaseAuth.instance.signInWithEmailAndPassword(
+          email: email.trim(),
+          password: password,
+        ),
       );
     } on fb_auth.FirebaseAuthException catch (error) {
       throw _emailAuthError(error);
@@ -187,12 +222,12 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     try {
       late final fb_auth.UserCredential credential;
       try{
-        credential=await fb_auth.FirebaseAuth.instance.signInWithEmailAndPassword(email:email.trim(),password:password);
+        credential=await _newSignIn(fb_auth.FirebaseAuth.instance.signInWithEmailAndPassword(email:email.trim(),password:password));
       }on fb_auth.FirebaseAuthMultiFactorException catch(challenge){
         final factors=challenge.resolver.hints.where((hint)=>hint.factorId=='totp');
         if(factors.isEmpty||authenticatorCode==null||authenticatorCode.isEmpty)rethrow;
         final assertion=await fb_auth.TotpMultiFactorGenerator.getAssertionForSignIn(factors.first.uid,authenticatorCode);
-        credential=await challenge.resolver.resolveSignIn(assertion);
+        credential=await _newSignIn(challenge.resolver.resolveSignIn(assertion));
       }
       final fbUser = credential.user;
       if (fbUser == null) {
@@ -205,8 +240,11 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
       }
       _dioClient.setToken(idToken);
 
-      final response = await _dioClient.raw.get<Map<String, dynamic>>(
-        '/api/admin/session',
+      final response = await _whileWaking(
+        (options) => _dioClient.raw.get<Map<String, dynamic>>(
+          '/api/admin/session',
+          options: options,
+        ),
       );
       final userJson = response.data?['user'] as Map<String, dynamic>?;
       if (userJson == null ||
@@ -253,7 +291,7 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
       final provider = fb_auth.GoogleAuthProvider();
 
       userCredential =
-          await fb_auth.FirebaseAuth.instance.signInWithPopup(provider);
+          await _newSignIn(fb_auth.FirebaseAuth.instance.signInWithPopup(provider));
     } else {
       // Android authentication
       await _initializeGoogleSignIn();
@@ -274,8 +312,8 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
         idToken: idToken,
       );
 
-      userCredential = await fb_auth.FirebaseAuth.instance.signInWithCredential(
-        credential,
+      userCredential = await _newSignIn(
+        fb_auth.FirebaseAuth.instance.signInWithCredential(credential),
       );
     }
 
@@ -318,9 +356,11 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
 
     late final fb_auth.UserCredential credential;
     try {
-      credential = await fb_auth.FirebaseAuth.instance.createUserWithEmailAndPassword(
-        email: email.trim(),
-        password: password,
+      credential = await _newSignIn(
+        fb_auth.FirebaseAuth.instance.createUserWithEmailAndPassword(
+          email: email.trim(),
+          password: password,
+        ),
       );
     } on fb_auth.FirebaseAuthException catch (error) {
       throw _emailAuthError(error);
@@ -354,8 +394,10 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
       throw AppSessionException('Firebase did not return an ID token.');
     }
     _dioClient.setToken(idToken);
-    final response =
-        await _dioClient.raw.get<Map<String, dynamic>>('/api/profile');
+    final response = await _whileWaking(
+      (options) => _dioClient.raw
+          .get<Map<String, dynamic>>('/api/profile', options: options),
+    );
     final json = response.data?['user'] as Map<String, dynamic>?;
     if (json == null) return null;
     final user = AuthUser.fromJson(json);
@@ -499,9 +541,11 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     required String password,
   }) async {
     _rejectDemoCredentials(email);
-    final cred = await fb_auth.FirebaseAuth.instance.signInWithEmailAndPassword(
-      email: email.trim(),
-      password: password,
+    final cred = await _newSignIn(
+      fb_auth.FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: email.trim(),
+        password: password,
+      ),
     );
     final fbUser = cred.user;
     if (fbUser == null) {
@@ -565,9 +609,11 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
     }
 
     final credential =
-        await fb_auth.FirebaseAuth.instance.createUserWithEmailAndPassword(
-      email: email.trim(),
-      password: password,
+        await _newSignIn(
+      fb_auth.FirebaseAuth.instance.createUserWithEmailAndPassword(
+        email: email.trim(),
+        password: password,
+      ),
     );
     final fbUser = credential.user;
     if (fbUser == null) {
@@ -643,6 +689,17 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
   Future<void> cancelPendingCollegeRegistration() => _signOutCollegeAttempt();
 
   @override
+  Future<AuthUser> reloadAdmin() async {
+    await _signedInUser().reload();
+    _dioClient.setToken(await _signedInUser().getIdToken(true));
+    final response = await _dioClient.raw.get<Map<String, dynamic>>(
+      '/api/admin/session',
+      options: VoltareDioClient.inlineErrors(),
+    );
+    return AuthUser.fromJson(response.data!['user'] as Map<String, dynamic>);
+  }
+
+  @override
   Future<void> requestPasswordReset(String email) async {
     await fb_auth.FirebaseAuth.instance.sendPasswordResetEmail(
       email: email.trim(),
@@ -669,8 +726,18 @@ class ProductionFirebaseAuthAdapter implements AuthServiceAdapter {
 
     // A sign-in that never finished registering is asked again what it is for;
     // restoring it must not quietly make it a candidate.
-    if (AppConfig.hasBackendUrl && await _savedUser(fbUser) == null) {
-      return null;
+    if (AppConfig.hasBackendUrl) {
+      try {
+        if (await _savedUser(fbUser) == null) return null;
+      } on DioException catch (error) {
+        // The server has ended this sign-in. Leave nothing behind that would
+        // make the next one fail too.
+        if (error.response?.statusCode == 401) {
+          await SecureSessionStorage.instance.clearSession();
+          await _signOutCollegeAttempt();
+        }
+        rethrow;
+      }
     }
     final session = await _candidateSession(fbUser);
     return session.user;

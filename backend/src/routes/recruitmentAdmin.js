@@ -52,7 +52,7 @@ function handle(action) {
 function audit(req, action, targetId, details = {}) {
   return writeActivity(getFirebaseAdmin(), {
     adminUserId: req.user.uid, actorName: req.user.fullName || req.user.email, actorEmail: req.user.email,
-    actorRole: req.user.role === 'recruiter' ? 'recruiter' : 'admin', action, targetId, ...details, result: 'success',
+    actorRole: req.user.role === 'recruiter' ? 'recruiter' : req.user.adminLevel || 'admin', action, targetId, ...details, result: 'success',
   });
 }
 const roleFacts = (role) => ({ 'Job title': role.title, 'Job ID': role.jobId, Company: role.company });

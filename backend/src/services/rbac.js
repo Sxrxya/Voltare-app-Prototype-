@@ -1,4 +1,5 @@
 const PERMISSIONS = {
+  administrator: new Set(['profile.read.self', 'profile.update.self']),
   candidate: new Set([
     'profile.read.self',
     'profile.update.self',
@@ -56,6 +57,9 @@ const PERMISSIONS = {
 
 function normalizeRole(role) {
   const raw = String(role || '').trim().toLowerCase();
+  // Admin and View Only accounts have no permissions here: their admin routes
+  // are authorized by services/adminAccess.js, and they have no others.
+  if (raw === 'administrator') return 'administrator';
   if (raw === 'superadmin' || raw === 'super_admin' || raw === 'admin') {
     return 'superAdmin';
   }

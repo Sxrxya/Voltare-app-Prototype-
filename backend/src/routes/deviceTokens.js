@@ -21,6 +21,7 @@ const removeTokenSchema = z
 
 function resolveAuthoritativeTokenRole(req, profile) {
   if (req.user.role === 'superAdmin') return 'super_admin';
+  if (req.user.role === 'administrator') return 'administrator';
   if (req.user.role === 'recruiter') return 'recruiter';
   if (profile?.role === 'college' || profile?.role === 'recruiter') {
     return profile.role;

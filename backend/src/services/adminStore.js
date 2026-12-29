@@ -1,6 +1,7 @@
 const { config } = require('../config/env');
 const { collegeStatus } = require('./collegeStatus');
 const { emailDomainType } = require('./collegeEmailPolicy');
+const { resolveAccess, isPrimaryEmail } = require('./adminAccess');
 
 const PROFILE_COLLECTION = config.profileCollection;
 const ACTIVITY_COLLECTION = config.adminActivityCollection;
@@ -17,11 +18,10 @@ function roleForUser(user, profile = {}) {
   const email = String(user.email || '').trim().toLowerCase();
   const claimRole = String(user.customClaims?.role || '').trim().toLowerCase();
 
-  if (
-    user.customClaims?.admin === true ||
-    ['admin', 'superadmin', 'super_admin'].includes(claimRole) ||
-    (user.emailVerified === true && config.adminEmails.includes(email))
-  ) {
+  // Every administrator, whatever their level: none of them is managed as a
+  // candidate, recruiter or college account.
+  if (resolveAccess({ uid: user.uid, email, emailVerified: user.emailVerified, claims: user.customClaims || {} }, profile) ||
+      isPrimaryEmail(email, user.emailVerified)) {
     return 'super_admin';
   }
   if (
@@ -139,9 +139,8 @@ function changesBetween(labels, before, after) {
     .filter(({ same }) => !same).map(({ label, from, to }) => ({ label, from, to }));
 }
 
-async function writeActivity(firebaseAdmin, { adminUserId, action, targetId, result, ...details }) {
-  const db = firebaseAdmin.firestore();
-  const record = {
+function activityRecord(firebaseAdmin, { adminUserId, action, targetId, result, ...details }) {
+  return {
     adminUserId,
     action,
     targetRecordId: targetId,
@@ -149,7 +148,10 @@ async function writeActivity(firebaseAdmin, { adminUserId, action, targetId, res
     ...activityDetails(details),
     createdAt: firebaseAdmin.firestore.FieldValue.serverTimestamp(),
   };
-  const reference = await db.collection(ACTIVITY_COLLECTION).add(record);
+}
+
+async function writeActivity(firebaseAdmin, entry) {
+  const reference = await firebaseAdmin.firestore().collection(ACTIVITY_COLLECTION).add(activityRecord(firebaseAdmin, entry));
   return reference.id;
 }
 
@@ -164,6 +166,7 @@ async function setCollegeApprovalWithAudit(
     reason = '',
     institutionId = '',
     actorName = '',
+    actorRole = '',
     targetName = '',
   }
 ) {
@@ -205,7 +208,7 @@ async function setCollegeApprovalWithAudit(
     adminUserId,
     action: actionMap[status] || 'college_status_updated',
     targetRecordId: targetId,
-    ...activityDetails({ actorName, targetName }),
+    ...activityDetails({ actorName, actorRole, targetName }),
     previousStatus: normalizedPrev,
     newStatus: status,
     reason: reason || '',
@@ -218,7 +221,7 @@ async function setCollegeApprovalWithAudit(
 
 async function setAccountStatusWithAudit(
   firebaseAdmin,
-  { adminUserId, targetId, role, email, status, actorName = '', targetName = '' }
+  { adminUserId, targetId, role, email, status, actorName = '', actorRole = '', targetName = '' }
 ) {
   const disabled = status === 'inactive';
   const activityId = await writeActivity(firebaseAdmin, {
@@ -226,6 +229,7 @@ async function setAccountStatusWithAudit(
     action: disabled ? 'account_deactivated' : 'account_reactivated',
     targetId,
     actorName,
+    actorRole,
     targetName,
     previousStatus: disabled ? 'active' : 'inactive',
     newStatus: status,
@@ -265,6 +269,7 @@ module.exports = {
   roleForUser,
   mapManagedUser,
   listManagedUsers,
+  activityRecord,
   writeActivity,
   changesBetween,
   setCollegeApprovalWithAudit,

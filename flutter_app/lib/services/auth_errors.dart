@@ -47,6 +47,14 @@ String authErrorMessage(Object error) {
     case 'RETENTION_TERMS_CHANGED':
       final message = (data as Map)['message'];
       if (message is String && message.isNotEmpty) return safeAuthText(message);
+    case 'SESSION_REPLACED':
+      return 'You signed in on another device, which ended the session here. Sign in again to continue on this one.';
+    case 'SESSION_REVOKED':
+    case 'TOKEN_REVOKED':
+    case 'TOKEN_EXPIRED':
+      return 'Your session has ended. Please sign in again.';
+    case 'PASSWORD_UNCHANGED':
+      return 'Choose a password that is different from the temporary one.';
     case 'MFA_REQUIRED':
       return 'Enter the code from your authenticator app.';
   }

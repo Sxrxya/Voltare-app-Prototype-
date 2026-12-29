@@ -46,6 +46,7 @@ FakeReply _reply(dynamic r) {
         {'id': '1', 'action': 'college_approved', 'targetRecordId': 'c1-raw-id', 'targetName': 'Hill College', 'actorName': 'Priya', 'previousStatus': 'pending', 'newStatus': 'approved', 'result': 'success', 'adminUserId': 'admin-raw-id', 'createdAt': '2026-12-20T00:00:00Z'},
         {'id': '2', 'action': 'role_closed', 'targetRecordId': 'r1', 'targetName': 'QA Engineer', 'actorName': 'Priya', 'result': 'success', 'adminUserId': 'x', 'actorEmail': 'priya@example.com', 'actorRole': 'super_admin', 'previousStatus': 'Open', 'newStatus': 'Closed',
           'facts': [{'label': 'Job ID', 'value': 'ID_QA_1'}, {'label': 'Company', 'value': 'Acme'}], 'changes': [{'label': 'Location', 'from': 'Chennai', 'to': 'Hyderabad'}], 'createdAt': '2026-12-20T00:00:00Z'}]},
+    '/api/admin/administrators' => {'items': [], 'modules': []},
     '/api/admin/action-queue' => _queue(),
     '/api/jobs' => {'items': [for (final t in ['Data Analyst', 'Sales Lead']) {'wixRecordId': t, 'jobId': 'ID-$t', 'jobTitle': t, 'companyName': 'Acme'}]},
     '/api/blogs' => {'items': [for (final t in ['Interview tips', 'Resume help']) {'id': t, 'title': t, 'body': 'Text'}], 'substack': {'available': true}},
@@ -96,7 +97,7 @@ void main() {
   for (final size in const [Size(1920, 950), Size(1366, 600), Size(1024, 560), Size(800, 600), Size(360, 740)]) {
     testWidgets('no admin page overlaps or runs off the screen at $size', (tester) async {
       await open(tester, size);
-      for (final section in ['Candidates', 'Recruiters', 'College Approvals', 'Manage Jobs', 'Career Reads', 'VCI reviews', 'Recruitment', 'Data Retention', 'Activity Log', 'Admin Settings', 'Dashboard']) {
+      for (final section in ['Candidates', 'Recruiters', 'College Approvals', 'Manage Jobs', 'Career Reads', 'VCI reviews', 'Recruitment', 'Admin Management', 'Data Retention', 'Activity Log', 'Admin Settings', 'Dashboard']) {
         await go(tester, section);
         expect(tester.takeException(), isNull, reason: section);
       }

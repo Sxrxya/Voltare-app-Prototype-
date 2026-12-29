@@ -75,7 +75,7 @@ const {writeActivity}=require('../services/adminStore');
 const {collegeStatus}=require('../services/collegeStatus');
 const {logFailure}=require('../services/requestErrors');
 const log=(req,action,targetId,targetName='',reason='',details={})=>writeActivity(getFirebaseAdmin(),{adminUserId:req.user.uid,
-  actorName:req.user.fullName||req.user.email,actorEmail:req.user.email,action,targetId,targetName,reason,...details,result:'success'});
+  actorName:req.user.fullName||req.user.email,actorEmail:req.user.email,actorRole:req.user.adminLevel,action,targetId,targetName,reason,...details,result:'success'});
 const suggestions=()=>db().collection('collegeRosterSuggestions');
 const approvedCollege=p=>p?.role==='college'&&p.collegeApprovalStatus==='approved'&&p.institutionId&&p.status!=='inactive';
 

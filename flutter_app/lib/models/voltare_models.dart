@@ -105,6 +105,7 @@ class AuthUser {
     this.hasCompletedVci = true,
     this.detailsRequired = false,
     this.isDemoAccount = false,
+    this.adminAccess,
   });
 
   final String id;
@@ -139,6 +140,9 @@ class AuthUser {
   /// A candidate account that still lacks what its ID is made of.
   final bool detailsRequired;
   final bool isDemoAccount;
+
+  /// Administrators only: what the server lets them do.
+  final AdminAccess? adminAccess;
 
   String get effectiveCollegeApprovalStatus {
     if (role != UserRole.college) return 'approved';
@@ -176,6 +180,7 @@ class AuthUser {
     String? companyName,
     String? skills,
     bool? hasCompletedVci,
+    AdminAccess? adminAccess,
   }) {
     return AuthUser(
       id: id,
@@ -207,6 +212,7 @@ class AuthUser {
       hasCompletedVci: hasCompletedVci ?? this.hasCompletedVci,
       detailsRequired: detailsRequired,
       isDemoAccount: isDemoAccount,
+      adminAccess: adminAccess ?? this.adminAccess,
     );
   }
 
@@ -239,6 +245,7 @@ class AuthUser {
         'hasCompletedVci': hasCompletedVci,
         'detailsRequired': detailsRequired,
         'isDemoAccount': isDemoAccount,
+        if (adminAccess != null) 'adminAccess': adminAccess!.toJson(),
       };
 
   factory AuthUser.fromJson(Map<String, dynamic> json) {
@@ -271,8 +278,64 @@ class AuthUser {
       hasCompletedVci: json['hasCompletedVci'] as bool? ?? true,
       detailsRequired: json['detailsRequired'] == true,
       isDemoAccount: json['isDemoAccount'] as bool? ?? false,
+      adminAccess: AdminAccess.fromJson(json['adminAccess']),
     );
   }
+}
+
+/// What an administrator may do. The server decides on every request
+/// (backend/src/services/adminAccess.js); the app only hides what would fail.
+class AdminAccess {
+  const AdminAccess({
+    required this.level,
+    this.primary = false,
+    this.modules = const [],
+    this.state = 'active',
+  });
+
+  static const labels = {
+    'super_admin': 'Super Admin',
+    'admin': 'Admin',
+    'view_only': 'View Only',
+  };
+
+  final String level;
+  final bool primary;
+  final List<String> modules;
+
+  /// `verify_email` and `change_password` come before the portal opens.
+  final String state;
+
+  String get label => labels[level] ?? 'Administrator';
+  bool get isSuperAdmin => level == 'super_admin';
+
+  bool can(String module, [String action = 'view']) =>
+      isSuperAdmin ||
+      modules.contains(module) &&
+          (action == 'view' || action == 'edit' && level == 'admin');
+
+  static AdminAccess? fromJson(Object? json) => json is! Map
+      ? null
+      : AdminAccess(
+          level: '${json['level']}',
+          primary: json['primary'] == true,
+          modules: [...(json['modules'] as List? ?? const []).whereType<String>()],
+          state: json['state'] as String? ?? 'active',
+        );
+
+  Map<String, dynamic> toJson() => {
+        'level': level,
+        'primary': primary,
+        'modules': modules,
+        'state': state,
+      };
+
+  @override
+  bool operator ==(Object other) =>
+      other is AdminAccess && '${other.toJson()}' == '${toJson()}';
+
+  @override
+  int get hashCode => '${toJson()}'.hashCode;
 }
 
 class JobDescriptionSection {

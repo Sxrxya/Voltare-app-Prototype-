@@ -105,7 +105,7 @@ async function supersede(db, uid, candidateRecords) {
  * for erasure at once, which an administrator authorizes.
  */
 async function deleteAccount(user, choice) {
-  if (user.role === 'superAdmin') {
+  if (['superAdmin', 'administrator'].includes(user.role)) {
     throw workflowError(403, 'ADMIN_DELETE_FORBIDDEN', 'Administrator accounts are removed by Voltare, not from the app.');
   }
   if (!user.authTime || Date.now() / 1000 - user.authTime > RECENT_SIGN_IN_SECONDS) {

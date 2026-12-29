@@ -159,7 +159,7 @@ class _PortalState extends ConsumerState<PortalPanel> {
                 hint: blog ? 'Search articles' : 'Search name, email, candidate ID or status',
                 onSearch: () => setState(() {}),
                 onChanged: () => setState(() {}))),
-      if (widget.college != null)
+      if (widget.college != null && adminCan(ref, 'colleges', 'edit') && adminCan(ref, 'candidates'))
         Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: FilledButton.icon(
@@ -199,7 +199,7 @@ class _PortalState extends ConsumerState<PortalPanel> {
                                         subtitle: Text(item['body'],
                                             maxLines: 3,
                                             overflow: TextOverflow.ellipsis),
-                                        trailing: widget.manage && item["external"]!=true
+                                        trailing: widget.manage && item["external"]!=true && adminCan(ref, 'career_reads', 'delete')
                                             ? IconButton(
                                                 tooltip: 'Remove from the app',
                                                 icon: const Icon(
@@ -229,7 +229,7 @@ class _PortalState extends ConsumerState<PortalPanel> {
                       Card(child:ListTile(title:Text((item['name']??'')==''?item['email']??item['uid']:item['name']),
                         subtitle:Text('${item['email']??''}\n${item['candidateId']??"ID pending"}\nRequested ${vciDate(item['requestedAt']?.toString())} · ${item['status']=='Publishing'?'Release incomplete':item['status']}${item['draft']!=null&&item['status']!='Publishing'?' · Draft saved':''}'),
                         isThreeLine:true,
-                        trailing:const Icon(Icons.chevron_right),onTap:()async{
+                        trailing:!adminCan(ref,'vci','edit')?null:const Icon(Icons.chevron_right),onTap:!adminCan(ref,'vci','edit')?null:()async{
                           final saved=await editVci(context,ref.read(dioClientProvider).raw,item,data['scoreFields']);
                           if(saved&&mounted)setState(() { result = load(); });
                         }))
@@ -276,7 +276,7 @@ class _PortalState extends ConsumerState<PortalPanel> {
                           subtitle: Text([student['id'], ...student['statuses']]
                               .whereType<String>()
                               .join(' · ')),
-                          trailing: student['uid'] == null
+                          trailing: student['uid'] == null || !adminCan(ref, 'colleges', 'edit')
                               ? null
                               : IconButton(
                                   tooltip: 'Remove from college',

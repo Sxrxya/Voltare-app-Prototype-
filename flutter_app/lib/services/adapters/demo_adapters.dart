@@ -217,6 +217,9 @@ class DemoAuthAdapter implements AuthServiceAdapter {
   Future<void> confirmIdentity({String? password}) => throw _liveOnly();
 
   @override
+  Future<AuthUser> reloadAdmin() => throw _liveOnly();
+
+  @override
   Future<void> requestPasswordReset(String email) async {
     await _db.ensureInitialized();
   }
