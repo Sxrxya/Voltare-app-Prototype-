@@ -221,6 +221,17 @@ async function updateRecord(
   return updated;
 }
 
+/** Up to 100 rows in one request: [{ id, fields }]. */
+async function updateRecords(tableId, records, { fieldKeyType = 'name', typecast = true, actor = null } = {}) {
+  await teableRequest(`/table/${encodeURIComponent(tableId)}/record`, {
+    method: 'PATCH', mode: 'write', timeoutMs: 30000, body: { fieldKeyType, typecast, records },
+  });
+  invalidateTableCache(tableId);
+  await invalidateSharedTableCache(tableId);
+  appendTeableAuditLog({ actor, action: 'UPDATE_RECORDS', tableId, recordId: records.map(({ id }) => id).join(','),
+    detail: { count: records.length, updatedKeys: [...new Set(records.flatMap(({ fields }) => Object.keys(fields)))] } });
+}
+
 async function deleteRecord(tableId, recordId, { actor = null } = {}) {
   await teableRequest(`/table/${encodeURIComponent(tableId)}/record/${encodeURIComponent(recordId)}`, {
     method: 'DELETE', mode: 'write',
@@ -270,6 +281,7 @@ module.exports = {
   getRecord,
   createRecords,
   updateRecord,
+  updateRecords,
   uploadAttachment,
   invalidateTableCache,
 };

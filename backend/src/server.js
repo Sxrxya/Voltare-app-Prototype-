@@ -100,6 +100,7 @@ function createApp() {
   app.use('/api', accountDeletionsRouter);
   app.use('/api', adminRouter);
   app.use('/api', require('./routes/administrators'));
+  app.use('/api', require('./routes/humanResources'));
 
   // Redacted error handler — never expose secrets, tokens, or stack traces in responses
   app.use((err, req, res, _next) => {
@@ -128,6 +129,7 @@ if (require.main === module) {
   const app = createApp();
   const redis = require('./services/redis');
   redis.start();
+  require('./services/vciRelease').start();
   const server = app.listen(config.port, '0.0.0.0', () => {
     console.log(
       `[VOLTARE-BACKEND] Listening on 0.0.0.0:${config.port} (collection=${config.wixCollection}, Wix writes=admin)`

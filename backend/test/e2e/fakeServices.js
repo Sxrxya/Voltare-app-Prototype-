@@ -61,6 +61,7 @@ class FakeTeable {
         orNA('fldlonW3XmI88nxZJlK'), v('fldh0jMSwso4mdpimm8').trim().toUpperCase().slice(-4)].join('-');
     }
     if (field.id === 'fldeJ6pPQY011F0kbP9') return this.value(t, row, t.byId.get('fldl9TO1q70bMSV2o8k'))?.title;
+    if (['lastModifiedBy', 'lastModifiedTime'].includes(field.type)) return row.fields[field.id];
     if (field.computed) return undefined;
     return row.fields[field.id];
   }
@@ -146,6 +147,15 @@ class FakeTeable {
         return this.view(t.id, t.rows.get(id), body.fieldKeyType);
       });
       return { records: created };
+    }
+    if (method === 'PATCH' && parts.length === 3) {
+      if (body.records.length > 100) throw httpError(400);
+      return body.records.map(({ id, fields }) => {
+        const row = t.rows.get(id); if (!row) throw httpError(404);
+        Object.assign(row.fields, this.toIds(t, fields, body.fieldKeyType, body.typecast));
+        this.writes.push({ op: 'update', table: t.name, id, keys: Object.keys(fields) });
+        return this.view(t.id, row, body.fieldKeyType);
+      });
     }
     if (method === 'PATCH' && parts.length === 4) {
       const row = t.rows.get(parts[3]); if (!row) throw httpError(404);

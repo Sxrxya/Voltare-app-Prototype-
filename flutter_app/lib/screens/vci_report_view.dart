@@ -6,9 +6,11 @@ import '../core/config/app_config.dart';
 import '../core/theme/voltare_theme.dart';
 import '../models/voltare_models.dart';
 import '../providers/voltare_providers.dart';
+import '../services/vci_guide.dart';
 import '../services/vci_pdf.dart';
 import '../widgets/voltare_ui.dart';
 
+part 'vci_info.dart';
 part 'vci_live_report.dart';
 part 'vci_progress.dart';
 

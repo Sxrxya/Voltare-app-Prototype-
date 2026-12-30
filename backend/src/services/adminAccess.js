@@ -6,7 +6,7 @@ const { config } = require('../config/env');
 // no such record, and count as Super Admin as they always have.
 const LEVELS = { super_admin: 'Super Admin', admin: 'Admin', view_only: 'View Only' };
 const MODULES = {
-  candidates: 'Candidates', recruiters: 'Recruiters', colleges: 'Colleges', jobs: 'Jobs', applications: 'Applications',
+  candidates: 'Candidates', recruiters: 'Human Resources', colleges: 'Colleges', jobs: 'Jobs', applications: 'Applications',
   vci: 'VCI and assessments', career_reads: 'Career Reads',
 };
 const ACTIONS = { super_admin: ['view', 'edit', 'delete'], admin: ['view', 'edit'], view_only: ['view'] };
@@ -62,10 +62,16 @@ const POLICY = {
   'POST /admin/applications/:id/reapplication': edit('applications'),
   'PUT /admin/placements/:id': edit('applications'),
 
+  'GET /admin/hr/overview': view('recruiters'),
+  'GET /admin/hr/applications': view('recruiters'),
+
   'GET /admin/reviews': view('vci'),
   'PATCH /admin/reviews/:uid': edit('vci'),
   'PUT /admin/reviews/:uid/draft': edit('vci'),
   'POST /admin/reviews/:uid/complete': edit('vci'),
+  'GET /admin/vci/reports': view('vci'),
+  'GET /admin/vci/reports/:id': view('vci'),
+  'POST /admin/vci/reports/check': edit('vci'),
   'GET /admin/candidates/:uid/vci': view('vci'),
   'PATCH /admin/candidates/:uid/vci': edit('vci'),
   'PUT /admin/candidates/:uid/feedback': edit('vci'),

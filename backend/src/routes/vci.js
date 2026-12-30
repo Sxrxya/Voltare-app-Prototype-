@@ -6,6 +6,7 @@ const {assignIdentity} = require('../services/identity');
 const {getCandidateReport,getCandidateApplications,publicResult,table,candidateField,appField,exact,linkIds,toRole,fieldIds} = require('../services/recruitment');
 const {createRecords,queryRecords,getRecord} = require('../services/teable/teableService');
 const {behavior,profile,scorecard,reviewDate,releaseFor} = require('../services/scorecard');
+const {syncRelease,isLive,isTeable,checkTeable,listReports,STATUSES} = require('../services/vciRelease');
 const {workflowError,guardedCreate,documentKey} = require('../services/operationGuard');
 const {publishNotification} = require('../services/recruitmentNotifications');
 const {writeActivity} = require('../services/adminStore');
@@ -49,12 +50,13 @@ const pending = status => ['Pending','Approved','Scheduled','Publishing'].includ
 
 async function context(user) {
   if (user.role!=='candidate'||!user.emailVerified) throw workflowError(403,'EMAIL_VERIFICATION_REQUIRED','Verify your email first.');
-  const [candidate,account,release,request] = await Promise.all([
-    assignIdentity(user),findAccountByFirebaseUid(user.uid),releases().doc(user.uid).get(),requests().doc(user.uid).get()
-  ]);
+  const candidate = await assignIdentity(user);
+  const {current:held,blocked} = await syncRelease(user,candidate);
+  const [account,request] = await Promise.all([findAccountByFirebaseUid(user.uid),requests().doc(user.uid).get()]);
   const candidateId=candidate.fields[candidateField.uniqueId];
-  const current=release.data();
-  const flagged = account?.fields.has_completed_vci===true;
+  const withdrawn = !!held?.withdrawnAt;
+  const current = withdrawn ? undefined : held;
+  const flagged = (account?.fields.has_completed_vci===true || isTeable(current)) && !withdrawn && !blocked;
   const report = flagged ? await getCandidateReport(candidate,'name',current?.reportId) : null;
   const live = report ? await releaseFor(db(),user.uid,report) : null;
   const active = request.data();
@@ -103,7 +105,7 @@ router.get('/vci',requireFirebaseAuth,run(async req=>{
   return {...state,status:'available',report:scorecard(report.fields),releasedAt:live?.vciReleasedAt,
     reportId:report.id,details,
     feedback:feedback.data()?.reportId===report.id?feedback.data().content:null,
-    history:history.docs.map(doc=>doc.data()).filter(row=>[candidateId,...candidate.previousIds].includes(row.candidateId)&&row.report)
+    history:history.docs.map(doc=>doc.data()).filter(row=>[candidateId,...candidate.previousIds].includes(row.candidateId)&&row.report&&!row.withdrawnAt)
       .map(({reportId,report,vciReleasedAt,feedback})=>({reportId,report,vciReleasedAt,feedback}))};
 }));
 router.post('/vci/review',requireFirebaseAuth,run(async req=>{
@@ -115,7 +117,8 @@ router.post('/vci/review',requireFirebaseAuth,run(async req=>{
   const ref=requests().doc(req.user.uid);
   await db().runTransaction(async tx=>{
     const prior=(await tx.get(ref)).data();
-    const release=(await tx.get(releases().doc(req.user.uid))).data();
+    const held=(await tx.get(releases().doc(req.user.uid))).data();
+    const release=held?.withdrawnAt?undefined:held;
     if (pending(prior?.status)) return;
     if (release?.reportId!==live?.reportId || (release && now<reviewDate(release.vciReleasedAt))) throw stale();
     if (prior) tx.set(ref.collection('history').doc(documentKey(prior.requestedAt)),prior);
@@ -246,11 +249,12 @@ router.post('/admin/reviews/:uid/complete',...admin,run(async req=>{
     const oldFeedback=(await tx.get(feedback)).data();
     if (row?.hash!==hash||row.status!=='Publishing') throw stale();
     if (previous?.reportId!==saved.id) {
-      if (previous?.reportId!==live?.reportId) throw stale();
+      if (isLive(previous) && previous.reportId!==live?.reportId) throw stale();
       if (report&&live) tx.set(release.collection('history').doc(report.id),{
         ...live,reportId:report.id,candidateId,report:scorecard(report.fields),feedback:oldFeedback?.reportId===report.id?oldFeedback.content:null
       });
-      tx.set(release,{reportId:saved.id,candidateId,vciReleasedAt:now,reviewer:req.user.uid});
+      tx.set(release,{reportId:saved.id,candidateId,vciReleasedAt:now,reviewer:req.user.uid,
+        ...(previous?.withdrawals?.length?{withdrawals:previous.withdrawals}:{})});
       tx.set(feedback,{reportId:saved.id,content:data.feedback,approvedBy:req.user.uid,updatedAt:now});
     }
   });
@@ -261,5 +265,35 @@ router.post('/admin/reviews/:uid/complete',...admin,run(async req=>{
   await log(req,'vci_released',id,opened,'Completed');
   return {completed:true};
 }));
+
+// Every report in Teable, with why its candidate does or does not see it. The
+// scores and the release box are changed in Teable, never here.
+const listQuery=z.object({status:z.enum(STATUSES).default('pending'),query:z.string().trim().max(120).default(''),
+  reason:z.string().regex(/^[A-Z_]{0,30}$/).default(''),suggested:z.enum(['true','false']).default('false'),
+  offset:z.coerce.number().int().min(0).default(0),refresh:z.enum(['true','false']).default('false')});
+const shownReport=({row,...item})=>item;
+router.get('/admin/vci/reports',...admin,run(async req=>{
+  const {status,query,reason,suggested,offset,refresh}=listQuery.parse(req.query);
+  const {items,checkedAt}=await listReports({fresh:refresh==='true'});
+  const count=(rows,key)=>rows.reduce((all,row)=>({...all,[row[key]]:(all[row[key]]||0)+1}),{});
+  const inStatus=items.filter(row=>row.status===status);
+  const words=query.toLowerCase();
+  const found=inStatus.filter(row=>(!reason||row.reason===reason)&&(suggested!=='true'||row.suggestionCount)&&
+    (!words||[row.name,row.uniqueId,row.email,row.candidateEmail].some(value=>value.toLowerCase().includes(words))))
+    .sort((a,b)=>Number(b.ticked)-Number(a.ticked)||String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+  return {items:found.slice(offset,offset+25).map(shownReport),total:found.length,nextOffset:offset+25<found.length?offset+25:null,
+    counts:{...Object.fromEntries(STATUSES.map(key=>[key,0])),...count(items,'status')},reasons:count(inStatus,'reason'),
+    suggested:inStatus.filter(row=>row.suggestionCount).length,ticked:items.filter(row=>row.ticked).length,checkedAt};
+}));
+router.get('/admin/vci/reports/:id',...admin,run(async req=>{
+  const id=z.string().regex(/^rec[a-zA-Z0-9]{10,30}$/).parse(req.params.id);
+  const item=(await listReports()).items.find(row=>row.id===id);
+  if (!item) throw workflowError(404,'VCI_NOT_FOUND','This report is no longer in Teable.');
+  const {byName}=require('../services/vciMatch');
+  return {...shownReport(item),report:scorecard(byName(item.row)),warnings:String(item.row.fields.fldnyNkBjdhV3x5hjax||'')};
+}));
+// Looks at Teable now instead of at the next regular check.
+router.post('/admin/vci/reports/check',...admin,run(()=>checkTeable({emails:true})));
+
 module.exports=router;
 module.exports.reportFields=reportFields;

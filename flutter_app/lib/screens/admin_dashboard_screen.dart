@@ -5,8 +5,10 @@ import 'admin_activity_view.dart';
 import 'admin_colleges_panel.dart';
 import 'admin_management_panel.dart';
 import 'admin_retention_panel.dart';
+import 'human_resources_panel.dart';
 import 'portal_panels.dart';
 import 'user_export.dart';
+import 'vci_reports_panel.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -26,7 +28,7 @@ import 'recruitment_admin_panel.dart';
 enum _AdminSection {
   dashboard('Dashboard', Icons.dashboard_outlined),
   candidates('Candidates', Icons.person_search_outlined),
-  recruiters('Recruiters', Icons.business_center_outlined),
+  recruiters('Human Resources', Icons.groups_2_outlined),
   colleges('College Approvals', Icons.account_balance_outlined),
   jobs('Manage Jobs', Icons.work_outline_rounded),
   blogs('Career Reads', Icons.article_outlined),
@@ -90,6 +92,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
   /// Raised by a shortcut, so the page opens on what it points to.
   int _shortcut = 0;
   String _recruitmentSection = 'Applications';
+  bool _vciRequests = false;
 
   AdminService get _service => ref.read(adminServiceProvider);
 
@@ -493,7 +496,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       case _AdminSection.candidates:
         return _userContent(_candidatesFuture, roleLabel: 'candidate');
       case _AdminSection.recruiters:
-        return _userContent(_recruitersFuture, roleLabel: 'recruiter');
+        return _page(HumanResourcesPanel(accounts: _userContent(_recruitersFuture, roleLabel: 'recruiter')));
       case _AdminSection.colleges:
         return _page(AdminCollegesPanel(
           key: ValueKey(_shortcut),
@@ -507,7 +510,19 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       case _AdminSection.blogs:
         return ListView(padding:const EdgeInsets.all(20),children:const [PortalPanel('blogs',manage:true)]);
       case _AdminSection.reviews:
-        return ListView(padding:const EdgeInsets.all(20),children:const [PortalPanel('admin/reviews')]);
+        return ListView(padding: const EdgeInsets.all(20), children: [
+          SegmentedButton<bool>(
+            showSelectedIcon: false,
+            segments: [
+              const ButtonSegment(value: false, label: Text('Teable reports')),
+              ButtonSegment(value: true, label: Text(_badge(_AdminSection.reviews) == 0 ? 'Requests' : 'Requests (${_badge(_AdminSection.reviews)})')),
+            ],
+            selected: {_vciRequests},
+            onSelectionChanged: (value) => setState(() => _vciRequests = value.first),
+          ),
+          const SizedBox(height: 16),
+          if (_vciRequests) const PortalPanel('admin/reviews') else const VciReportsPanel(),
+        ]);
       case _AdminSection.recruitment:
         return RecruitmentAdminPanel(
           key: ValueKey(_shortcut),
@@ -670,7 +685,10 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
         'vci',
         'VCI requests',
         Icons.rate_review_outlined,
-        (AdminQueueItem _) => _open(_AdminSection.reviews),
+        (AdminQueueItem _) {
+          _vciRequests = true;
+          _open(_AdminSection.reviews);
+        },
       ),
       (
         'identity',

@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 
 import '../models/admin_models.dart';
 import '../models/administrator.dart';
+import '../models/hr_analytics.dart';
 import '../models/voltare_models.dart';
 import 'dio_client.dart';
 
@@ -37,6 +38,29 @@ class AdminService {
     );
     return _parseUsers(response.data);
   }
+
+  Future<Map<String, dynamic>> _read(String path, [Map<String, Object?> query = const {}]) async =>
+      (await _dioClient.raw.get<Map<String, dynamic>>(path, queryParameters: query)).data!;
+
+  Future<HrOverview> loadHrOverview(HrFilter filter, {bool refresh = false}) async =>
+      HrOverview(await _read('/api/admin/hr/overview', {...filter.query, if (refresh) 'refresh': 'true'}));
+
+  Future<HrApplicationPage> loadHrApplications(String screener, HrFilter filter, {bool screened = false, String query = '',
+          String sort = 'number', bool ascending = false, int offset = 0, bool refresh = false}) async =>
+      HrApplicationPage(await _read('/api/admin/hr/applications', {
+        ...filter.query, 'screener': screener, 'work': screened ? 'screened' : 'assigned', 'sort': sort, 'order': ascending ? 'asc' : 'desc',
+        'offset': offset, if (query.isNotEmpty) 'query': query, if (refresh) 'refresh': 'true',
+      }));
+
+  Future<Map<String, dynamic>> loadVciReports({required String status, String reason = '', bool suggested = false, String query = '',
+          int offset = 0, bool refresh = false}) =>
+      _read('/api/admin/vci/reports', {'status': status, 'offset': offset, if (reason.isNotEmpty) 'reason': reason, if (suggested) 'suggested': 'true',
+        if (query.isNotEmpty) 'query': query, if (refresh) 'refresh': 'true'});
+
+  Future<Map<String, dynamic>> loadVciReport(String id) => _read('/api/admin/vci/reports/${Uri.encodeComponent(id)}');
+
+  Future<Map<String, dynamic>> checkVciReports() async =>
+      (await _dioClient.raw.post<Map<String, dynamic>>('/api/admin/vci/reports/check')).data!;
 
   Future<List<AdminManagedUser>> loadColleges() async {
     final response = await _dioClient.raw.get<Map<String, dynamic>>(

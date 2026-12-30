@@ -115,10 +115,33 @@ Do not expose backend service credentials in `--dart-define` values.
 - **College Approvals** has one tab per status. A search looks through all of them.
 - **Career Reads** shows the Substack connection. Articles are written in
   Substack; there is no posting form. Older posts can be hidden.
+- **VCI reviews** lists every report in Teable: pending, released, identity
+  conflict, incomplete, withdrawn, with the reason. See [VCI release](#vci-release).
+  The second tab holds the candidates' requests.
+- **Human Resources** shows screening work from Teable: totals, workload and one
+  page per screener. It only reads. **Recruiter accounts** is the former
+  Recruiters page. The access module keeps its key `recruiters`.
 - **Data Retention** lists deleted accounts, what each person agreed to and until
   when. Withdrawals and erasures are authorized here: [account deletion](account-deletion.md).
 - **Activity Log** lists who did what, to whom and why.
 - **Export accounts** downloads a CSV written by the server, and is logged.
+
+## VCI release
+
+Teable decides. Tick **VCI Release to Production** on a row of `VCI_Report` and
+the candidate gets the report and one notification; clear the box to withdraw it.
+
+- The backend looks for ticked rows every five minutes while it is awake
+  (`VCI_RELEASE_CHECK_SECONDS`, 0 = off), whenever a candidate opens the VCI tab,
+  and on **Check Teable now**.
+- A report goes out only if its Unique ID belongs to one Master Candidate, its
+  `E-mail` equals that candidate's email and the account's verified email, and all
+  scores are there. Without an account it waits and appears after sign-up.
+- Every 30 minutes, empty `E-mail` cells are filled from Master Candidate by exact
+  Unique ID. A value that is there is never replaced.
+- Suggested matches are hints. Correct the Unique ID in Teable by hand.
+- A row whose box was never used can still be released from the portal as before.
+- `Screened By` and `Screened At` exist only for decisions since 22 December 2026.
 
 ## College approval
 

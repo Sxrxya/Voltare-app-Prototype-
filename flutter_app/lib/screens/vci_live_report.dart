@@ -63,7 +63,7 @@ class LiveVciReport extends StatelessWidget {
         CompetencyChart('Behavioural competencies', vciBehaviour.keys.toList(), scores),
         gap,
         _section('COMPETENCY BREAKDOWN', [
-          for (final item in vciBehaviour.entries) _bar(item.value, scores[item.key] as num?, 10),
+          for (final item in vciBehaviour.entries) _bar(item.key, item.value, scores[item.key] as num?, 10),
         ]),
         gap,
         _section('LATEST INTERVIEW EVALUATION', [
@@ -87,7 +87,7 @@ class LiveVciReport extends StatelessWidget {
         gap,
         _section('PERFORMANCE SUMMARY', [
           for (final item in vciProfile.entries)
-            _bar(item.value, scores[item.key] is num ? (scores[item.key] as num) * 2 : null, 20, weight: '20%'),
+            _bar(item.key, item.value, scores[item.key] is num ? (scores[item.key] as num) * 2 : null, 20, weight: '20%'),
           const Divider(color: Color(0xFFF3ECE8)),
           _VciEvalRow('Composite', '${vciNumber(report['composite'])} / 100'),
         ]),
@@ -127,6 +127,8 @@ class LiveVciReport extends StatelessWidget {
           requestButton,
         ] else
           Text(reviewAfter == null ? 'Reassessment date awaiting confirmation' : 'Reassessment available from ${vciDate(data['reviewAfter'].toString())}'),
+        const SizedBox(height: 18),
+        const VciMethodology(),
       ],
     );
   }
@@ -148,15 +150,18 @@ class LiveVciReport extends StatelessWidget {
     ];
   }
 
-  Widget _bar(String label, num? value, num max, {String? weight}) => Padding(
-        padding: const EdgeInsets.only(bottom: 14),
+  Widget _bar(String competency, String label, num? value, num max, {String? weight}) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
         child: Column(children: [
           Row(children: [
-            Expanded(child: Text(label, style: VoltareTheme.brandSerif(fontSize: 14.5, color: VoltareColors.ink, letterSpacing: .1))),
+            Expanded(child: Row(children: [
+              Flexible(child: Text(label, style: VoltareTheme.brandSerif(fontSize: 14.5, color: VoltareColors.ink, letterSpacing: .1))),
+              VciInfoButton(competency, label, value == null ? null : value * 10 / max),
+            ])),
             if (weight != null) Text('$weight   ', style: const TextStyle(fontSize: 12, color: VoltareColors.vciMutedText)),
             Text('${vciNumber(value)} / $max', style: VoltareTheme.brandSerif(fontSize: 15, letterSpacing: .1)),
           ]),
-          const SizedBox(height: 7),
+          const SizedBox(height: 1),
           _VciGradientBar(fraction: value == null ? 0 : (value / max).clamp(0, 1).toDouble()),
         ]),
       );

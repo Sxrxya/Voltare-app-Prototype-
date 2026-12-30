@@ -14,6 +14,7 @@ const {
   mapPrimary, toRole, assignedTo, assignedApplications, verifiedEmail, applicationResponse, getCandidateApplications, getCandidateReport,
 } = require('../services/recruitment');
 const { publishNotification } = require('../services/recruitmentNotifications');
+const { assertPortalMay } = require('../services/vciRelease');
 const { applicationDetails } = require('../services/applicationDetails');
 
 const router = express.Router();
@@ -316,6 +317,7 @@ router.patch('/admin/candidates/:uid/vci', ...adminOnly, handle(async (req, res)
     await closeRequest();
     return res.json({ released });
   }
+  await assertPortalMay(uid);
   const release = getFirebaseAdmin().firestore().collection('vciReleases').doc(uid);
   if (released) await release.set({reportId:report.id,vciReleasedAt:new Date().toISOString()});
   await updateAccount(account.id, { has_completed_vci: released });

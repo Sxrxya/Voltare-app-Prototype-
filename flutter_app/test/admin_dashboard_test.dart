@@ -97,7 +97,7 @@ void main() {
   for (final size in const [Size(1920, 950), Size(1366, 600), Size(1024, 560), Size(800, 600), Size(360, 740)]) {
     testWidgets('no admin page overlaps or runs off the screen at $size', (tester) async {
       await open(tester, size);
-      for (final section in ['Candidates', 'Recruiters', 'College Approvals', 'Manage Jobs', 'Career Reads', 'VCI reviews', 'Recruitment', 'Admin Management', 'Data Retention', 'Activity Log', 'Admin Settings', 'Dashboard']) {
+      for (final section in ['Candidates', 'Human Resources', 'College Approvals', 'Manage Jobs', 'Career Reads', 'VCI reviews', 'Recruitment', 'Admin Management', 'Data Retention', 'Activity Log', 'Admin Settings', 'Dashboard']) {
         await go(tester, section);
         expect(tester.takeException(), isNull, reason: section);
       }
@@ -216,6 +216,10 @@ void main() {
 
     for (final (section, query, shown, hidden) in [('Career Reads', 'resume', 'Resume help', 'Interview tips'), ('VCI reviews', 'ravi', 'Ravi', 'Asha')]) {
       await go(tester, section);
+      if (section == 'VCI reviews') {
+        await tester.tap(find.textContaining(RegExp(r'^Requests')));
+        await tester.pumpAndSettle();
+      }
       final box = find.byWidgetPredicate((w) => w is TextField && '${w.decoration?.hintText}'.startsWith('Search'));
       await tester.enterText(box, query);
       await tester.tap(find.widgetWithText(FilledButton, 'Search'));
